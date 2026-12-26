@@ -128,16 +128,38 @@ async function run() {
     assert(afterSecond.legacy.lifetimePuffs === 50, 'the lifetime baseline was not preserved');
   });
 
-  check('service worker has the complete v6 offline shell cached', async () => {
+  check('tapping the Record haptic switch overlay writes exactly one puff event', async () => {
+    const before = (await database.getState()).events.length;
+    const overlay = appDocument.querySelector('[data-haptic-for="addPuffButton"]');
+    assert(overlay, 'Record haptic overlay is missing');
+    overlay.click();
+    const oneEvent = await waitFor(() => database.getState(), state => state.events.length >= before + 1, 'one overlay puff event');
+    await new Promise(resolve => setTimeout(resolve, 350));
+    const settled = await database.getState();
+    assert(oneEvent.events.length === before + 1 && settled.events.length === before + 1, `expected ${before + 1} event, got ${settled.events.length} (switch click may have bubbled!)`);
+  });
+
+  check('open Settings dialog preserves typed values across state refresh', async () => {
+    appDocument.getElementById('settingsButton').click();
+    const input = appDocument.getElementById('dailyLimitInput');
+    input.value = '77';
+    // Trigger a refresh via focus event (same path as the 30s interval calling renderApp).
+    frame.contentWindow.dispatchEvent(new Event('focus'));
+    await new Promise(resolve => setTimeout(resolve, 250));
+    assert(input.value === '77', `expected Settings input to remain 77, got ${input.value}`);
+    appDocument.querySelector('[data-close="settingsDialog"]').click();
+  });
+
+  check('service worker has the complete v13 offline shell cached', async () => {
     const worker = frame.contentWindow.navigator.serviceWorker;
     assert(worker, 'service workers are unavailable in this browser context');
     await Promise.race([
       worker.ready,
       new Promise((_, reject) => setTimeout(() => reject(new Error('service worker did not become ready')), 12000))
     ]);
-    await waitFor(() => caches.keys(), names => names.includes('puff-tracker-shell-v6'), 'the v6 app-shell cache');
-    const cache = await caches.open('puff-tracker-shell-v6');
-    for (const path of ['../index.html', '../css/styles.css', '../js/app.js', '../js/database.js', '../js/haptics.js']) {
+    await waitFor(() => caches.keys(), names => names.includes('puff-tracker-shell-v13'), 'the v13 app-shell cache');
+    const cache = await caches.open('puff-tracker-shell-v13');
+    for (const path of ['../index.html', '../css/styles.css', '../js/app.js', '../js/database.js', '../js/haptics.js', '../js/animations.js', '../js/features.js']) {
       const url = new URL(path, location.href).href;
       assert(await cache.match(url), `missing offline shell file ${path}`);
     }

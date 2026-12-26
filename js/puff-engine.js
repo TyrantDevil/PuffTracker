@@ -31,7 +31,7 @@ export async function undoLastPuff() {
   return { state: result.state, removed: result.output.removed };
 }
 
-export async function editPuffEvent(eventId, timestampISO) {
+export async function editPuffEvent(eventId, timestampISO, { mood = undefined, note = undefined } = {}) {
   try { await saveSnapshot(await getState(), 'before-event-edit'); } catch (error) { console.warn('Pre-edit snapshot was not created:', error); }
   const result = await mutateState(state => {
     const event = state.events.find(item => item.id === eventId);
@@ -40,6 +40,16 @@ export async function editPuffEvent(eventId, timestampISO) {
     if (Number.isNaN(parsed.getTime())) throw new Error('Choose a valid date and time.');
     event.timestamp = parsed.toISOString();
     event.localDate = localDateKey(parsed);
+    if (mood !== undefined) {
+      const cleaned = typeof mood === 'string' ? mood.trim().slice(0, 24) : '';
+      if (cleaned) event.mood = cleaned;
+      else delete event.mood;
+    }
+    if (note !== undefined) {
+      const cleaned = typeof note === 'string' ? note.trim().slice(0, 180) : '';
+      if (cleaned) event.note = cleaned;
+      else delete event.note;
+    }
     return event.id;
   });
   return result.state;
@@ -125,13 +135,42 @@ export async function deleteExpense(expenseId) {
   return result.state;
 }
 
-export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyBudgetPaise, hapticsEnabled = true }) {
+export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyBudgetPaise, usualDailyPuffs = null, puffsPerPod = 200, podNicotineMg = null, podVolumeMl = 0.7, hapticsEnabled = true }) {
   const result = await mutateState(state => {
     state.settings.dailyLimit = dailyLimit;
     state.settings.defaultPodCostPaise = defaultPodCostPaise;
     state.settings.monthlyBudgetPaise = monthlyBudgetPaise;
+    state.settings.usualDailyPuffs = usualDailyPuffs;
+    state.settings.puffsPerPod = puffsPerPod;
+    state.settings.podNicotineMg = podNicotineMg;
+    state.settings.podVolumeMl = podVolumeMl;
     state.settings.hapticsEnabled = Boolean(hapticsEnabled);
     return true;
+  });
+  return result.state;
+}
+
+export async function updateQuitPlan(quitPlan) {
+  const result = await mutateState(state => {
+    state.settings.quitPlan = quitPlan;
+    return true;
+  });
+  return result.state;
+}
+
+export async function markBadgesUnlocked(badgeIds) {
+  if (!Array.isArray(badgeIds) || !badgeIds.length) return null;
+  const result = await mutateState(state => {
+    const set = new Set(state.meta.unlockedBadges ?? []);
+    let added = false;
+    for (const id of badgeIds) {
+      if (typeof id === 'string' && !set.has(id)) {
+        set.add(id);
+        added = true;
+      }
+    }
+    state.meta.unlockedBadges = [...set];
+    return added;
   });
   return result.state;
 }

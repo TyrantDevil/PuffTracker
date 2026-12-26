@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../js/database.js';
 import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
-import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary } from '../js/statistics.js';
+import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary } from '../js/statistics.js';
+import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges } from '../js/features.js';
 
 assert.equal(DB_NAME, 'puff-tracker-local', 'Node tests use the production DB name only as a constant; they never open it.');
 
@@ -66,9 +67,12 @@ assert.equal(leapDay.legacy.dailyTotals['2028-02-29'], 2);
 const oldStateShape = createDefaultState();
 delete oldStateShape.expenses;
 delete oldStateShape.settings.monthlyBudgetPaise;
+delete oldStateShape.settings.usualDailyPuffs;
+delete oldStateShape.settings.puffsPerPod;
 delete oldStateShape.settings.hapticsEnabled;
 assert.equal(validateAppState(oldStateShape), true);
 assert.equal(validateAppState({ ...oldStateShape, settings: { ...oldStateShape.settings, hapticsEnabled: 'yes' } }), false, 'non-boolean hapticsEnabled should fail validation');
+assert.equal(validateAppState({ ...oldStateShape, settings: { ...oldStateShape.settings, puffsPerPod: 0 } }), false, 'puffsPerPod < 1 should fail validation');
 
 const budgetState = createDefaultState();
 budgetState.settings.monthlyBudgetPaise = 150000; // ₹1,500
@@ -91,18 +95,99 @@ assert.equal(spend.monthlyPaise, 55000);
 assert.equal(spend.remainingPaise, 95000);
 assert.equal(spend.budgetPercent, 37);
 
+const yearly = getYearlySpendSummary(budgetState, new Date(2026, 11, 26));
+assert.equal(yearly.year, 2026);
+assert.equal(yearly.monthlyTotals.length, 12);
+assert.equal(yearly.totalPaise, 145000);
+assert.equal(yearly.elapsedMonths, 12);
+assert.equal(yearly.monthlyAveragePaise, Math.round(145000 / 12));
+
+const moneyJar = getMoneyJarSummary(budgetState);
+assert.equal(moneyJar.totalPaise, 145000);
+assert.equal(moneyJar.coinCount, 3);
+
+// Saved jar: finished days only, never below zero.
+const savedState = createDefaultState();
+savedState.settings.defaultPodCostPaise = 20000; // ₹200 / 200 puffs = ₹1 (100 paise) per puff
+savedState.settings.puffsPerPod = 200;
+savedState.settings.usualDailyPuffs = 20;
+savedState.legacy.dailyTotals = {
+  '2026-12-24': 10, // saved 10 puffs -> ₹10 (1000 paise)
+  '2026-12-25': 30, // over usual -> clamped to 0 (never negative)
+  '2026-12-26': 0   // today -> excluded (finished days only)
+};
+const saved = getSavedJarSummary(savedState, new Date(2026, 11, 26));
+assert.equal(saved.configured, true);
+assert.equal(saved.finishedDaysCount, 2);
+assert.equal(saved.totalSavedPuffs, 10);
+assert.equal(saved.totalSavedPaise, 1000);
+
+// Phase 4: Step-down quit plan, streaks/badges, comparisons, hourly breakdown, nicotine rough guess.
+const planState = createDefaultState();
+planState.settings.quitPlan = {
+  enabled: true, paused: false, startDate: '2026-12-01', quitDate: '2026-12-31', startDailyPuffs: 60
+};
+assert.equal(validateAppState(planState), true);
+const midPlan = getQuitPlanProgress(planState, new Date(2026, 11, 16));
+assert.equal(midPlan.todayTarget, 30);
+assert.equal(getEffectiveDailyLimit(planState, new Date(2026, 11, 16)).limit, 30);
+planState.settings.quitPlan.paused = true;
+assert.equal(getEffectiveDailyLimit(planState, new Date(2026, 11, 16)).source, 'none');
+
+const streakState = createDefaultState();
+streakState.settings.dailyLimit = 20;
+streakState.legacy.dailyTotals = { '2026-12-23': 15, '2026-12-24': 10, '2026-12-25': 0 };
+const streaks = getStreaksAndBadges(streakState, new Date(2026, 11, 26));
+assert.equal(streaks.currentStreak, 3);
+assert.equal(streaks.bestStreak, 3);
+assert.ok(streaks.unlockedIds.includes('streak-3'));
+assert.ok(streaks.unlockedIds.includes('zero-day'));
+
+const comp = getPeriodComparison(streakState, 'week', new Date(2026, 11, 26));
+assert.equal(comp.currentTotal, 25);
+assert.equal(comp.previousTotal, 0);
+
+const hourly = getHourlyBreakdown(streakState, '2026-12-24');
+assert.equal(hourly.totalCount, 10);
+assert.equal(hourly.legacyCount, 10);
+assert.equal(hourly.eventCount, 0);
+
+const nicState = createDefaultState();
+nicState.settings.podNicotineMg = 20;
+nicState.settings.podVolumeMl = 0.7;
+nicState.settings.puffsPerPod = 200;
+const nic = getNicotineEstimate(nicState, 100);
+assert.equal(Math.round(nic.mg), 7);
+
+// Optional mood/note on puff events remain valid and reject invalid types.
+const taggedState = createDefaultState();
+taggedState.events.push({
+  id: 'puff-tagged', timestamp: '2026-12-26T12:00:00.000Z', createdAt: '2026-12-26T12:00:00.000Z',
+  localDate: '2026-12-26', podId: taggedState.activePodId, mood: 'Stress', note: 'Before call'
+});
+assert.equal(validateAppState(taggedState), true);
+assert.equal(validateAppState({ ...taggedState, events: [{ ...taggedState.events[0], mood: 123 }] }), false);
+
 assert.throws(() => parseLegacyJSON({ date: '2026-02-30', daily_puffs: 0 }), /YYYY-MM-DD/);
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /whole number/);
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v6/, 'the static asset cache version must be bumped for this release');
+assert.match(serviceWorker, /puff-tracker-shell-v13/, 'the static asset cache version must be bumped for this release');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
 assert.ok(shellFiles.includes('js/haptics.js'), 'haptics module must be cached in the app shell');
+assert.ok(shellFiles.includes('js/animations.js'), 'animations module must be cached in the app shell');
+assert.ok(shellFiles.includes('js/features.js'), 'features module must be cached in the app shell');
 for (const path of shellFiles) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `cached app-shell file exists: ${path}`);
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 'app shell must not load remote scripts or styles');
+assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
+assert.match(html, /data-haptic-for="addPuffButton"/, 'Record button must use a real-tap switch overlay');
+assert.match(html, /data-haptic-for="quickAddPuffButton"/, 'Quick Record button must use a real-tap switch overlay');
+assert.match(html, /data-haptic-for="undoButton"/, 'Undo button must use a real-tap switch overlay');
+assert.match(html, /data-haptic-for="addExpenseButton"/, 'Add expense button must use a real-tap switch overlay');
+assert.match(html, /data-haptic-for="changePodButton"/, 'Pod button must use a real-tap switch overlay');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, and app-shell integrity.');

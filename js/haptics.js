@@ -1,6 +1,9 @@
 // Zero-dependency local haptics helper.
-// Uses the Vibration API where supported and the native WebKit switch-toggle
-// trick on iOS Safari (17.4+) when called synchronously inside a user gesture.
+// iOS Safari (17.4+ / 26.5+) blocks scripted label.click() calls on switch inputs,
+// so primary controls use a transparent <label> overlay tied to a visually hidden
+// <input type="checkbox" switch> that toggles on the user's real tap.
+// Synthetic clicks on the hidden switch input are stopped from bubbling so the
+// delegated document click listener never double-triggers an action.
 
 const PATTERNS = {
   light: 10,
@@ -13,9 +16,7 @@ const PATTERNS = {
   error: [25, 40, 25, 40, 25]
 };
 
-let switchInput = null;
-let switchLabel = null;
-let isIOSWebKit = false;
+let overlaysBound = false;
 
 function detectIOSWebKit() {
   if (typeof navigator === 'undefined') return false;
@@ -24,82 +25,73 @@ function detectIOSWebKit() {
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
-function ensureSwitchElement() {
-  if (switchLabel && switchLabel.isConnected) return true;
-  if (typeof document === 'undefined' || !document.body) return false;
-  isIOSWebKit = detectIOSWebKit();
-
-  let container = document.getElementById('hapticBridge');
-  if (!container) {
-    container = document.createElement('div');
-    container.id = 'hapticBridge';
-    container.className = 'haptic-bridge';
-    container.setAttribute('aria-hidden', 'true');
-
-    switchInput = document.createElement('input');
-    switchInput.id = 'hapticSwitchInput';
-    switchInput.type = 'checkbox';
-    switchInput.setAttribute('switch', '');
-    switchInput.tabIndex = -1;
-
-    switchLabel = document.createElement('label');
-    switchLabel.htmlFor = 'hapticSwitchInput';
-    switchLabel.tabIndex = -1;
-
-    container.append(switchInput, switchLabel);
-    document.body.append(container);
-  } else {
-    switchInput = document.getElementById('hapticSwitchInput');
-    switchLabel = container.querySelector('label');
-  }
-  return Boolean(switchInput && switchLabel);
-}
-
-function triggerIOSSwitchPulse() {
-  if (!ensureSwitchElement()) return false;
-  try {
-    switchLabel.click();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function initHaptics() {
-  if (typeof navigator === 'undefined' || typeof document === 'undefined') return;
-  if (detectIOSWebKit()) ensureSwitchElement();
-}
-
 export function isHapticsSupported() {
   if (typeof navigator === 'undefined') return false;
   return typeof navigator.vibrate === 'function' || detectIOSWebKit();
 }
 
+function bindOverlay(wrap) {
+  const label = wrap.querySelector('.haptic-overlay');
+  const input = wrap.querySelector('.haptic-switch-input');
+  const targetId = label?.dataset.hapticFor;
+  const target = targetId ? document.getElementById(targetId) : wrap.querySelector('button');
+  if (!label || !input || !target) return;
+
+  // Never let the hidden switch input's synthetic click bubble to document listeners.
+  input.addEventListener('click', event => {
+    event.stopPropagation();
+  });
+
+  // Never call preventDefault() here — the browser must natively toggle the switch
+  // input so iOS fires genuine Taptic Engine feedback on this real tap.
+  label.addEventListener('click', event => {
+    event.stopPropagation();
+    if (target.disabled) return;
+    target.click();
+  });
+
+  const setPressed = pressed => target.classList.toggle('is-pressed', pressed && !target.disabled);
+  label.addEventListener('pointerdown', () => setPressed(true));
+  label.addEventListener('pointerup', () => setPressed(false));
+  label.addEventListener('pointercancel', () => setPressed(false));
+  label.addEventListener('pointerleave', () => setPressed(false));
+}
+
+export function initHaptics() {
+  if (typeof document === 'undefined' || overlaysBound) return;
+  overlaysBound = true;
+  document.querySelectorAll('.haptic-wrap').forEach(bindOverlay);
+}
+
+export function syncHapticOverlays(enabled = true) {
+  if (typeof document === 'undefined') return;
+  const off = enabled === false;
+  document.documentElement.toggleAttribute('data-haptics-off', off);
+  document.querySelectorAll('.haptic-wrap').forEach(wrap => {
+    const label = wrap.querySelector('.haptic-overlay');
+    const input = wrap.querySelector('.haptic-switch-input');
+    const targetId = label?.dataset.hapticFor;
+    const target = targetId ? document.getElementById(targetId) : wrap.querySelector('button');
+    if (!label || !input || !target) return;
+    const disabled = off || Boolean(target.disabled);
+    input.disabled = disabled;
+    label.hidden = disabled;
+    if (disabled) target.classList.remove('is-pressed');
+  });
+}
+
 export function triggerHaptic(type = 'light', enabled = true) {
   if (!enabled) return false;
   if (typeof navigator === 'undefined') return false;
+  if (typeof navigator.vibrate !== 'function') return false;
+
+  const canVibrate = !('userActivation' in navigator) || navigator.userActivation.hasBeenActive;
+  if (!canVibrate) return false;
 
   const pattern = PATTERNS[type] ?? PATTERNS.light;
-
-  if (typeof navigator.vibrate === 'function') {
-    const canVibrate = !('userActivation' in navigator) || navigator.userActivation.hasBeenActive;
-    if (!canVibrate) return false;
-    try {
-      return Boolean(navigator.vibrate(pattern));
-    } catch {
-      // Fall through to iOS switch fallback if vibrate throws.
-    }
+  try {
+    return Boolean(navigator.vibrate(pattern));
+  } catch {
+    return false;
   }
-
-  if (isIOSWebKit || detectIOSWebKit()) {
-    const fired = triggerIOSSwitchPulse();
-    if (fired && (type === 'limit' || type === 'success')) {
-      window.setTimeout(() => {
-        try { triggerIOSSwitchPulse(); } catch { /* ignore */ }
-      }, 95);
-    }
-    return fired;
-  }
-
-  return false;
 }

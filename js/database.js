@@ -41,8 +41,18 @@ export function createDefaultState() {
     activePodId: 'pod-initial',
     podPurchases: [],
     expenses: [],
-    settings: { dailyLimit: null, defaultPodCostPaise: null, monthlyBudgetPaise: null, hapticsEnabled: true },
-    meta: { lastBackupAt: null, importFingerprints: [], migrationVersion: 1 }
+    settings: {
+      dailyLimit: null,
+      defaultPodCostPaise: null,
+      monthlyBudgetPaise: null,
+      usualDailyPuffs: null,
+      puffsPerPod: 200,
+      podNicotineMg: null,
+      podVolumeMl: 0.7,
+      quitPlan: null,
+      hapticsEnabled: true
+    },
+    meta: { lastBackupAt: null, importFingerprints: [], migrationVersion: 1, unlockedBadges: [] }
   };
 }
 
@@ -57,7 +67,14 @@ function normalizeStateShape(input) {
   if (!Object.hasOwn(state.settings, 'monthlyBudgetPaise')) state.settings.monthlyBudgetPaise = null;
   if (!Object.hasOwn(state.settings, 'dailyLimit')) state.settings.dailyLimit = null;
   if (!Object.hasOwn(state.settings, 'defaultPodCostPaise')) state.settings.defaultPodCostPaise = null;
+  if (!Object.hasOwn(state.settings, 'usualDailyPuffs')) state.settings.usualDailyPuffs = null;
+  if (!Object.hasOwn(state.settings, 'puffsPerPod') || !Number.isSafeInteger(state.settings.puffsPerPod) || state.settings.puffsPerPod < 1) state.settings.puffsPerPod = 200;
+  if (!Object.hasOwn(state.settings, 'podNicotineMg')) state.settings.podNicotineMg = null;
+  if (!Object.hasOwn(state.settings, 'podVolumeMl') || typeof state.settings.podVolumeMl !== 'number' || !Number.isFinite(state.settings.podVolumeMl) || state.settings.podVolumeMl <= 0) state.settings.podVolumeMl = 0.7;
+  if (!Object.hasOwn(state.settings, 'quitPlan')) state.settings.quitPlan = null;
   if (!Object.hasOwn(state.settings, 'hapticsEnabled')) state.settings.hapticsEnabled = true;
+  if (!state.meta || typeof state.meta !== 'object') state.meta = { lastBackupAt: null, importFingerprints: [], migrationVersion: 1, unlockedBadges: [] };
+  if (!Array.isArray(state.meta.unlockedBadges)) state.meta.unlockedBadges = [];
   return state;
 }
 
@@ -81,6 +98,18 @@ export function validateAppState(state) {
   if (state.settings.dailyLimit !== null && !isIntegerAtLeastZero(state.settings.dailyLimit)) return false;
   if (state.settings.defaultPodCostPaise !== null && !isIntegerAtLeastZero(state.settings.defaultPodCostPaise)) return false;
   if (state.settings.monthlyBudgetPaise !== undefined && state.settings.monthlyBudgetPaise !== null && (!isIntegerAtLeastZero(state.settings.monthlyBudgetPaise) || state.settings.monthlyBudgetPaise > 1000000000)) return false;
+  if (state.settings.usualDailyPuffs !== undefined && state.settings.usualDailyPuffs !== null && (!isIntegerAtLeastZero(state.settings.usualDailyPuffs) || state.settings.usualDailyPuffs > 100000)) return false;
+  if (state.settings.puffsPerPod !== undefined && state.settings.puffsPerPod !== null && (!isIntegerAtLeastZero(state.settings.puffsPerPod) || state.settings.puffsPerPod < 1 || state.settings.puffsPerPod > 100000)) return false;
+  if (state.settings.podNicotineMg !== undefined && state.settings.podNicotineMg !== null && (typeof state.settings.podNicotineMg !== 'number' || !Number.isFinite(state.settings.podNicotineMg) || state.settings.podNicotineMg < 0 || state.settings.podNicotineMg > 100)) return false;
+  if (state.settings.podVolumeMl !== undefined && state.settings.podVolumeMl !== null && (typeof state.settings.podVolumeMl !== 'number' || !Number.isFinite(state.settings.podVolumeMl) || state.settings.podVolumeMl <= 0 || state.settings.podVolumeMl > 30)) return false;
+  if (state.settings.quitPlan !== undefined && state.settings.quitPlan !== null) {
+    const qp = state.settings.quitPlan;
+    if (typeof qp !== 'object' || Array.isArray(qp)) return false;
+    if (typeof qp.enabled !== 'boolean' || typeof qp.paused !== 'boolean') return false;
+    if (!isValidDateKey(qp.startDate) || !isValidDateKey(qp.quitDate)) return false;
+    if (!isIntegerAtLeastZero(qp.startDailyPuffs) || qp.startDailyPuffs < 1 || qp.startDailyPuffs > 100000) return false;
+  }
+  if (state.meta.unlockedBadges !== undefined && (!Array.isArray(state.meta.unlockedBadges) || !state.meta.unlockedBadges.every(item => typeof item === 'string'))) return false;
   if (state.settings.hapticsEnabled !== undefined && typeof state.settings.hapticsEnabled !== 'boolean') return false;
   if (typeof state.activePodId !== 'string' || !state.pods.some(pod => pod && pod.id === state.activePodId)) return false;
   for (const [key, value] of Object.entries(state.legacy.dailyTotals)) {
@@ -92,6 +121,8 @@ export function validateAppState(state) {
     eventIds.add(event.id);
     if (!Number.isFinite(Date.parse(event.timestamp)) || !Number.isFinite(Date.parse(event.createdAt))) return false;
     if (!isValidDateKey(event.localDate)) return false;
+    if (event.mood !== undefined && event.mood !== null && (typeof event.mood !== 'string' || event.mood.length > 24)) return false;
+    if (event.note !== undefined && event.note !== null && (typeof event.note !== 'string' || event.note.length > 180)) return false;
   }
   const podIds = new Set();
   for (const pod of state.pods) {
@@ -186,7 +217,11 @@ export async function getState() {
   }
   if (validateAppState(record.value)) {
     const normalized = normalizeStateShape(record.value);
-    if (!Array.isArray(record.value.expenses) || !Object.hasOwn(record.value.settings, 'monthlyBudgetPaise') || !Object.hasOwn(record.value.settings, 'hapticsEnabled')) {
+    if (!Array.isArray(record.value.expenses)
+      || !Object.hasOwn(record.value.settings, 'monthlyBudgetPaise')
+      || !Object.hasOwn(record.value.settings, 'usualDailyPuffs')
+      || !Object.hasOwn(record.value.settings, 'puffsPerPod')
+      || !Object.hasOwn(record.value.settings, 'hapticsEnabled')) {
       await writeInitialState(db, normalized);
     }
     return normalized;

@@ -91,6 +91,89 @@ export function getSpendSummary(state, now = new Date()) {
   };
 }
 
+const MONTH_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+export function getYearlySpendSummary(state, now = new Date()) {
+  const year = now.getFullYear();
+  const yearPrefix = `${year}-`;
+  const currentMonthIndex = now.getMonth(); // 0-based
+  const monthlyTotals = MONTH_LABELS.map((label, index) => ({
+    month: `${year}-${String(index + 1).padStart(2, '0')}`,
+    label,
+    totalPaise: 0,
+    isCurrent: index === currentMonthIndex
+  }));
+  const addRecord = (localDate, amountPaise) => {
+    if (typeof localDate !== 'string' || !localDate.startsWith(yearPrefix)) return;
+    const monthIndex = Number(localDate.slice(5, 7)) - 1;
+    if (monthIndex >= 0 && monthIndex < 12) monthlyTotals[monthIndex].totalPaise += amountPaise || 0;
+  };
+  for (const purchase of state.podPurchases) addRecord(purchase.localDate, purchase.amountPaise);
+  for (const expense of (state.expenses ?? [])) addRecord(expense.localDate, expense.amountPaise);
+  const totalPaise = monthlyTotals.reduce((sum, item) => sum + item.totalPaise, 0);
+  const elapsedMonths = Math.max(1, currentMonthIndex + 1);
+  return {
+    year,
+    totalPaise,
+    monthlyTotals,
+    elapsedMonths,
+    monthlyAveragePaise: Math.round(totalPaise / elapsedMonths)
+  };
+}
+
+export function getMoneyJarSummary(state) {
+  const records = [
+    ...(state.expenses ?? []).map(item => ({ id: item.id, amountPaise: item.amountPaise, localDate: item.localDate, kind: 'expense' })),
+    ...state.podPurchases.map(item => ({ id: item.id, amountPaise: item.amountPaise, localDate: item.localDate, kind: 'pod' }))
+  ].sort((a, b) => a.localDate.localeCompare(b.localDate) || String(a.id).localeCompare(String(b.id)));
+  const totalPaise = records.reduce((sum, item) => sum + (item.amountPaise || 0), 0);
+  return { totalPaise, coinCount: records.length, coins: records };
+}
+
+export function getSavedJarSummary(state, now = new Date()) {
+  const usualDailyPuffs = state.settings.usualDailyPuffs ?? null;
+  const puffsPerPod = state.settings.puffsPerPod ?? 200;
+  const defaultPodCostPaise = state.settings.defaultPodCostPaise ?? null;
+  const configured = Number.isSafeInteger(usualDailyPuffs) && usualDailyPuffs > 0
+    && Number.isSafeInteger(defaultPodCostPaise) && defaultPodCostPaise > 0
+    && Number.isSafeInteger(puffsPerPod) && puffsPerPod > 0;
+  if (!configured) {
+    return {
+      configured: false,
+      totalSavedPaise: 0,
+      totalSavedPuffs: 0,
+      finishedDaysCount: 0,
+      costPerPuffPaise: null,
+      usualDailyPuffs,
+      puffsPerPod
+    };
+  }
+  const today = localDateKey(now);
+  const finishedDays = new Set();
+  for (const dateKey of Object.keys(state.legacy.dailyTotals ?? {})) {
+    if (dateKey < today) finishedDays.add(dateKey);
+  }
+  for (const event of state.events) {
+    if (event.localDate < today) finishedDays.add(event.localDate);
+  }
+  const costPerPuffPaise = defaultPodCostPaise / puffsPerPod;
+  let totalSavedPuffs = 0;
+  for (const dateKey of finishedDays) {
+    const actual = countPuffs(state, dateKey);
+    totalSavedPuffs += Math.max(0, usualDailyPuffs - actual);
+  }
+  const totalSavedPaise = Math.max(0, Math.round(totalSavedPuffs * costPerPuffPaise));
+  return {
+    configured: true,
+    totalSavedPaise,
+    totalSavedPuffs,
+    finishedDaysCount: finishedDays.size,
+    costPerPuffPaise,
+    usualDailyPuffs,
+    puffsPerPod
+  };
+}
+
 export function formatRupees(paise) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format((paise || 0) / 100);
 }

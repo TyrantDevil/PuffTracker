@@ -1,11 +1,16 @@
 import { DB_NAME, getState, listSnapshots } from './database.js';
-import { recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent, addExpense, deleteExpense } from './puff-engine.js';
+import { recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent, addExpense, deleteExpense, updateQuitPlan, markBadgesUnlocked } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
 import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
-import { $, toast, renderApp, fillPodCost, openEditEntry, showMoreEvents, syncLimitPresets, triggerRingPulse, popRingEmoji, flashActionFeedback } from './ui.js';
+import { $, toast, renderApp, fillPodCost, openEditEntry, syncLimitPresets, syncSettingsInputs, triggerRingPulse, popRingEmoji, flashActionFeedback, setCompareMode, renderDayDetail } from './ui.js';
+import { getEffectiveDailyLimit } from './features.js';
 import { getCounts, localInputToISO } from './statistics.js';
 import { localDateKey } from './database.js';
-import { initHaptics, isHapticsSupported, triggerHaptic } from './haptics.js';
+import { initHaptics, isHapticsSupported, syncHapticOverlays, triggerHaptic } from './haptics.js';
+import { animateScreenEnter, squishButton, launchConfetti } from './animations.js';
+
+const SCREEN_ORDER = ['today', 'trends', 'spend', 'history'];
+let activeScreenId = 'today';
 
 let currentState = null;
 let pendingRestore = null;
@@ -23,9 +28,18 @@ function enqueue(task) {
   return serialQueue;
 }
 
+function applyRender(state) {
+  const result = renderApp(state);
+  if (result?.newlyUnlocked?.length) {
+    markBadgesUnlocked(result.newlyUnlocked).then(updated => {
+      if (updated) currentState = updated;
+    }).catch(() => {});
+  }
+}
+
 async function refreshState() {
   currentState = await getState();
-  renderApp(currentState);
+  applyRender(currentState);
   return currentState;
 }
 
@@ -44,28 +58,32 @@ function updateConnectionStatus() {
     : (offline ? 'Offline · local data' : 'Local only');
 }
 
-function setActiveNavigation(id) {
+function showScreen(id) {
+  const valid = SCREEN_ORDER.includes(id) ? id : 'today';
+  if (valid === activeScreenId && !document.querySelector(`[data-screen="${valid}"]`)?.hidden) return;
+  const direction = SCREEN_ORDER.indexOf(valid) >= SCREEN_ORDER.indexOf(activeScreenId) ? 1 : -1;
+  activeScreenId = valid;
+  document.querySelectorAll('[data-screen]').forEach(screen => {
+    const active = screen.dataset.screen === valid;
+    screen.hidden = !active;
+    screen.classList.toggle('is-active', active);
+    if (active) animateScreenEnter(screen, direction);
+  });
   document.querySelectorAll('[data-nav-target]').forEach(link => {
-    const active = link.dataset.navTarget === id;
+    const active = link.dataset.navTarget === valid;
     link.classList.toggle('is-active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 function bindNavigation() {
-  const links = [...document.querySelectorAll('[data-nav-target]')];
-  links.forEach(link => link.addEventListener('click', () => setActiveNavigation(link.dataset.navTarget)));
-  if (!('IntersectionObserver' in window)) return;
-
-  const observer = new IntersectionObserver(entries => {
-    const visible = entries.filter(entry => entry.isIntersecting)
-      .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-    if (visible) setActiveNavigation(visible.target.id);
-  }, { rootMargin: '-12% 0px -65% 0px', threshold: [0, 0.15, 0.4, 0.7] });
-  links.forEach(link => {
-    const section = document.getElementById(link.dataset.navTarget);
-    if (section) observer.observe(section);
+  document.querySelectorAll('[data-nav-target]').forEach(btn => {
+    btn.addEventListener('click', () => showScreen(btn.dataset.navTarget));
+  });
+  document.querySelectorAll('[data-goto-screen]').forEach(btn => {
+    btn.addEventListener('click', () => showScreen(btn.dataset.gotoScreen));
   });
 }
 
@@ -106,28 +124,83 @@ function hapticsOn() {
 }
 
 function syncSettingsForm() {
-  if (!currentState) return;
-  $('dailyLimitInput').value = currentState.settings.dailyLimit ?? '';
-  syncLimitPresets(currentState.settings.dailyLimit ?? 0);
-  $('hapticsEnabledInput').checked = currentState.settings.hapticsEnabled !== false;
-  $('defaultCostInput').value = currentState.settings.defaultPodCostPaise === null ? '' : (currentState.settings.defaultPodCostPaise / 100).toFixed(2);
-  $('monthlyBudgetInput').value = currentState.settings.monthlyBudgetPaise == null ? '' : (currentState.settings.monthlyBudgetPaise / 100).toFixed(2);
+  syncSettingsInputs(currentState);
 }
 
-function openSettings({ focusLimit = false } = {}) {
+function openSettings({ focusLimit = false, focusUsual = false } = {}) {
   syncSettingsForm();
   showDialog($('settingsDialog'));
   if (focusLimit) {
     const input = $('dailyLimitInput');
-    if (input) {
-      input.focus();
-      input.select?.();
-    }
+    if (input) { input.focus(); input.select?.(); }
+  } else if (focusUsual) {
+    const input = $('usualDailyPuffsInput');
+    if (input) { input.focus(); input.select?.(); }
   }
 }
 
 function openLimitSettings() {
   openSettings({ focusLimit: true });
+}
+
+let lastRecordedEventId = null;
+let sosTimerId = null;
+let sosSecondsLeft = 60;
+let sosRunning = false;
+
+function updateSosUI() {
+  $('sosSeconds').textContent = String(sosSecondsLeft);
+  const circle = $('sosCircle');
+  circle.classList.remove('is-inhale', 'is-hold', 'is-exhale');
+  if (!sosRunning) {
+    $('sosPhase').textContent = sosSecondsLeft === 0 ? 'Done! Well handled' : (sosSecondsLeft === 60 ? 'Ready' : 'Paused');
+    $('sosToggleButton').textContent = sosSecondsLeft === 0 ? 'Run again' : (sosSecondsLeft === 60 ? 'Start timer' : 'Resume');
+    return;
+  }
+  const elapsed = 60 - sosSecondsLeft;
+  const step = elapsed % 16;
+  if (step < 4) { $('sosPhase').textContent = 'Inhale slowly'; circle.classList.add('is-inhale'); }
+  else if (step < 8) { $('sosPhase').textContent = 'Hold softly'; circle.classList.add('is-hold'); }
+  else if (step < 12) { $('sosPhase').textContent = 'Exhale slowly'; circle.classList.add('is-exhale'); }
+  else { $('sosPhase').textContent = 'Rest'; }
+  $('sosToggleButton').textContent = 'Pause';
+}
+
+function stopSosTimer() {
+  sosRunning = false;
+  if (sosTimerId !== null) {
+    window.clearInterval(sosTimerId);
+    sosTimerId = null;
+  }
+  updateSosUI();
+}
+
+function startSosTimer() {
+  if (sosSecondsLeft <= 0) sosSecondsLeft = 60;
+  sosRunning = true;
+  updateSosUI();
+  sosTimerId = window.setInterval(() => {
+    sosSecondsLeft -= 1;
+    if (sosSecondsLeft <= 0) {
+      sosSecondsLeft = 0;
+      stopSosTimer();
+      launchConfetti($('sosCircle'));
+      return;
+    }
+    updateSosUI();
+  }, 1000);
+}
+
+function openQuitPlanEditor() {
+  const existing = currentState?.settings?.quitPlan;
+  const today = localDateKey();
+  const in30 = new Date();
+  in30.setDate(in30.getDate() + 30);
+  $('planStartPuffsInput').value = existing?.startDailyPuffs ?? (currentState?.settings?.usualDailyPuffs || 40);
+  $('planStartDateInput').value = existing?.startDate ?? today;
+  $('planQuitDateInput').value = existing?.quitDate ?? localDateKey(in30);
+  $('disableQuitPlanButton').hidden = !existing?.enabled;
+  showDialog($('quitPlanDialog'));
 }
 
 function bindEvents() {
@@ -136,17 +209,22 @@ function bindEvents() {
   document.addEventListener('click', event => {
     const recordButton = event.target.closest('[data-record-puff]');
     if (recordButton) {
-      const limit = currentState?.settings?.dailyLimit ?? null;
+      const limit = currentState ? getEffectiveDailyLimit(currentState).limit : null;
       const projectedToday = currentState ? getCounts(currentState).today + 1 : 1;
       const hitLimit = Boolean(limit && projectedToday === limit);
       const overLimit = Boolean(limit && projectedToday > limit);
       triggerHaptic(hitLimit || overLimit ? 'limit' : 'puff', hapticsOn());
+      squishButton(recordButton);
       triggerRingPulse();
       const poppedEmoji = popRingEmoji();
+      if (hitLimit) launchConfetti($('dailyRingWrap'));
 
       enqueue(async () => {
         currentState = await recordPuff();
-        renderApp(currentState);
+        const latest = currentState.events.reduce((best, ev) => !best || Date.parse(ev.createdAt) > Date.parse(best.createdAt) ? ev : best, null);
+        lastRecordedEventId = latest?.id ?? null;
+        $('tagLastPuffButton').hidden = !lastRecordedEventId;
+        applyRender(currentState);
         const updatedToday = getCounts(currentState).today;
         if (limit && updatedToday === limit) {
           flashActionFeedback(`${poppedEmoji ?? ''} Daily limit of ${limit.toLocaleString()} reached`.trim());
@@ -162,8 +240,9 @@ function bindEvents() {
 
     const control = event.target.closest('button, a[data-nav-target]');
     if (!control || control.disabled) return;
+    squishButton(control);
     // Skip controls that already provide their own custom semantic haptic pulse.
-    if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.hasAttribute('data-delete-expense')) {
+    if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.hasAttribute('data-delete-expense') || control.hasAttribute('data-delete-event')) {
       triggerHaptic('undo', hapticsOn());
       return;
     }
@@ -210,7 +289,7 @@ function bindEvents() {
       currentState = result.state;
       closeDialog($('podDialog'));
       renderApp(currentState);
-      toast(`Pod ${result.newPodNumber} started. Pod ${result.oldPodNumber} archived at ${result.finalPuffs} puffs.`);
+      toast(`Pod ${result.newPodNumber} started. Pod ${result.oldPodNumber} archived at ${result.finalPuffs} 💨 puffs.`);
     });
   });
 
@@ -218,6 +297,8 @@ function bindEvents() {
   $('limitChipButton').addEventListener('click', openLimitSettings);
   $('ringStatusButton').addEventListener('click', openLimitSettings);
   $('budgetSettingsButton').addEventListener('click', () => openSettings());
+  $('configureSavedJarButton').addEventListener('click', () => openSettings({ focusUsual: true }));
+  $('maximizeEventsButton').addEventListener('click', () => showDialog($('allEventsDialog')));
 
   document.querySelectorAll('[data-limit-preset]').forEach(chip => {
     chip.addEventListener('click', () => {
@@ -232,7 +313,9 @@ function bindEvents() {
   });
 
   $('hapticsEnabledInput').addEventListener('change', event => {
-    if (event.target.checked) triggerHaptic('light', true);
+    const enabled = event.target.checked;
+    syncHapticOverlays(enabled);
+    if (enabled) triggerHaptic('light', true);
   });
 
   $('addExpenseButton').addEventListener('click', () => {
@@ -276,36 +359,133 @@ function bindEvents() {
         dailyLimit: $('dailyLimitInput').value.trim(),
         defaultCost: $('defaultCostInput').value.trim(),
         monthlyBudget: $('monthlyBudgetInput').value.trim(),
+        usualDailyPuffs: $('usualDailyPuffsInput').value.trim(),
+        puffsPerPod: $('puffsPerPodInput').value.trim(),
+        podNicotineMg: $('podNicotineMgInput').value.trim(),
+        podVolumeMl: $('podVolumeMlInput').value.trim(),
         hapticsEnabled
       });
       closeDialog($('settingsDialog'));
-      renderApp(currentState);
+      applyRender(currentState);
       toast('Settings saved.');
     });
   });
 
-  $('showMoreEventsButton').addEventListener('click', () => {
-    if (currentState) showMoreEvents(currentState);
-  });
-
-  $('eventsList').addEventListener('click', event => {
-    const button = event.target.closest('[data-edit-event]');
-    if (!button) return;
-    const puffEvent = currentState.events.find(item => item.id === button.dataset.editEvent);
-    if (!puffEvent) return;
-    openEditEntry(puffEvent);
+  $('tagLastPuffButton').addEventListener('click', () => {
+    const target = currentState?.events.find(item => item.id === lastRecordedEventId);
+    if (!target) return;
+    openEditEntry(target);
     showDialog($('editDialog'));
   });
+
+  $('cravingSosButton').addEventListener('click', () => {
+    stopSosTimer();
+    sosSecondsLeft = 60;
+    updateSosUI();
+    showDialog($('sosDialog'));
+  });
+  $('sosToggleButton').addEventListener('click', () => {
+    if (sosRunning) stopSosTimer();
+    else startSosTimer();
+  });
+  $('sosRestartButton').addEventListener('click', () => {
+    stopSosTimer();
+    sosSecondsLeft = 60;
+    updateSosUI();
+    startSosTimer();
+  });
+  $('sosDialog').addEventListener('close', stopSosTimer);
+
+  $('quitPlanQuickButton').addEventListener('click', openQuitPlanEditor);
+  $('adjustQuitPlanButton').addEventListener('click', openQuitPlanEditor);
+  $('pauseQuitPlanButton').addEventListener('click', () => enqueue(async () => {
+    const plan = currentState?.settings?.quitPlan;
+    if (!plan) return;
+    currentState = await updateQuitPlan({ ...plan, paused: !plan.paused });
+    applyRender(currentState);
+    toast(currentState.settings.quitPlan.paused ? 'Quit plan paused.' : 'Quit plan resumed.');
+  }));
+  $('quitPlanForm').addEventListener('submit', event => {
+    event.preventDefault();
+    enqueue(async () => {
+      const startDailyPuffs = Number($('planStartPuffsInput').value);
+      const startDate = $('planStartDateInput').value;
+      const quitDate = $('planQuitDateInput').value;
+      if (!Number.isSafeInteger(startDailyPuffs) || startDailyPuffs < 1 || startDailyPuffs > 100000) throw new Error('Enter a starting puff count between 1 and 100,000.');
+      if (!startDate || !quitDate || quitDate <= startDate) throw new Error('Quit date must be after the start date.');
+      currentState = await updateQuitPlan({
+        enabled: true,
+        paused: false,
+        startDailyPuffs,
+        startDate,
+        quitDate
+      });
+      closeDialog($('quitPlanDialog'));
+      applyRender(currentState);
+      toast('Step-down quit plan saved.');
+    });
+  });
+  $('disableQuitPlanButton').addEventListener('click', () => enqueue(async () => {
+    currentState = await updateQuitPlan(null);
+    closeDialog($('quitPlanDialog'));
+    applyRender(currentState);
+    toast('Step-down quit plan removed.');
+  }));
+
+  document.querySelectorAll('[data-compare-mode]').forEach(btn => {
+    btn.addEventListener('click', () => setCompareMode(btn.dataset.compareMode, currentState));
+  });
+
+  const handleBarTap = event => {
+    const bar = event.target.closest?.('[data-day-date]');
+    if (!bar || !currentState) return;
+    renderDayDetail(currentState, bar.dataset.dayDate);
+    showDialog($('dayDetailDialog'));
+  };
+  ['chart7', 'chart30'].forEach(id => {
+    const el = $(id);
+    el.addEventListener('click', handleBarTap);
+    el.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        handleBarTap(event);
+      }
+    });
+  });
+
+  const handleEventListClick = event => {
+    const editBtn = event.target.closest('[data-edit-event]');
+    if (editBtn) {
+      const puffEvent = currentState.events.find(item => item.id === editBtn.dataset.editEvent);
+      if (!puffEvent) return;
+      openEditEntry(puffEvent);
+      showDialog($('editDialog'));
+      return;
+    }
+    const delBtn = event.target.closest('[data-delete-event]');
+    if (delBtn) {
+      enqueue(async () => {
+        if (!window.confirm('Delete this timestamped puff entry? The daily and lifetime counts will be recalculated.')) return;
+        currentState = await deletePuffEvent(delBtn.dataset.deleteEvent);
+        renderApp(currentState);
+        toast('Puff entry deleted.');
+      });
+    }
+  };
+  $('eventsList').addEventListener('click', handleEventListClick);
+  $('allEventsList').addEventListener('click', handleEventListClick);
 
   $('editForm').addEventListener('submit', event => {
     event.preventDefault();
     enqueue(async () => {
       const eventId = $('editEventId').value;
       const timestamp = localInputToISO($('editTimestampInput').value);
-      currentState = await editPuffEvent(eventId, timestamp);
+      const mood = $('editMoodSelect').value;
+      const note = $('editNoteInput').value.trim();
+      currentState = await editPuffEvent(eventId, timestamp, { mood, note });
       closeDialog($('editDialog'));
-      renderApp(currentState);
-      toast('Puff entry time updated.');
+      applyRender(currentState);
+      toast('Puff entry updated.');
     });
   });
 

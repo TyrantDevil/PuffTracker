@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0c1425">
+  <meta name="theme-color" content="#1B1530">
   <meta name="description" content="Private, offline-first personal usage tracker stored on this device.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -41,207 +41,391 @@
         <button id="applyUpdateButton" class="small-primary" type="button">Refresh</button>
       </section>
 
-      <section id="backupReminder" class="notice notice-info" hidden aria-live="polite">
-        <div class="notice-icon" aria-hidden="true">↗</div>
-        <div class="notice-copy"><strong>Protect your tracker data</strong><span id="backupReminderText">Export a first backup to keep a copy outside this device.</span></div>
-        <button id="reminderExportButton" class="text-button" type="button">Back up</button>
-      </section>
+      <!-- SCREEN: TODAY -->
+      <div class="app-screen is-active" data-screen="today" id="screenToday">
+        <section id="backupReminder" class="notice notice-info" hidden aria-live="polite">
+          <div class="notice-icon" aria-hidden="true">↗</div>
+          <div class="notice-copy"><strong>Protect your tracker data</strong><span id="backupReminderText">Export a first backup to keep a copy outside this device.</span></div>
+          <button id="reminderExportButton" class="text-button" type="button">Back up</button>
+        </section>
 
-      <section id="importWelcome" class="notice notice-welcome" hidden>
-        <div class="notice-copy"><strong>Bring your existing tracker data</strong><span>Import your JUULTracker.json. Existing totals and pod history are preserved; old totals will not be assigned invented times.</span></div>
-        <button id="welcomeImportButton" class="small-primary" type="button">Import JSON</button>
-      </section>
+        <section id="importWelcome" class="notice notice-welcome" hidden>
+          <div class="notice-copy"><strong>Bring your existing tracker data</strong><span>Import your JUULTracker.json. Existing totals and pod history are preserved; old totals will not be assigned invented times.</span></div>
+          <button id="welcomeImportButton" class="small-primary" type="button">Import JSON</button>
+        </section>
 
-      <section id="today" class="hero-panel" aria-label="Puff count summary">
-        <div class="hero-topline">
-          <div>
-            <span class="eyebrow">TODAY'S ACTIVITY</span>
-            <div id="todayDate" class="date-label">—</div>
-          </div>
-          <button id="limitChipButton" class="limit-chip" type="button" aria-label="Set daily puff limit">
-            <span class="limit-chip-dot" aria-hidden="true"></span>
-            <span id="limitChipText">Set limit</span>
-          </button>
-        </div>
-
-        <div id="dailyRingWrap" class="hero-ring-stage is-unset">
-          <div id="ringPulse" class="ring-pulse" aria-hidden="true"></div>
-          <svg class="hero-ring-svg" viewBox="0 0 240 240" role="img" aria-labelledby="dailyRingTitle">
-            <title id="dailyRingTitle">Daily puff limit progress ring</title>
-            <defs>
-              <linearGradient id="ringGradUnder" x1="100%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#4ce8ff"/>
-                <stop offset="48%" stop-color="#5c93ff"/>
-                <stop offset="100%" stop-color="#a57dff"/>
-              </linearGradient>
-              <linearGradient id="ringGradNear" x1="100%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#ffe785"/>
-                <stop offset="55%" stop-color="#ffaa52"/>
-                <stop offset="100%" stop-color="#ff7a59"/>
-              </linearGradient>
-              <linearGradient id="ringGradOver" x1="100%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#ff9982"/>
-                <stop offset="55%" stop-color="#ff5a7f"/>
-                <stop offset="100%" stop-color="#e1377b"/>
-              </linearGradient>
-              <linearGradient id="ringGradUnset" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#4f6fa3"/>
-                <stop offset="100%" stop-color="#354d75"/>
-              </linearGradient>
-            </defs>
-            <circle class="ring-outer-halo" cx="120" cy="120" r="116"></circle>
-            <circle class="ring-outer-ticks" cx="120" cy="120" r="112"></circle>
-            <circle class="ring-track" cx="120" cy="120" r="100"></circle>
-            <circle id="dailyRingProgress" class="ring-progress" cx="120" cy="120" r="100" stroke="url(#ringGradUnset)"></circle>
-          </svg>
-          <div class="ring-center">
-            <span id="ringEyebrow" class="ring-eyebrow">PUFFS TODAY</span>
-            <span id="todayCount" class="today-count" aria-live="polite" aria-atomic="true">0</span>
-            <span id="ringSubLabel" class="ring-sublabel">puffs recorded</span>
-            <button id="ringStatusButton" class="ring-status-badge" type="button">
-              <span id="ringPercent">Set daily limit</span>
+        <section id="today" class="hero-panel" aria-label="Puff count summary">
+          <div class="hero-topline">
+            <div>
+              <span class="eyebrow">TODAY'S ACTIVITY</span>
+              <div id="todayDate" class="date-label">—</div>
+            </div>
+            <button id="limitChipButton" class="limit-chip" type="button" aria-label="Set daily puff limit">
+              <span class="limit-chip-dot" aria-hidden="true"></span>
+              <span id="limitChipText">Set limit</span>
             </button>
           </div>
-          <div id="ringEmojiStage" class="ring-emoji-stage" aria-hidden="true"></div>
-        </div>
 
-        <div id="limitCaption" class="hero-caption">Tap the ring badge to set an optional daily puff limit.</div>
-
-        <div class="hero-metrics" aria-label="Daily ring breakdown">
-          <div class="hero-metric">
-            <span class="hero-metric-label">REMAINING</span>
-            <strong id="heroRemainingValue" class="hero-metric-value">—</strong>
+          <div id="dailyRingWrap" class="hero-ring-stage is-unset">
+            <div id="ringPulse" class="ring-pulse" aria-hidden="true"></div>
+            <svg class="hero-ring-svg" viewBox="0 0 240 240" role="img" aria-labelledby="dailyRingTitle">
+              <title id="dailyRingTitle">Daily puff limit progress ring</title>
+              <defs>
+                <linearGradient id="ringGradUnder" x1="100%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#7CF5C8"/>
+                  <stop offset="55%" stop-color="#4FE0BA"/>
+                  <stop offset="100%" stop-color="#5DB9FF"/>
+                </linearGradient>
+                <linearGradient id="ringGradNear" x1="100%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#FFE082"/>
+                  <stop offset="55%" stop-color="#FFC857"/>
+                  <stop offset="100%" stop-color="#FF9F5A"/>
+                </linearGradient>
+                <linearGradient id="ringGradOver" x1="100%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#FFA094"/>
+                  <stop offset="55%" stop-color="#FF7A7A"/>
+                  <stop offset="100%" stop-color="#FF4D6D"/>
+                </linearGradient>
+                <linearGradient id="ringGradUnset" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#5B4D84"/>
+                  <stop offset="100%" stop-color="#423666"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-outer-halo" cx="120" cy="120" r="116"></circle>
+              <circle class="ring-outer-ticks" cx="120" cy="120" r="112"></circle>
+              <circle class="ring-track" cx="120" cy="120" r="100"></circle>
+              <circle id="dailyRingProgress" class="ring-progress" cx="120" cy="120" r="100" stroke="url(#ringGradUnset)"></circle>
+            </svg>
+            <div class="ring-center">
+              <span id="ringEyebrow" class="ring-eyebrow">PUFFS TODAY</span>
+              <span id="todayCount" class="today-count rounded-num" aria-live="polite" aria-atomic="true">0</span>
+              <span id="ringSubLabel" class="ring-sublabel">puffs recorded</span>
+              <button id="ringStatusButton" class="ring-status-badge" type="button">
+                <span id="ringPercent">Set daily limit</span>
+              </button>
+            </div>
+            <div id="ringEmojiStage" class="ring-emoji-stage" aria-hidden="true"></div>
           </div>
-          <div class="hero-metric-divider" aria-hidden="true"></div>
-          <div class="hero-metric">
-            <span class="hero-metric-label">DAILY LIMIT</span>
-            <strong id="heroLimitValue" class="hero-metric-value">Off</strong>
+
+          <div id="limitCaption" class="hero-caption">Set an optional daily limit to fill the ring as you log.</div>
+
+          <div class="hero-metrics" aria-label="Daily ring breakdown">
+            <div class="hero-metric">
+              <span class="hero-metric-label">REMAINING</span>
+              <strong id="heroRemainingValue" class="hero-metric-value rounded-num">—</strong>
+            </div>
+            <div class="hero-metric-divider" aria-hidden="true"></div>
+            <div class="hero-metric">
+              <span class="hero-metric-label">DAILY LIMIT</span>
+              <strong id="heroLimitValue" class="hero-metric-value rounded-num">Off</strong>
+            </div>
+            <div class="hero-metric-divider" aria-hidden="true"></div>
+            <div class="hero-metric">
+              <span class="hero-metric-label">PROGRESS</span>
+              <strong id="heroPercentValue" class="hero-metric-value rounded-num">—</strong>
+            </div>
           </div>
-          <div class="hero-metric-divider" aria-hidden="true"></div>
-          <div class="hero-metric">
-            <span class="hero-metric-label">PROGRESS</span>
-            <strong id="heroPercentValue" class="hero-metric-value">—</strong>
+
+          <div class="hero-actions">
+            <div class="haptic-wrap">
+              <button id="addPuffButton" class="add-puff-button" type="button" data-record-puff>
+                <span class="add-puff-plus" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                </span>
+                <span>Record puff</span>
+              </button>
+              <input id="hapticSwitchRecord" class="haptic-switch-input" type="checkbox" switch tabindex="-1" aria-hidden="true">
+              <label class="haptic-overlay" for="hapticSwitchRecord" data-haptic-for="addPuffButton" aria-hidden="true"></label>
+            </div>
+            <div class="haptic-wrap">
+              <button id="undoButton" class="undo-button" type="button" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg>
+                <span>Undo</span>
+              </button>
+              <input id="hapticSwitchUndo" class="haptic-switch-input" type="checkbox" switch tabindex="-1" aria-hidden="true">
+              <label class="haptic-overlay" for="hapticSwitchUndo" data-haptic-for="undoButton" aria-hidden="true"></label>
+            </div>
           </div>
-        </div>
-
-        <div class="hero-actions">
-          <button id="addPuffButton" class="add-puff-button" type="button" data-record-puff>
-            <span class="add-puff-plus" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-            </span>
-            <span>Record puff</span>
-          </button>
-          <button id="undoButton" class="undo-button" type="button" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg>
-            <span>Undo</span>
-          </button>
-        </div>
-        <p id="actionFeedback" class="action-feedback" aria-live="polite"></p>
-      </section>
-
-      <section class="stats-grid" aria-label="Lifetime and pod statistics">
-        <article class="stat-card stat-blue"><div class="stat-heading"><span class="stat-icon icon-blue" aria-hidden="true">∞</span><span class="stat-label">LIFETIME</span></div><strong id="lifetimeCount" class="stat-value">0</strong><span class="stat-foot">Total recorded</span></article>
-        <article class="stat-card stat-violet"><div class="stat-heading"><span class="stat-icon icon-violet" aria-hidden="true">◉</span><span class="stat-label">CURRENT POD</span></div><strong id="currentPodCount" class="stat-value">0</strong><span class="stat-foot">Puffs on this pod</span></article>
-        <article class="stat-card stat-cyan"><div class="stat-heading"><span class="stat-icon icon-cyan" aria-hidden="true">▤</span><span class="stat-label">PODS USED</span></div><strong id="podsUsedCount" class="stat-value">1</strong><span class="stat-foot">Including current pod</span></article>
-        <article class="stat-card stat-green"><div class="stat-heading"><span class="stat-icon icon-green" aria-hidden="true">◷</span><span class="stat-label">TIME SINCE LAST</span></div><strong id="sinceLastPuff" class="stat-value stat-value-small">—</strong><span id="lastPuffFoot" class="stat-foot">New events only</span></article>
-      </section>
-
-      <section id="insights" class="section-block">
-        <div class="section-heading"><div><p class="eyebrow">YOUR PATTERN</p><h2>Usage trends</h2></div><span class="section-meta">Local time</span></div>
-        <div class="panel trend-panel">
-          <div class="chart-heading"><div><strong>Last 7 days</strong><span>Daily totals</span></div><strong id="sevenDayTotal" class="chart-total">0</strong></div>
-          <div id="chart7" class="chart-container" role="group" aria-label="Puff totals for the last seven days"></div>
-          <div class="chart-divider"></div>
-          <div class="chart-heading"><div><strong>Last 30 days</strong><span>Daily trend</span></div><strong id="thirtyDayTotal" class="chart-total">0</strong></div>
-          <div id="chart30" class="chart-container chart-container-30" role="group" aria-label="Puff totals for the last thirty days"></div>
-        </div>
-      </section>
-
-      <section class="two-column-section">
-        <article class="panel compact-panel compact-peaks">
-          <div class="mini-heading"><span class="mini-icon mini-icon-violet">◒</span><div><strong>Peak hours</strong><span>Timestamped events</span></div></div>
-          <div id="peakHours" class="peak-list"><p class="muted-copy">New events will build this insight.</p></div>
-        </article>
-        <article class="panel compact-panel compact-spend">
-          <div class="mini-heading"><span class="mini-icon mini-icon-emerald">₹</span><div><strong>Spending</strong><span>All recorded costs</span></div></div>
-          <div class="spend-cards">
-            <div class="spend-row"><span>Last 7 days</span><strong id="weeklySpend">₹0</strong></div>
-            <div class="spend-row"><span>This month</span><strong id="monthlySpend">₹0</strong></div>
+          <div id="actionFeedbackRow" class="action-feedback-row">
+            <p id="actionFeedback" class="action-feedback" aria-live="polite"></p>
+            <button id="tagLastPuffButton" class="tag-last-btn" type="button" hidden>+ Tag mood / note</button>
           </div>
-        </article>
-      </section>
-
-      <section id="spending" class="section-block budget-section">
-        <div class="section-heading"><div><p class="eyebrow">MONEY & SPENDING</p><h2>Monthly budget</h2></div><span id="budgetMonthLabel" class="section-meta">This month</span></div>
-        <div class="panel budget-panel">
-          <div class="budget-summary">
-            <div><span class="budget-kicker">SPENT THIS MONTH</span><strong id="monthlyExpenseTotal" class="budget-spent">₹0</strong><span id="monthlyBudgetCaption" class="budget-caption">Set a monthly budget to track your spending.</span></div>
-            <div class="budget-meter-wrap" aria-hidden="true"><svg class="budget-meter" viewBox="0 0 100 100"><circle class="budget-meter-track" cx="50" cy="50" r="42"></circle><circle id="budgetMeterProgress" class="budget-meter-progress" cx="50" cy="50" r="42"></circle></svg><div class="budget-meter-label"><strong id="budgetMeterPercent">—</strong><span>used</span></div></div>
+          <div class="hero-quick-tools">
+            <button id="cravingSosButton" class="quick-tool-pill quick-tool-sos" type="button">🫁 Craving SOS · 60s</button>
+            <button id="quitPlanQuickButton" class="quick-tool-pill" type="button">🎯 <span id="quitPlanQuickLabel">Step-down plan</span></button>
           </div>
-          <div class="budget-breakdown"><div><span>Monthly budget</span><strong id="monthlyBudgetTotal">Not set</strong></div><div><span>Remaining</span><strong id="monthlyBudgetRemaining">—</strong></div></div>
-          <div class="budget-progress-track" role="progressbar" aria-label="Monthly budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="monthlyBudgetProgress"><span id="monthlyBudgetProgressFill"></span></div>
-          <div class="budget-actions"><button id="addExpenseButton" class="primary-button" type="button">＋ Add expense</button><button id="budgetSettingsButton" class="secondary-button" type="button">Set budget</button></div>
-          <div class="expense-list-heading"><strong>Recent expenses</strong><span id="expenseCountLabel">0 records</span></div>
-          <div id="monthlyExpenseList" class="expense-list"><p class="muted-copy empty-state">No expenses recorded this month.</p></div>
-        </div>
-      </section>
+        </section>
 
-      <section id="history" class="section-block">
-        <div class="section-heading"><div><p class="eyebrow">CURRENT POD</p><h2>Pod management</h2></div><span id="currentPodLabel" class="section-meta">Pod 1</span></div>
-        <div class="panel pod-panel">
-          <div class="pod-summary"><div><span class="muted-copy">Current pod usage</span><strong id="podUsageLarge">0 puffs</strong></div><div class="pod-symbol" aria-hidden="true">◉</div></div>
-          <button id="changePodButton" class="secondary-button" type="button">Record pod replacement <span aria-hidden="true">→</span></button>
-        </div>
-      </section>
-
-      <section class="section-block">
-        <div class="section-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Puff entries</h2></div><span id="entryCountLabel" class="section-meta">0 entries</span></div>
-        <div id="eventsList" class="panel events-panel"><p class="muted-copy empty-state">Timestamped entries will appear here.</p></div>
-        <button id="showMoreEventsButton" class="secondary-button show-more-button" type="button" hidden>Show older entries</button>
-        <p class="legacy-note" id="legacyNote" hidden>Older imported totals are aggregate records. They have no individual timestamps and cannot be edited as individual puffs.</p>
-      </section>
-
-      <section id="data" class="section-block">
-        <div class="section-heading"><div><p class="eyebrow">REPLACEMENT RECORDS</p><h2>Pod history</h2></div><span class="section-meta">Oldest data preserved</span></div>
-        <div id="podHistoryList" class="panel history-panel"><p class="muted-copy empty-state">No pod replacements recorded yet.</p></div>
-      </section>
-
-      <section class="section-block">
-        <div class="section-heading"><div><p class="eyebrow">DATA & PRIVACY</p><h2>Backup & restore</h2></div></div>
-        <div class="panel data-panel">
-          <p class="data-explainer">Your tracker is stored on this device. Export backups regularly; hosting the app does not upload your tracking data.</p>
-          <div class="data-actions">
-            <button id="exportJsonButton" class="secondary-button" type="button">Export JSON backup</button>
-            <button id="exportCsvButton" class="secondary-button" type="button">Export CSV</button>
-            <button id="importButton" class="secondary-button" type="button">Import / restore JSON</button>
-            <button id="repairButton" class="secondary-button subtle-button" type="button">Recover from local backup</button>
+        <section id="quitPlanCard" class="panel plan-card" hidden aria-label="Step-down quit plan">
+          <div class="plan-card-head">
+            <div>
+              <span class="eyebrow">STEP-DOWN PLAN</span>
+              <strong id="quitPlanTitle">—</strong>
+            </div>
+            <span id="quitPlanStatusPill" class="jar-pill jar-pill-mint">Active</span>
           </div>
-          <input id="importFileInput" type="file" accept=".json,application/json" hidden>
-          <div class="backup-meta"><span>Last backup</span><strong id="lastBackupLabel">Not backed up yet</strong></div>
-        </div>
-      </section>
+          <div class="plan-progress-track" aria-hidden="true"><span id="quitPlanProgressFill"></span></div>
+          <div class="plan-card-foot">
+            <span id="quitPlanCaption">—</span>
+            <div class="plan-actions">
+              <button id="pauseQuitPlanButton" class="event-action" type="button">Pause</button>
+              <button id="adjustQuitPlanButton" class="event-action" type="button">Adjust</button>
+            </div>
+          </div>
+        </section>
 
-      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">⌑</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.4</span></footer>
+        <section id="nicotineGuessCard" class="panel nicotine-card" hidden aria-label="Rough-guess nicotine estimate">
+          <div>
+            <span class="eyebrow">ROUGH GUESS · NON-MEDICAL</span>
+            <strong id="nicotineTodayValue" class="rounded-num">—</strong>
+            <span id="nicotineMetaText" class="nicotine-sub">Rough estimate from pod mg/mL only</span>
+          </div>
+          <span class="nicotine-pill">Rough guess</span>
+        </section>
+
+        <section class="stats-grid" aria-label="Lifetime and pod statistics">
+          <article class="stat-card stat-mint"><div class="stat-heading"><span class="stat-icon icon-mint" aria-hidden="true">∞</span><span class="stat-label">LIFETIME</span></div><strong id="lifetimeCount" class="stat-value rounded-num">0</strong><span class="stat-foot">Total recorded</span></article>
+          <article class="stat-card stat-gold"><div class="stat-heading"><span class="stat-icon icon-gold" aria-hidden="true">💨</span><span class="stat-label">CURRENT POD</span></div><div class="stat-value-row"><strong id="currentPodCount" class="stat-value rounded-num">0</strong><span class="puff-badge" aria-hidden="true">💨</span></div><span class="stat-foot">Puffs on this pod</span></article>
+          <article class="stat-card stat-violet"><div class="stat-heading"><span class="stat-icon icon-violet" aria-hidden="true">▤</span><span class="stat-label">PODS USED</span></div><strong id="podsUsedCount" class="stat-value rounded-num">1</strong><span class="stat-foot">Including current pod</span></article>
+          <article class="stat-card stat-coral"><div class="stat-heading"><span class="stat-icon icon-coral" aria-hidden="true">◷</span><span class="stat-label">TIME SINCE LAST</span></div><strong id="sinceLastPuff" class="stat-value stat-value-small rounded-num">—</strong><span id="lastPuffFoot" class="stat-foot">New events only</span></article>
+        </section>
+
+        <button id="todaySavedTeaser" class="panel saved-teaser" type="button" data-goto-screen="spend">
+          <div class="saved-teaser-left">
+            <span class="saved-teaser-icon" aria-hidden="true">🫙</span>
+            <div>
+              <strong>Saved jar</strong>
+              <span id="savedTeaserCaption">Set usual puffs &amp; pod cost to track savings</span>
+            </div>
+          </div>
+          <strong id="savedTeaserAmount" class="saved-teaser-amount rounded-num">₹0</strong>
+        </button>
+      </div>
+
+      <!-- SCREEN: TRENDS -->
+      <div class="app-screen" data-screen="trends" id="screenTrends" hidden>
+        <section id="insights" class="section-block section-first">
+          <div class="section-heading">
+            <div><p class="eyebrow">YOUR PATTERN</p><h2>Usage trends</h2></div>
+            <div class="period-toggle" role="group" aria-label="Comparison period">
+              <button id="compareWeekBtn" class="period-btn is-active" type="button" data-compare-mode="week">7 days</button>
+              <button id="compareMonthBtn" class="period-btn" type="button" data-compare-mode="month">30 days</button>
+            </div>
+          </div>
+          <div class="panel comparison-card" aria-live="polite">
+            <div>
+              <span id="comparisonLabel" class="eyebrow">LAST 7 DAYS VS PRIOR 7 DAYS</span>
+              <div class="comparison-nums">
+                <strong id="comparisonCurrent" class="rounded-num">0</strong>
+                <span id="comparisonPrevious" class="comparison-prev">vs 0 prior</span>
+              </div>
+            </div>
+            <span id="comparisonDeltaBadge" class="comparison-badge">—</span>
+          </div>
+          <div class="panel trend-panel">
+            <div class="chart-heading"><div><strong>Last 7 days</strong><span>Tap any bar for hourly breakdown</span></div><strong id="sevenDayTotal" class="chart-total rounded-num">0</strong></div>
+            <div id="chart7" class="chart-container" role="group" aria-label="Puff totals for the last seven days"></div>
+            <div class="chart-divider"></div>
+            <div class="chart-heading"><div><strong>Last 30 days</strong><span>Tap any bar for hourly breakdown</span></div><strong id="thirtyDayTotal" class="chart-total rounded-num">0</strong></div>
+            <div id="chart30" class="chart-container chart-container-30" role="group" aria-label="Puff totals for the last thirty days"></div>
+          </div>
+        </section>
+
+        <section class="section-block">
+          <div class="section-heading"><div><p class="eyebrow">MILESTONES</p><h2>Streaks &amp; badges</h2></div><span id="badgeCountLabel" class="section-meta">0 / 8</span></div>
+          <div class="panel streak-panel">
+            <div class="streak-metrics">
+              <div class="streak-metric"><span>CURRENT STREAK</span><strong id="currentStreakValue" class="rounded-num">0d</strong></div>
+              <div class="streak-metric"><span>BEST STREAK</span><strong id="bestStreakValue" class="rounded-num">0d</strong></div>
+            </div>
+            <div id="badgesGrid" class="badges-grid"></div>
+          </div>
+        </section>
+
+        <section class="two-column-section">
+          <article class="panel compact-panel compact-peaks">
+            <div class="mini-heading"><span class="mini-icon mini-icon-mint">◒</span><div><strong>Peak hours</strong><span>Timestamped events</span></div></div>
+            <div id="peakHours" class="peak-list"><p class="muted-copy">New events will build this insight.</p></div>
+          </article>
+          <article class="panel compact-panel compact-spend">
+            <div class="mini-heading"><span class="mini-icon mini-icon-gold">₹</span><div><strong>Spending</strong><span>All recorded costs</span></div></div>
+            <div class="spend-cards">
+              <div class="spend-row"><span>Last 7 days</span><strong id="weeklySpend" class="rounded-num">₹0</strong></div>
+              <div class="spend-row"><span>This month</span><strong id="monthlySpend" class="rounded-num">₹0</strong></div>
+            </div>
+          </article>
+        </section>
+      </div>
+
+      <!-- SCREEN: SPEND -->
+      <div class="app-screen" data-screen="spend" id="screenSpend" hidden>
+        <section class="section-block section-first">
+          <div class="section-heading"><div><p class="eyebrow">YOUR JARS</p><h2>Money &amp; saved jars</h2></div><span class="section-meta">Live totals</span></div>
+          <div class="jars-grid">
+            <article class="panel jar-card jar-card-money">
+              <div class="jar-head">
+                <span class="jar-kicker">MONEY JAR</span>
+                <span id="moneyJarCount" class="jar-pill">0 coins</span>
+              </div>
+              <div class="jar-visual" aria-hidden="true">
+                <svg id="moneyJarSvg" class="jar-svg" viewBox="0 0 120 128">
+                  <defs>
+                    <linearGradient id="glassBodyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="rgba(255,255,255,0.22)"/>
+                      <stop offset="28%" stop-color="rgba(255,255,255,0.05)"/>
+                      <stop offset="76%" stop-color="rgba(255,255,255,0.03)"/>
+                      <stop offset="100%" stop-color="rgba(255,255,255,0.16)"/>
+                    </linearGradient>
+                  </defs>
+                  <rect x="34" y="6" width="52" height="10" rx="5" class="jar-lid"/>
+                  <rect x="30" y="16" width="60" height="8" rx="3" class="jar-rim"/>
+                  <path d="M24 32 Q24 24 34 24 L86 24 Q96 24 96 32 L100 104 Q100 120 82 120 L38 120 Q20 120 20 104 Z" fill="url(#glassBodyGrad)" class="jar-glass"/>
+                  <g id="moneyJarCoins"></g>
+                  <path d="M32 34 L30 98" class="jar-sheen"/>
+                </svg>
+              </div>
+              <strong id="moneyJarTotal" class="jar-amount rounded-num">₹0</strong>
+              <span class="jar-caption">Total spent on pods &amp; expenses</span>
+            </article>
+
+            <article class="panel jar-card jar-card-saved">
+              <div class="jar-head">
+                <span class="jar-kicker">SAVED JAR</span>
+                <span id="savedJarDays" class="jar-pill jar-pill-mint">Finished days</span>
+              </div>
+              <div class="jar-visual" aria-hidden="true">
+                <svg id="savedJarSvg" class="jar-svg" viewBox="0 0 120 128">
+                  <rect x="34" y="6" width="52" height="10" rx="5" class="jar-lid jar-lid-mint"/>
+                  <rect x="30" y="16" width="60" height="8" rx="3" class="jar-rim jar-rim-mint"/>
+                  <path d="M24 32 Q24 24 34 24 L86 24 Q96 24 96 32 L100 104 Q100 120 82 120 L38 120 Q20 120 20 104 Z" fill="url(#glassBodyGrad)" class="jar-glass jar-glass-mint"/>
+                  <g id="savedJarCoins"></g>
+                  <path d="M32 34 L30 98" class="jar-sheen"/>
+                </svg>
+              </div>
+              <strong id="savedJarTotal" class="jar-amount jar-amount-mint rounded-num">₹0</strong>
+              <span id="savedJarCaption" class="jar-caption">Finished days under your usual puffs</span>
+              <button id="configureSavedJarButton" class="jar-config-btn" type="button" hidden>Set usual puffs</button>
+            </article>
+          </div>
+        </section>
+
+        <section id="spending" class="section-block budget-section">
+          <div class="section-heading"><div><p class="eyebrow">MONEY &amp; SPENDING</p><h2>Monthly budget</h2></div><span id="budgetMonthLabel" class="section-meta">This month</span></div>
+          <div class="panel budget-panel">
+            <div class="budget-summary">
+              <div><span class="budget-kicker">SPENT THIS MONTH</span><strong id="monthlyExpenseTotal" class="budget-spent rounded-num">₹0</strong><span id="monthlyBudgetCaption" class="budget-caption">Set a monthly budget to track your spending.</span></div>
+              <div class="budget-meter-wrap" aria-hidden="true"><svg class="budget-meter" viewBox="0 0 100 100"><circle class="budget-meter-track" cx="50" cy="50" r="42"></circle><circle id="budgetMeterProgress" class="budget-meter-progress" cx="50" cy="50" r="42"></circle></svg><div class="budget-meter-label"><strong id="budgetMeterPercent" class="rounded-num">—</strong><span>used</span></div></div>
+            </div>
+            <div class="budget-breakdown"><div><span>Monthly budget</span><strong id="monthlyBudgetTotal" class="rounded-num">Not set</strong></div><div><span>Remaining</span><strong id="monthlyBudgetRemaining" class="rounded-num">—</strong></div></div>
+            <div class="budget-progress-track" role="progressbar" aria-label="Monthly budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="monthlyBudgetProgress"><span id="monthlyBudgetProgressFill"></span></div>
+            <div class="budget-actions">
+              <div class="haptic-wrap">
+                <button id="addExpenseButton" class="primary-button" type="button">＋ Add expense</button>
+                <input id="hapticSwitchExpense" class="haptic-switch-input" type="checkbox" switch tabindex="-1" aria-hidden="true">
+                <label class="haptic-overlay" for="hapticSwitchExpense" data-haptic-for="addExpenseButton" aria-hidden="true"></label>
+              </div>
+              <button id="budgetSettingsButton" class="secondary-button" type="button">Set budget</button>
+            </div>
+            <div class="expense-list-heading"><strong>Recent expenses</strong><span id="expenseCountLabel">0 records</span></div>
+            <div id="monthlyExpenseList" class="expense-list"><p class="muted-copy empty-state">No expenses recorded this month.</p></div>
+          </div>
+        </section>
+
+        <section class="section-block">
+          <div class="section-heading"><div><p class="eyebrow">YEAR TO DATE</p><h2 id="yearlySpendTitle">This year</h2></div><span id="yearlyElapsedLabel" class="section-meta">Monthly bars</span></div>
+          <div class="panel year-panel">
+            <div class="year-metrics">
+              <div class="year-metric"><span>YEAR TOTAL</span><strong id="yearlySpendTotal" class="rounded-num">₹0</strong></div>
+              <div class="year-metric"><span>MONTHLY AVG</span><strong id="yearlyMonthlyAvg" class="rounded-num">₹0</strong></div>
+            </div>
+            <div id="chartYearSpend" class="chart-container chart-container-year" role="group" aria-label="Monthly spending chart for this year"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- SCREEN: HISTORY -->
+      <div class="app-screen" data-screen="history" id="screenHistory" hidden>
+        <section id="history" class="section-block section-first">
+          <div class="section-heading"><div><p class="eyebrow">CURRENT POD</p><h2>Pod management</h2></div><span id="currentPodLabel" class="section-meta">Pod 1</span></div>
+          <div class="panel pod-panel">
+            <div class="pod-summary"><div><span class="muted-copy">Current pod usage</span><strong id="podUsageLarge" class="rounded-num">0 💨 puffs</strong></div><div class="pod-symbol" aria-hidden="true">💨</div></div>
+            <div class="haptic-wrap haptic-wrap-full">
+              <button id="changePodButton" class="secondary-button" type="button">Record pod replacement <span aria-hidden="true">→</span></button>
+              <input id="hapticSwitchPod" class="haptic-switch-input" type="checkbox" switch tabindex="-1" aria-hidden="true">
+              <label class="haptic-overlay" for="hapticSwitchPod" data-haptic-for="changePodButton" aria-hidden="true"></label>
+            </div>
+          </div>
+        </section>
+
+        <section class="section-block">
+          <div class="section-heading">
+            <div><p class="eyebrow">LATEST 3</p><h2>Puff entries</h2></div>
+            <div class="section-heading-right">
+              <span id="entryCountLabel" class="section-meta">0 entries</span>
+              <button id="maximizeEventsButton" class="maximize-btn" type="button" aria-label="Maximize all puff entries">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                <span>All</span>
+              </button>
+            </div>
+          </div>
+          <div id="eventsList" class="panel events-panel"><p class="muted-copy empty-state">Timestamped entries will appear here.</p></div>
+          <p class="legacy-note" id="legacyNote" hidden>Older imported totals are aggregate records. They have no individual timestamps and cannot be edited as individual puffs.</p>
+        </section>
+
+        <section id="data" class="section-block">
+          <div class="section-heading"><div><p class="eyebrow">REPLACEMENT RECORDS</p><h2>Pod history</h2></div><span class="section-meta">Oldest data preserved</span></div>
+          <div id="podHistoryList" class="panel history-panel"><p class="muted-copy empty-state">No pod replacements recorded yet.</p></div>
+        </section>
+
+        <section class="section-block">
+          <div class="section-heading"><div><p class="eyebrow">DATA &amp; PRIVACY</p><h2>Backup &amp; restore</h2></div></div>
+          <div class="panel data-panel">
+            <p class="data-explainer">Your tracker is stored on this device. Export backups regularly; hosting the app does not upload your tracking data.</p>
+            <div class="data-actions">
+              <button id="exportJsonButton" class="secondary-button" type="button">Export JSON backup</button>
+              <button id="exportCsvButton" class="secondary-button" type="button">Export CSV</button>
+              <button id="importButton" class="secondary-button" type="button">Import / restore JSON</button>
+              <button id="repairButton" class="secondary-button subtle-button" type="button">Recover from local backup</button>
+            </div>
+            <input id="importFileInput" type="file" accept=".json,application/json" hidden>
+            <div class="backup-meta"><span>Last backup</span><strong id="lastBackupLabel">Not backed up yet</strong></div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">⌑</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.8</span></footer>
     </main>
   </div>
 
   <nav class="bottom-nav" aria-label="Main navigation">
-    <a class="nav-item is-active" href="#today" data-nav-target="today" aria-current="page">
+    <button class="nav-item is-active" type="button" data-nav-target="today" aria-current="page">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Today</span>
-    </a>
-    <a class="nav-item" href="#insights" data-nav-target="insights">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 5-6"/></svg><span>Trends</span>
-    </a>
-    <button id="quickAddPuffButton" class="nav-record" type="button" data-record-puff aria-label="Record puff">
-      <span class="nav-record-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Record</span>
     </button>
-    <a class="nav-item" href="#spending" data-nav-target="spending">
+    <button class="nav-item" type="button" data-nav-target="trends">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 5-6"/></svg><span>Trends</span>
+    </button>
+    <div class="haptic-wrap haptic-wrap-nav">
+      <button id="quickAddPuffButton" class="nav-record" type="button" data-record-puff aria-label="Record puff">
+        <span class="nav-record-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Record</span>
+      </button>
+      <input id="hapticSwitchQuickRecord" class="haptic-switch-input" type="checkbox" switch tabindex="-1" aria-hidden="true">
+      <label class="haptic-overlay haptic-overlay-nav" for="hapticSwitchQuickRecord" data-haptic-for="quickAddPuffButton" aria-hidden="true"></label>
+    </div>
+    <button class="nav-item" type="button" data-nav-target="spend">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20m5-16H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Spend</span>
-    </a>
-    <a class="nav-item" href="#history" data-nav-target="history">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16M8 5v0m0 7v0m0 7v0"/></svg><span>History</span>
-    </a>
+    </button>
+    <button class="nav-item" type="button" data-nav-target="history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/></svg><span>History</span>
+    </button>
   </nav>
+
+  <dialog id="allEventsDialog" class="app-dialog fullscreen-dialog" aria-label="All puff entries">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">FULL HISTORY</p><h2 id="allEventsTitle">All puff entries</h2></div>
+      <button class="dialog-close" type="button" data-close="allEventsDialog" aria-label="Close">×</button>
+    </div>
+    <div id="allEventsList" class="fullscreen-events-list"></div>
+  </dialog>
 
   <dialog id="settingsDialog" class="app-dialog">
     <form id="settingsForm" method="dialog">
@@ -259,18 +443,38 @@
       <div class="toggle-row">
         <div class="toggle-copy">
           <label for="hapticsEnabledInput">Haptic feedback</label>
-          <span id="hapticsSupportNote">Tactile feedback for every button press and daily limit alerts.</span>
+          <span id="hapticsSupportNote">Tactile feedback for Record, Undo, Add expense, and Pod replacement.</span>
         </div>
         <label class="switch-control" aria-label="Toggle haptic feedback">
           <input id="hapticsEnabledInput" type="checkbox" checked>
           <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
         </label>
       </div>
-      <label class="field-label" for="defaultCostInput">Default cost per pod <span>INR · optional</span></label>
+      <label class="field-label" for="defaultCostInput">Default cost per pod <span>INR · optional (used for Saved jar)</span></label>
       <input id="defaultCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="e.g. 250">
+      <div class="two-field-row">
+        <div>
+          <label class="field-label" for="usualDailyPuffsInput">Usual daily puffs <span>for Saved jar</span></label>
+          <input id="usualDailyPuffsInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="e.g. 60">
+        </div>
+        <div>
+          <label class="field-label" for="puffsPerPodInput">Puffs per pod <span>default 200</span></label>
+          <input id="puffsPerPodInput" class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="200">
+        </div>
+      </div>
       <label class="field-label" for="monthlyBudgetInput">Monthly spending budget <span>INR · optional · 0 disables</span></label>
       <input id="monthlyBudgetInput" class="form-input" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 1500">
-      <p class="form-help">Monthly spending includes pod purchases recorded during replacement and expenses you add manually.</p>
+      <div class="two-field-row">
+        <div>
+          <label class="field-label" for="podNicotineMgInput">Pod nicotine (mg/mL) <span>rough guess only</span></label>
+          <input id="podNicotineMgInput" class="form-input" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="e.g. 18 or 50">
+        </div>
+        <div>
+          <label class="field-label" for="podVolumeMlInput">Pod volume (mL) <span>default 0.7 mL</span></label>
+          <input id="podVolumeMlInput" class="form-input" type="number" min="0.1" max="30" step="0.1" inputmode="decimal" placeholder="0.7">
+        </div>
+      </div>
+      <p class="form-help">Nicotine numbers are only a rough guess based on pod strength and puffs per pod — actual intake varies widely and is not a medical measurement.</p>
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="settingsDialog">Cancel</button><button class="primary-button" type="submit">Save settings</button></div>
     </form>
   </dialog>
@@ -278,7 +482,7 @@
   <dialog id="podDialog" class="app-dialog">
     <form id="podForm" method="dialog">
       <div class="dialog-heading"><div><p class="eyebrow">POD MANAGEMENT</p><h2>Replace current pod?</h2></div><button class="dialog-close" type="button" data-close="podDialog" aria-label="Close">×</button></div>
-      <p class="dialog-copy">The current pod will be archived with its recorded puff count. The new pod starts at zero.</p>
+      <p id="podDialogCopy" class="dialog-copy">The current pod will be archived with its recorded 💨 puff count. The new pod starts at zero.</p>
       <label class="field-label" for="podCostInput">Cost of new pod <span>INR · leave blank if unknown</span></label>
       <input id="podCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Optional cost">
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="podDialog">Cancel</button><button class="primary-button" type="submit">Confirm replacement</button></div>
@@ -296,19 +500,83 @@
       <input id="expenseDateInput" class="form-input" type="date" required>
       <label class="field-label" for="expenseNoteInput">Note <span>Optional · 180 characters</span></label>
       <input id="expenseNoteInput" class="form-input" type="text" maxlength="180" placeholder="Add a short note">
-      <p class="form-help">Pod costs entered when you replace a pod are already included in spending. Avoid recording the same purchase twice.</p>
+      <p class="form-help">Pod costs entered when you replace a pod are already included in spending and the Money jar.</p>
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="expenseDialog">Cancel</button><button class="primary-button" type="submit">Save expense</button></div>
     </form>
   </dialog>
 
   <dialog id="editDialog" class="app-dialog">
     <form id="editForm" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow">PUFF ENTRY</p><h2>Edit entry time</h2></div><button class="dialog-close" type="button" data-close="editDialog" aria-label="Close">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">PUFF ENTRY</p><h2>Edit entry</h2></div><button class="dialog-close" type="button" data-close="editDialog" aria-label="Close">×</button></div>
       <input id="editEventId" type="hidden">
       <label class="field-label" for="editTimestampInput">Recorded date and time</label>
       <input id="editTimestampInput" class="form-input" type="datetime-local" required>
-      <div class="dialog-actions edit-actions"><button id="deleteEventButton" class="danger-button" type="button">Delete entry</button><button class="primary-button" type="submit">Save time</button></div>
+      <label class="field-label" for="editMoodSelect">Mood / trigger tag <span>optional</span></label>
+      <select id="editMoodSelect" class="form-input">
+        <option value="">No tag</option>
+        <option value="Stress">Stress</option>
+        <option value="Bored">Bored</option>
+        <option value="Social">Social</option>
+        <option value="Habit">Habit</option>
+        <option value="After meal">After meal</option>
+        <option value="Driving">Driving</option>
+        <option value="Other">Other</option>
+      </select>
+      <label class="field-label" for="editNoteInput">Note <span>optional · max 180 characters</span></label>
+      <input id="editNoteInput" class="form-input" type="text" maxlength="180" placeholder="Add a short note">
+      <div class="dialog-actions edit-actions"><button id="deleteEventButton" class="danger-button" type="button">Delete entry</button><button class="primary-button" type="submit">Save entry</button></div>
     </form>
+  </dialog>
+
+  <dialog id="sosDialog" class="app-dialog sos-dialog" aria-label="Craving SOS breathing timer">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">CRAVING SOS</p><h2>60s Breathing Reset</h2></div>
+      <button class="dialog-close" type="button" data-close="sosDialog" aria-label="Close">×</button>
+    </div>
+    <p class="dialog-copy sos-copy">Cravings usually peak and fade within a few minutes. Follow the calm breathing circle.</p>
+    <div class="sos-stage">
+      <div id="sosCircle" class="sos-circle">
+        <strong id="sosSeconds" class="rounded-num">60</strong>
+        <span id="sosPhase">Ready</span>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button id="sosToggleButton" class="primary-button" type="button">Start timer</button>
+      <button id="sosRestartButton" class="secondary-button" type="button">Restart</button>
+    </div>
+  </dialog>
+
+  <dialog id="quitPlanDialog" class="app-dialog" aria-label="Step-down quit plan">
+    <form id="quitPlanForm" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">STEP-DOWN PLAN</p><h2>Set quit plan</h2></div><button class="dialog-close" type="button" data-close="quitPlanDialog" aria-label="Close">×</button></div>
+      <p class="dialog-copy">Steps your daily puff target linearly from your starting count down to 0 on your quit date.</p>
+      <label class="field-label" for="planStartPuffsInput">Starting daily puffs</label>
+      <input id="planStartPuffsInput" class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="e.g. 60" required>
+      <div class="two-field-row">
+        <div>
+          <label class="field-label" for="planStartDateInput">Start date</label>
+          <input id="planStartDateInput" class="form-input" type="date" required>
+        </div>
+        <div>
+          <label class="field-label" for="planQuitDateInput">Quit date</label>
+          <input id="planQuitDateInput" class="form-input" type="date" required>
+        </div>
+      </div>
+      <div class="dialog-actions edit-actions">
+        <button id="disableQuitPlanButton" class="danger-button" type="button">Remove plan</button>
+        <button class="primary-button" type="submit">Save plan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dayDetailDialog" class="app-dialog" aria-label="Day hourly breakdown">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">DAY BREAKDOWN</p><h2 id="dayDetailTitle">—</h2></div>
+      <button class="dialog-close" type="button" data-close="dayDetailDialog" aria-label="Close">×</button>
+    </div>
+    <p id="dayDetailSummary" class="dialog-copy">—</p>
+    <div id="dayHourlyChart" class="chart-container chart-container-hourly"></div>
+    <p id="dayLegacyNote" class="form-help" hidden>This day includes older imported aggregate totals without individual timestamps.</p>
   </dialog>
 
   <dialog id="confirmDialog" class="app-dialog">

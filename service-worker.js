@@ -1,4 +1,4 @@
-const CACHE_NAME = 'puff-tracker-shell-v6';
+const CACHE_NAME = 'puff-tracker-shell-v13';
 const APP_SHELL = [
   './',
   './index.html',
@@ -13,6 +13,8 @@ const APP_SHELL = [
   './js/backup.js',
   './js/settings.js',
   './js/haptics.js',
+  './js/animations.js',
+  './js/features.js',
   './js/ui.js',
   './assets/icon.svg',
   './assets/icon-180.png',
@@ -23,7 +25,10 @@ const APP_SHELL = [
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(APP_SHELL);
+    // Bypass stale HTTP disk cache so every file in a release matches atomically.
+    const requests = APP_SHELL.map(url => new Request(url, { cache: 'reload' }));
+    await cache.addAll(requests);
+    await self.skipWaiting();
   })());
 });
 
