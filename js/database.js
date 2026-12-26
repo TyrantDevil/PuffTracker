@@ -41,7 +41,7 @@ export function createDefaultState() {
     activePodId: 'pod-initial',
     podPurchases: [],
     expenses: [],
-    settings: { dailyLimit: null, defaultPodCostPaise: null, monthlyBudgetPaise: null },
+    settings: { dailyLimit: null, defaultPodCostPaise: null, monthlyBudgetPaise: null, hapticsEnabled: true },
     meta: { lastBackupAt: null, importFingerprints: [], migrationVersion: 1 }
   };
 }
@@ -57,6 +57,7 @@ function normalizeStateShape(input) {
   if (!Object.hasOwn(state.settings, 'monthlyBudgetPaise')) state.settings.monthlyBudgetPaise = null;
   if (!Object.hasOwn(state.settings, 'dailyLimit')) state.settings.dailyLimit = null;
   if (!Object.hasOwn(state.settings, 'defaultPodCostPaise')) state.settings.defaultPodCostPaise = null;
+  if (!Object.hasOwn(state.settings, 'hapticsEnabled')) state.settings.hapticsEnabled = true;
   return state;
 }
 
@@ -80,6 +81,7 @@ export function validateAppState(state) {
   if (state.settings.dailyLimit !== null && !isIntegerAtLeastZero(state.settings.dailyLimit)) return false;
   if (state.settings.defaultPodCostPaise !== null && !isIntegerAtLeastZero(state.settings.defaultPodCostPaise)) return false;
   if (state.settings.monthlyBudgetPaise !== undefined && state.settings.monthlyBudgetPaise !== null && (!isIntegerAtLeastZero(state.settings.monthlyBudgetPaise) || state.settings.monthlyBudgetPaise > 1000000000)) return false;
+  if (state.settings.hapticsEnabled !== undefined && typeof state.settings.hapticsEnabled !== 'boolean') return false;
   if (typeof state.activePodId !== 'string' || !state.pods.some(pod => pod && pod.id === state.activePodId)) return false;
   for (const [key, value] of Object.entries(state.legacy.dailyTotals)) {
     if (!isValidDateKey(key) || !isIntegerAtLeastZero(value)) return false;
@@ -184,7 +186,7 @@ export async function getState() {
   }
   if (validateAppState(record.value)) {
     const normalized = normalizeStateShape(record.value);
-    if (!Array.isArray(record.value.expenses) || !Object.hasOwn(record.value.settings, 'monthlyBudgetPaise')) {
+    if (!Array.isArray(record.value.expenses) || !Object.hasOwn(record.value.settings, 'monthlyBudgetPaise') || !Object.hasOwn(record.value.settings, 'hapticsEnabled')) {
       await writeInitialState(db, normalized);
     }
     return normalized;

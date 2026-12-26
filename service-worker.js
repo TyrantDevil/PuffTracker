@@ -1,4 +1,4 @@
-const CACHE_NAME = 'puff-tracker-shell-v3';
+const CACHE_NAME = 'puff-tracker-shell-v6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const APP_SHELL = [
   './js/charts.js',
   './js/backup.js',
   './js/settings.js',
+  './js/haptics.js',
   './js/ui.js',
   './assets/icon.svg',
   './assets/icon-180.png',
@@ -43,6 +44,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/tests/')) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     if (request.mode === 'navigate') {

@@ -54,35 +54,96 @@
 
       <section id="today" class="hero-panel" aria-label="Puff count summary">
         <div class="hero-topline">
-          <div><span class="eyebrow">TODAY'S ACTIVITY</span><div id="todayDate" class="date-label">—</div></div>
-          <div id="dailyRingWrap" class="ring-wrap" hidden>
-            <svg class="progress-ring" viewBox="0 0 76 76" role="img" aria-label="Daily limit progress">
-              <circle class="ring-track" cx="38" cy="38" r="31"></circle>
-              <circle id="dailyRingProgress" class="ring-progress" cx="38" cy="38" r="31"></circle>
-            </svg>
-            <div class="ring-label"><strong id="ringPercent">0%</strong><span>of limit</span></div>
+          <div>
+            <span class="eyebrow">TODAY'S ACTIVITY</span>
+            <div id="todayDate" class="date-label">—</div>
+          </div>
+          <button id="limitChipButton" class="limit-chip" type="button" aria-label="Set daily puff limit">
+            <span class="limit-chip-dot" aria-hidden="true"></span>
+            <span id="limitChipText">Set limit</span>
+          </button>
+        </div>
+
+        <div id="dailyRingWrap" class="hero-ring-stage is-unset">
+          <div id="ringPulse" class="ring-pulse" aria-hidden="true"></div>
+          <svg class="hero-ring-svg" viewBox="0 0 240 240" role="img" aria-labelledby="dailyRingTitle">
+            <title id="dailyRingTitle">Daily puff limit progress ring</title>
+            <defs>
+              <linearGradient id="ringGradUnder" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#4ce8ff"/>
+                <stop offset="48%" stop-color="#5c93ff"/>
+                <stop offset="100%" stop-color="#a57dff"/>
+              </linearGradient>
+              <linearGradient id="ringGradNear" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#ffe785"/>
+                <stop offset="55%" stop-color="#ffaa52"/>
+                <stop offset="100%" stop-color="#ff7a59"/>
+              </linearGradient>
+              <linearGradient id="ringGradOver" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#ff9982"/>
+                <stop offset="55%" stop-color="#ff5a7f"/>
+                <stop offset="100%" stop-color="#e1377b"/>
+              </linearGradient>
+              <linearGradient id="ringGradUnset" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#4f6fa3"/>
+                <stop offset="100%" stop-color="#354d75"/>
+              </linearGradient>
+            </defs>
+            <circle class="ring-outer-halo" cx="120" cy="120" r="116"></circle>
+            <circle class="ring-outer-ticks" cx="120" cy="120" r="112"></circle>
+            <circle class="ring-track" cx="120" cy="120" r="100"></circle>
+            <circle id="dailyRingProgress" class="ring-progress" cx="120" cy="120" r="100" stroke="url(#ringGradUnset)"></circle>
+          </svg>
+          <div class="ring-center">
+            <span id="ringEyebrow" class="ring-eyebrow">PUFFS TODAY</span>
+            <span id="todayCount" class="today-count" aria-live="polite" aria-atomic="true">0</span>
+            <span id="ringSubLabel" class="ring-sublabel">puffs recorded</span>
+            <button id="ringStatusButton" class="ring-status-badge" type="button">
+              <span id="ringPercent">Set daily limit</span>
+            </button>
+          </div>
+          <div id="ringEmojiStage" class="ring-emoji-stage" aria-hidden="true"></div>
+        </div>
+
+        <div id="limitCaption" class="hero-caption">Tap the ring badge to set an optional daily puff limit.</div>
+
+        <div class="hero-metrics" aria-label="Daily ring breakdown">
+          <div class="hero-metric">
+            <span class="hero-metric-label">REMAINING</span>
+            <strong id="heroRemainingValue" class="hero-metric-value">—</strong>
+          </div>
+          <div class="hero-metric-divider" aria-hidden="true"></div>
+          <div class="hero-metric">
+            <span class="hero-metric-label">DAILY LIMIT</span>
+            <strong id="heroLimitValue" class="hero-metric-value">Off</strong>
+          </div>
+          <div class="hero-metric-divider" aria-hidden="true"></div>
+          <div class="hero-metric">
+            <span class="hero-metric-label">PROGRESS</span>
+            <strong id="heroPercentValue" class="hero-metric-value">—</strong>
           </div>
         </div>
-        <div class="today-count-row"><span id="todayCount" class="today-count" aria-live="polite" aria-atomic="true">0</span><span class="today-unit">puffs</span></div>
-        <div id="limitCaption" class="hero-caption">Your daily count updates as you record events.</div>
+
         <div class="hero-actions">
           <button id="addPuffButton" class="add-puff-button" type="button" data-record-puff>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span class="add-puff-plus" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            </span>
             <span>Record puff</span>
           </button>
           <button id="undoButton" class="undo-button" type="button" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg>
-            <span>Undo last</span>
+            <span>Undo</span>
           </button>
         </div>
         <p id="actionFeedback" class="action-feedback" aria-live="polite"></p>
       </section>
 
       <section class="stats-grid" aria-label="Lifetime and pod statistics">
-        <article class="stat-card"><div class="stat-heading"><span class="stat-icon icon-blue">∞</span><span class="stat-label">LIFETIME</span></div><strong id="lifetimeCount" class="stat-value">0</strong><span class="stat-foot">Total recorded</span></article>
-        <article class="stat-card"><div class="stat-heading"><span class="stat-icon icon-violet">◉</span><span class="stat-label">CURRENT POD</span></div><strong id="currentPodCount" class="stat-value">0</strong><span class="stat-foot">Puffs on this pod</span></article>
-        <article class="stat-card"><div class="stat-heading"><span class="stat-icon icon-cyan">▤</span><span class="stat-label">PODS USED</span></div><strong id="podsUsedCount" class="stat-value">1</strong><span class="stat-foot">Including current pod</span></article>
-        <article class="stat-card"><div class="stat-heading"><span class="stat-icon icon-green">◷</span><span class="stat-label">TIME SINCE LAST</span></div><strong id="sinceLastPuff" class="stat-value stat-value-small">—</strong><span id="lastPuffFoot" class="stat-foot">New events only</span></article>
+        <article class="stat-card stat-blue"><div class="stat-heading"><span class="stat-icon icon-blue" aria-hidden="true">∞</span><span class="stat-label">LIFETIME</span></div><strong id="lifetimeCount" class="stat-value">0</strong><span class="stat-foot">Total recorded</span></article>
+        <article class="stat-card stat-violet"><div class="stat-heading"><span class="stat-icon icon-violet" aria-hidden="true">◉</span><span class="stat-label">CURRENT POD</span></div><strong id="currentPodCount" class="stat-value">0</strong><span class="stat-foot">Puffs on this pod</span></article>
+        <article class="stat-card stat-cyan"><div class="stat-heading"><span class="stat-icon icon-cyan" aria-hidden="true">▤</span><span class="stat-label">PODS USED</span></div><strong id="podsUsedCount" class="stat-value">1</strong><span class="stat-foot">Including current pod</span></article>
+        <article class="stat-card stat-green"><div class="stat-heading"><span class="stat-icon icon-green" aria-hidden="true">◷</span><span class="stat-label">TIME SINCE LAST</span></div><strong id="sinceLastPuff" class="stat-value stat-value-small">—</strong><span id="lastPuffFoot" class="stat-foot">New events only</span></article>
       </section>
 
       <section id="insights" class="section-block">
@@ -97,14 +158,16 @@
       </section>
 
       <section class="two-column-section">
-        <article class="panel compact-panel">
-          <div class="mini-heading"><span class="mini-icon">◒</span><div><strong>Peak hours</strong><span>Timestamped events</span></div></div>
+        <article class="panel compact-panel compact-peaks">
+          <div class="mini-heading"><span class="mini-icon mini-icon-violet">◒</span><div><strong>Peak hours</strong><span>Timestamped events</span></div></div>
           <div id="peakHours" class="peak-list"><p class="muted-copy">New events will build this insight.</p></div>
         </article>
-        <article class="panel compact-panel">
-          <div class="mini-heading"><span class="mini-icon">₹</span><div><strong>Spending</strong><span>All recorded costs</span></div></div>
-          <div class="spend-row"><span>Last 7 days</span><strong id="weeklySpend">₹0</strong></div>
-          <div class="spend-row"><span>This month</span><strong id="monthlySpend">₹0</strong></div>
+        <article class="panel compact-panel compact-spend">
+          <div class="mini-heading"><span class="mini-icon mini-icon-emerald">₹</span><div><strong>Spending</strong><span>All recorded costs</span></div></div>
+          <div class="spend-cards">
+            <div class="spend-row"><span>Last 7 days</span><strong id="weeklySpend">₹0</strong></div>
+            <div class="spend-row"><span>This month</span><strong id="monthlySpend">₹0</strong></div>
+          </div>
         </article>
       </section>
 
@@ -158,7 +221,7 @@
         </div>
       </section>
 
-      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">⌑</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.2</span></footer>
+      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">⌑</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.4</span></footer>
     </main>
   </div>
 
@@ -183,8 +246,26 @@
   <dialog id="settingsDialog" class="app-dialog">
     <form id="settingsForm" method="dialog">
       <div class="dialog-heading"><div><p class="eyebrow">PREFERENCES</p><h2>Settings</h2></div><button class="dialog-close" type="button" data-close="settingsDialog" aria-label="Close">×</button></div>
-      <label class="field-label" for="dailyLimitInput">Optional daily limit <span>puffs · 0 disables</span></label>
-      <input id="dailyLimitInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric">
+      <label class="field-label" for="dailyLimitInput">Daily puff limit <span>puffs · 0 disables the ring target</span></label>
+      <input id="dailyLimitInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="e.g. 40">
+      <div class="preset-chips" role="group" aria-label="Quick daily limit presets">
+        <button class="preset-chip" type="button" data-limit-preset="0">Off</button>
+        <button class="preset-chip" type="button" data-limit-preset="20">20</button>
+        <button class="preset-chip" type="button" data-limit-preset="40">40</button>
+        <button class="preset-chip" type="button" data-limit-preset="60">60</button>
+        <button class="preset-chip" type="button" data-limit-preset="100">100</button>
+        <button class="preset-chip" type="button" data-limit-preset="150">150</button>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <label for="hapticsEnabledInput">Haptic feedback</label>
+          <span id="hapticsSupportNote">Tactile feedback for every button press and daily limit alerts.</span>
+        </div>
+        <label class="switch-control" aria-label="Toggle haptic feedback">
+          <input id="hapticsEnabledInput" type="checkbox" checked>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </label>
+      </div>
       <label class="field-label" for="defaultCostInput">Default cost per pod <span>INR · optional</span></label>
       <input id="defaultCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="e.g. 250">
       <label class="field-label" for="monthlyBudgetInput">Monthly spending budget <span>INR · optional · 0 disables</span></label>

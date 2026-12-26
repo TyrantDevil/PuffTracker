@@ -2,9 +2,10 @@ import { DB_NAME, getState, listSnapshots } from './database.js';
 import { recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent, addExpense, deleteExpense } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
 import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
-import { $, toast, renderApp, fillPodCost, openEditEntry, showMoreEvents } from './ui.js';
-import { localInputToISO } from './statistics.js';
+import { $, toast, renderApp, fillPodCost, openEditEntry, showMoreEvents, syncLimitPresets, triggerRingPulse, popRingEmoji, flashActionFeedback } from './ui.js';
+import { getCounts, localInputToISO } from './statistics.js';
 import { localDateKey } from './database.js';
+import { initHaptics, isHapticsSupported, triggerHaptic } from './haptics.js';
 
 let currentState = null;
 let pendingRestore = null;
@@ -100,26 +101,101 @@ async function handleImportFile(file) {
   await refreshState();
 }
 
+function hapticsOn() {
+  return currentState?.settings?.hapticsEnabled !== false;
+}
+
+function syncSettingsForm() {
+  if (!currentState) return;
+  $('dailyLimitInput').value = currentState.settings.dailyLimit ?? '';
+  syncLimitPresets(currentState.settings.dailyLimit ?? 0);
+  $('hapticsEnabledInput').checked = currentState.settings.hapticsEnabled !== false;
+  $('defaultCostInput').value = currentState.settings.defaultPodCostPaise === null ? '' : (currentState.settings.defaultPodCostPaise / 100).toFixed(2);
+  $('monthlyBudgetInput').value = currentState.settings.monthlyBudgetPaise == null ? '' : (currentState.settings.monthlyBudgetPaise / 100).toFixed(2);
+}
+
+function openSettings({ focusLimit = false } = {}) {
+  syncSettingsForm();
+  showDialog($('settingsDialog'));
+  if (focusLimit) {
+    const input = $('dailyLimitInput');
+    if (input) {
+      input.focus();
+      input.select?.();
+    }
+  }
+}
+
+function openLimitSettings() {
+  openSettings({ focusLimit: true });
+}
+
 function bindEvents() {
-  // Both the dashboard and the fixed tab-bar action go through one delegated listener.
+  // Unified haptic feedback for every button/tab press across the app.
+  // Runs synchronously inside the click gesture so iOS Safari Taptic works reliably.
   document.addEventListener('click', event => {
-    const button = event.target.closest('[data-record-puff]');
-    if (!button) return;
-    enqueue(async () => {
-      currentState = await recordPuff();
-      renderApp(currentState);
-      toast('Puff entry saved on this device.');
-    });
+    const recordButton = event.target.closest('[data-record-puff]');
+    if (recordButton) {
+      const limit = currentState?.settings?.dailyLimit ?? null;
+      const projectedToday = currentState ? getCounts(currentState).today + 1 : 1;
+      const hitLimit = Boolean(limit && projectedToday === limit);
+      const overLimit = Boolean(limit && projectedToday > limit);
+      triggerHaptic(hitLimit || overLimit ? 'limit' : 'puff', hapticsOn());
+      triggerRingPulse();
+      const poppedEmoji = popRingEmoji();
+
+      enqueue(async () => {
+        currentState = await recordPuff();
+        renderApp(currentState);
+        const updatedToday = getCounts(currentState).today;
+        if (limit && updatedToday === limit) {
+          flashActionFeedback(`${poppedEmoji ?? ''} Daily limit of ${limit.toLocaleString()} reached`.trim());
+          toast(`Daily limit of ${limit.toLocaleString()} reached.`);
+        } else if (limit && updatedToday > limit) {
+          flashActionFeedback(`${poppedEmoji ?? ''} ${(updatedToday - limit).toLocaleString()} over daily limit`.trim());
+        } else {
+          flashActionFeedback(`${poppedEmoji ?? '✓'} +1 puff saved on this device`);
+        }
+      });
+      return;
+    }
+
+    const control = event.target.closest('button, a[data-nav-target]');
+    if (!control || control.disabled) return;
+    // Skip controls that already provide their own custom semantic haptic pulse.
+    if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.hasAttribute('data-delete-expense')) {
+      triggerHaptic('undo', hapticsOn());
+      return;
+    }
+    if (control.hasAttribute('data-limit-preset')) {
+      triggerHaptic('light', $('hapticsEnabledInput').checked);
+      return;
+    }
+    if (control.type === 'submit') {
+      if (control.closest('#settingsForm')) {
+        triggerHaptic('success', $('hapticsEnabledInput').checked);
+      } else {
+        triggerHaptic('medium', hapticsOn());
+      }
+      return;
+    }
+    if (control.classList.contains('primary-button') || control.classList.contains('small-primary')) {
+      triggerHaptic('medium', hapticsOn());
+      return;
+    }
+    triggerHaptic('tap', hapticsOn());
   });
 
-  $('undoButton').addEventListener('click', () => enqueue(async () => {
+  $('undoButton').addEventListener('click', () => {
     if (!currentState?.events.length) return;
-    if (!window.confirm('Undo the most recently recorded puff?')) return;
-    const result = await undoLastPuff();
-    currentState = result.state;
-    renderApp(currentState);
-    toast(result.removed ? 'Last puff entry undone.' : 'There are no timestamped puff entries to undo.');
-  }));
+    enqueue(async () => {
+      if (!window.confirm('Undo the most recently recorded puff?')) return;
+      const result = await undoLastPuff();
+      currentState = result.state;
+      renderApp(currentState);
+      toast(result.removed ? 'Last puff entry undone.' : 'There are no timestamped puff entries to undo.');
+    });
+  });
 
   $('changePodButton').addEventListener('click', () => {
     fillPodCost(currentState);
@@ -138,8 +214,26 @@ function bindEvents() {
     });
   });
 
-  $('settingsButton').addEventListener('click', () => showDialog($('settingsDialog')));
-  $('budgetSettingsButton').addEventListener('click', () => showDialog($('settingsDialog')));
+  $('settingsButton').addEventListener('click', () => openSettings());
+  $('limitChipButton').addEventListener('click', openLimitSettings);
+  $('ringStatusButton').addEventListener('click', openLimitSettings);
+  $('budgetSettingsButton').addEventListener('click', () => openSettings());
+
+  document.querySelectorAll('[data-limit-preset]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const preset = chip.dataset.limitPreset;
+      $('dailyLimitInput').value = preset === '0' ? '' : preset;
+      syncLimitPresets(preset);
+    });
+  });
+
+  $('dailyLimitInput').addEventListener('input', event => {
+    syncLimitPresets(event.target.value.trim());
+  });
+
+  $('hapticsEnabledInput').addEventListener('change', event => {
+    if (event.target.checked) triggerHaptic('light', true);
+  });
 
   $('addExpenseButton').addEventListener('click', () => {
     $('expenseForm').reset();
@@ -176,8 +270,14 @@ function bindEvents() {
   });
   $('settingsForm').addEventListener('submit', event => {
     event.preventDefault();
+    const hapticsEnabled = $('hapticsEnabledInput').checked;
     enqueue(async () => {
-      currentState = await saveSettingsFromForm({ dailyLimit: $('dailyLimitInput').value.trim(), defaultCost: $('defaultCostInput').value.trim(), monthlyBudget: $('monthlyBudgetInput').value.trim() });
+      currentState = await saveSettingsFromForm({
+        dailyLimit: $('dailyLimitInput').value.trim(),
+        defaultCost: $('defaultCostInput').value.trim(),
+        monthlyBudget: $('monthlyBudgetInput').value.trim(),
+        hapticsEnabled
+      });
       closeDialog($('settingsDialog'));
       renderApp(currentState);
       toast('Settings saved.');
@@ -309,6 +409,11 @@ function applyWaitingUpdate() {
 }
 
 async function boot() {
+  initHaptics();
+  const hapticsNote = $('hapticsSupportNote');
+  if (hapticsNote && !isHapticsSupported()) {
+    hapticsNote.textContent = 'Haptics work on iPhone Safari (iOS 17.4+) and Android devices that support vibration.';
+  }
   bindEvents();
   bindNavigation();
   updateConnectionStatus();

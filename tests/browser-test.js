@@ -128,16 +128,16 @@ async function run() {
     assert(afterSecond.legacy.lifetimePuffs === 50, 'the lifetime baseline was not preserved');
   });
 
-  check('service worker has the complete v3 offline shell cached', async () => {
+  check('service worker has the complete v6 offline shell cached', async () => {
     const worker = frame.contentWindow.navigator.serviceWorker;
     assert(worker, 'service workers are unavailable in this browser context');
     await Promise.race([
       worker.ready,
       new Promise((_, reject) => setTimeout(() => reject(new Error('service worker did not become ready')), 12000))
     ]);
-    const cacheNames = await waitFor(() => caches.keys(), names => names.includes('puff-tracker-shell-v3'), 'the v3 app-shell cache');
-    const cache = await caches.open('puff-tracker-shell-v3');
-    for (const path of ['../index.html', '../css/styles.css', '../js/app.js', '../js/database.js']) {
+    await waitFor(() => caches.keys(), names => names.includes('puff-tracker-shell-v6'), 'the v6 app-shell cache');
+    const cache = await caches.open('puff-tracker-shell-v6');
+    for (const path of ['../index.html', '../css/styles.css', '../js/app.js', '../js/database.js', '../js/haptics.js']) {
       const url = new URL(path, location.href).href;
       assert(await cache.match(url), `missing offline shell file ${path}`);
     }

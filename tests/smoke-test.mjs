@@ -62,11 +62,13 @@ assert.deepEqual(yearBoundary.map(item => item.date), ['2025-12-30', '2025-12-31
 const leapDay = parseLegacyJSON({ date: '2028-02-29', daily_puffs: 2 });
 assert.equal(leapDay.legacy.dailyTotals['2028-02-29'], 2);
 
-// Older local states/backups remain valid and are normalized with budget defaults on read.
+// Older local states/backups remain valid and are normalized with budget and haptics defaults on read.
 const oldStateShape = createDefaultState();
 delete oldStateShape.expenses;
 delete oldStateShape.settings.monthlyBudgetPaise;
+delete oldStateShape.settings.hapticsEnabled;
 assert.equal(validateAppState(oldStateShape), true);
+assert.equal(validateAppState({ ...oldStateShape, settings: { ...oldStateShape.settings, hapticsEnabled: 'yes' } }), false, 'non-boolean hapticsEnabled should fail validation');
 
 const budgetState = createDefaultState();
 budgetState.settings.monthlyBudgetPaise = 150000; // ₹1,500
@@ -94,10 +96,11 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v3/, 'the static asset cache version must be bumped for this release');
+assert.match(serviceWorker, /puff-tracker-shell-v6/, 'the static asset cache version must be bumped for this release');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
+assert.ok(shellFiles.includes('js/haptics.js'), 'haptics module must be cached in the app shell');
 for (const path of shellFiles) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `cached app-shell file exists: ${path}`);
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 'app shell must not load remote scripts or styles');

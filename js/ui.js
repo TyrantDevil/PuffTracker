@@ -30,10 +30,18 @@ function renderPeakHours(state) {
     container.append(element('p', 'muted-copy', 'New timestamped entries will build this insight.'));
     return;
   }
+  const maxCount = Math.max(1, ...peaks.map(item => item.count));
   for (const item of peaks) {
-    const row = element('div', 'peak-row');
-    row.append(element('span', '', `${String(item.hour).padStart(2, '0')}:00–${String((item.hour + 1) % 24).padStart(2, '0')}:00`));
-    row.append(element('strong', '', `${item.count} ${item.count === 1 ? 'puff' : 'puffs'}`));
+    const row = element('div', 'peak-item');
+    const head = element('div', 'peak-row');
+    head.append(element('span', '', `${String(item.hour).padStart(2, '0')}:00–${String((item.hour + 1) % 24).padStart(2, '0')}:00`));
+    head.append(element('strong', '', `${item.count} ${item.count === 1 ? 'puff' : 'puffs'}`));
+    const track = element('div', 'peak-bar-track');
+    track.setAttribute('aria-hidden', 'true');
+    const fill = element('span', 'peak-bar-fill');
+    fill.style.width = `${Math.max(10, Math.round((item.count / maxCount) * 100))}%`;
+    track.append(fill);
+    row.append(head, track);
     container.append(row);
   }
 }
@@ -101,6 +109,14 @@ export function showMoreEvents(state) {
   renderEvents(state);
 }
 
+const EXPENSE_GLYPHS = {
+  'Pod purchase': '◉',
+  'E-liquid': '💧',
+  'Device': '◆',
+  'Accessories': '✦',
+  'Other': '•'
+};
+
 function renderBudget(state, spend) {
   const budget = spend.monthlyBudgetPaise;
   const percent = spend.budgetPercent;
@@ -142,18 +158,22 @@ function renderBudget(state, spend) {
   }
   for (const item of rows) {
     const row = element('div', 'expense-row');
+    const badge = element('span', 'expense-badge', EXPENSE_GLYPHS[item.category] ?? '•');
+    badge.setAttribute('aria-hidden', 'true');
     const main = element('div', 'expense-main');
     main.append(element('strong', '', item.category));
     const detail = item.note ? `${item.localDate} · ${item.note}` : item.localDate;
     main.append(element('span', '', detail));
-    row.append(main, element('strong', 'expense-amount', formatRupees(item.amountPaise)));
+    const right = element('div', 'expense-right');
+    right.append(element('strong', 'expense-amount', formatRupees(item.amountPaise)));
     if (item.isManual) {
       const remove = element('button', 'expense-delete', 'Remove');
       remove.type = 'button';
       remove.dataset.deleteExpense = item.id;
       remove.setAttribute('aria-label', `Remove ${item.category} expense of ${formatRupees(item.amountPaise)}`);
-      row.append(remove);
+      right.append(remove);
     }
+    row.append(badge, main, right);
     container.append(row);
   }
 }
@@ -168,21 +188,149 @@ function renderBackupReminder(state) {
   $('lastBackupLabel').textContent = last ? last.toLocaleString() : 'Not backed up yet';
 }
 
+const RING_STATES = ['is-unset', 'is-under', 'is-near', 'is-reached', 'is-over'];
+const RING_RADIUS = 100;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+export function syncLimitPresets(value) {
+  const normalized = value === '' || value === null || value === undefined ? '0' : String(Number(value));
+  document.querySelectorAll('[data-limit-preset]').forEach(chip => {
+    const active = chip.dataset.limitPreset === normalized;
+    chip.classList.toggle('is-selected', active);
+    chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+const PUFF_EMOJIS = [
+  '💨', '☁️', '🫧', '✨', '⚡', '🔥',
+  '🌊', '💫', '🌀', '🍃', '❄️', '🌙',
+  '⭐', '💎', '🔮', '🪄', '🦋', '🎈',
+  '🎯', '🧊', '🌬️', '🌈', '☄️', '🌟'
+];
+let emojiBag = [];
+let lastPoppedEmoji = null;
+
+function nextDistinctEmoji() {
+  if (!emojiBag.length) {
+    emojiBag = PUFF_EMOJIS.slice();
+    // Fisher-Yates shuffle
+    for (let i = emojiBag.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [emojiBag[i], emojiBag[j]] = [emojiBag[j], emojiBag[i]];
+    }
+    // Never repeat the immediately previous emoji across reshuffles
+    if (emojiBag[emojiBag.length - 1] === lastPoppedEmoji && emojiBag.length > 1) {
+      [emojiBag[0], emojiBag[emojiBag.length - 1]] = [emojiBag[emojiBag.length - 1], emojiBag[0]];
+    }
+  }
+  const picked = emojiBag.pop();
+  lastPoppedEmoji = picked;
+  return picked;
+}
+
+export function popRingEmoji() {
+  const stage = $('ringEmojiStage');
+  if (!stage) return null;
+  const emoji = nextDistinctEmoji();
+  const node = element('span', 'ring-emoji-pop', emoji);
+  // Subtle randomized horizontal drift so rapid taps feel playful and distinct
+  const drift = Math.round((Math.random() - 0.5) * 44);
+  node.style.setProperty('--emoji-drift', `${drift}px`);
+  stage.append(node);
+
+  // Keep DOM lean even during very rapid taps
+  while (stage.children.length > 8) {
+    stage.firstElementChild?.remove();
+  }
+  window.setTimeout(() => node.remove(), 980);
+  return emoji;
+}
+
+export function triggerRingPulse() {
+  const pulse = $('ringPulse');
+  if (!pulse) return;
+  pulse.classList.remove('is-active');
+  void pulse.offsetWidth;
+  pulse.classList.add('is-active');
+}
+
+export function flashActionFeedback(message) {
+  const node = $('actionFeedback');
+  if (!node) return;
+  node.textContent = message;
+  window.clearTimeout(flashActionFeedback.timer);
+  flashActionFeedback.timer = window.setTimeout(() => {
+    node.textContent = '';
+  }, 2400);
+}
+
 function renderDailyRing(state, todayCount) {
   const limit = state.settings.dailyLimit;
   const wrap = $('dailyRingWrap');
-  wrap.hidden = !limit;
+  const chip = $('limitChipButton');
+  const progress = $('dailyRingProgress');
+  const svg = wrap.querySelector('.hero-ring-svg');
+
+  progress.setAttribute('stroke-dasharray', String(RING_CIRCUMFERENCE));
+  wrap.classList.remove(...RING_STATES);
+  chip.classList.remove(...RING_STATES);
+
   if (!limit) {
-    $('limitCaption').textContent = 'Your daily count updates as you record events.';
+    wrap.classList.add('is-unset');
+    chip.classList.add('is-unset');
+    progress.setAttribute('stroke-dashoffset', String(RING_CIRCUMFERENCE));
+    progress.setAttribute('stroke', 'url(#ringGradUnset)');
+    $('ringEyebrow').textContent = 'PUFFS TODAY';
+    $('ringSubLabel').textContent = todayCount === 1 ? 'puff recorded' : 'puffs recorded';
+    $('ringPercent').textContent = 'Set daily limit';
+    $('limitChipText').textContent = 'Set limit';
+    $('heroRemainingValue').textContent = '—';
+    $('heroLimitValue').textContent = 'Off';
+    $('heroPercentValue').textContent = '—';
+    $('limitCaption').textContent = 'Set an optional daily limit to fill the ring as you log.';
+    svg.setAttribute('aria-label', `${todayCount} ${todayCount === 1 ? 'puff' : 'puffs'} recorded today. No daily limit set.`);
     return;
   }
+
+  const ratio = Math.min(1, Math.max(0, todayCount / limit));
   const percent = Math.round((todayCount / limit) * 100);
-  const circumference = 2 * Math.PI * 31;
-  $('dailyRingProgress').setAttribute('stroke-dasharray', String(circumference));
-  $('dailyRingProgress').setAttribute('stroke-dashoffset', String(circumference * (1 - Math.min(percent, 100) / 100)));
-  $('dailyRingProgress').setAttribute('stroke', todayCount >= limit ? '#f4c66a' : '#59d4ed');
-  $('ringPercent').textContent = `${percent}%`;
-  $('limitCaption').textContent = todayCount >= limit ? `Daily limit of ${limit} reached.` : `${Math.max(0, limit - todayCount)} puffs remaining before your optional limit.`;
+  const remaining = Math.max(0, limit - todayCount);
+  const over = Math.max(0, todayCount - limit);
+
+  let stateClass = 'is-under';
+  let gradient = 'url(#ringGradUnder)';
+  let badgeText = `${remaining.toLocaleString()} left`;
+  let caption = `${remaining.toLocaleString()} ${remaining === 1 ? 'puff' : 'puffs'} remaining before your daily limit.`;
+
+  if (todayCount > limit) {
+    stateClass = 'is-over';
+    gradient = 'url(#ringGradOver)';
+    badgeText = `${over.toLocaleString()} over`;
+    caption = `${over.toLocaleString()} ${over === 1 ? 'puff' : 'puffs'} over your daily limit of ${limit.toLocaleString()}.`;
+  } else if (todayCount === limit) {
+    stateClass = 'is-reached';
+    gradient = 'url(#ringGradOver)';
+    badgeText = 'Limit reached';
+    caption = `Daily limit of ${limit.toLocaleString()} reached.`;
+  } else if (ratio >= 0.75) {
+    stateClass = 'is-near';
+    gradient = 'url(#ringGradNear)';
+    caption = `Approaching your limit — ${remaining.toLocaleString()} ${remaining === 1 ? 'puff' : 'puffs'} left.`;
+  }
+
+  wrap.classList.add(stateClass);
+  chip.classList.add(stateClass);
+  progress.setAttribute('stroke-dashoffset', String(RING_CIRCUMFERENCE * (1 - ratio)));
+  progress.setAttribute('stroke', gradient);
+  $('ringEyebrow').textContent = 'DAILY LIMIT';
+  $('ringSubLabel').textContent = `of ${limit.toLocaleString()} puffs`;
+  $('ringPercent').textContent = badgeText;
+  $('limitChipText').textContent = `Limit: ${limit.toLocaleString()}`;
+  $('heroRemainingValue').textContent = over > 0 ? `+${over.toLocaleString()}` : remaining.toLocaleString();
+  $('heroLimitValue').textContent = limit.toLocaleString();
+  $('heroPercentValue').textContent = `${percent}%`;
+  $('limitCaption').textContent = caption;
+  svg.setAttribute('aria-label', `${todayCount} of ${limit} puffs today (${percent}%). ${badgeText}.`);
 }
 
 export function renderApp(state) {
@@ -227,6 +375,8 @@ export function renderApp(state) {
   $('monthlySpend').textContent = formatRupees(spend.monthlyPaise);
   renderBudget(state, spend);
   $('dailyLimitInput').value = state.settings.dailyLimit ?? '';
+  syncLimitPresets(state.settings.dailyLimit ?? 0);
+  $('hapticsEnabledInput').checked = state.settings.hapticsEnabled !== false;
   $('defaultCostInput').value = state.settings.defaultPodCostPaise === null ? '' : (state.settings.defaultPodCostPaise / 100).toFixed(2);
   $('monthlyBudgetInput').value = state.settings.monthlyBudgetPaise == null ? '' : (state.settings.monthlyBudgetPaise / 100).toFixed(2);
   $('backupReminder').hidden = false;

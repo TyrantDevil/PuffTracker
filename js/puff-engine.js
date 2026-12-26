@@ -125,11 +125,12 @@ export async function deleteExpense(expenseId) {
   return result.state;
 }
 
-export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyBudgetPaise }) {
+export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyBudgetPaise, hapticsEnabled = true }) {
   const result = await mutateState(state => {
     state.settings.dailyLimit = dailyLimit;
     state.settings.defaultPodCostPaise = defaultPodCostPaise;
     state.settings.monthlyBudgetPaise = monthlyBudgetPaise;
+    state.settings.hapticsEnabled = Boolean(hapticsEnabled);
     return true;
   });
   return result.state;
