@@ -91,10 +91,45 @@ export async function changePod(costPaise = null) {
   return { state: result.state, ...result.output };
 }
 
-export async function updateSettings({ dailyLimit, defaultPodCostPaise }) {
+export async function addExpense({ amountPaise, category, note = '', localDate }) {
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > 100000000) throw new Error('Enter an expense amount greater than ₹0 and no more than ₹1,000,000.');
+  if (typeof category !== 'string' || !category.trim() || category.trim().length > 48) throw new Error('Choose a valid expense category.');
+  if (typeof note !== 'string' || note.length > 180) throw new Error('Keep the note under 180 characters.');
+  const date = localDate || localDateKey();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Choose a valid expense date.');
+  const [year, month, day] = date.split('-').map(Number);
+  const dateCheck = new Date(year, month - 1, day);
+  if (dateCheck.getFullYear() !== year || dateCheck.getMonth() !== month - 1 || dateCheck.getDate() !== day) throw new Error('Choose a valid expense date.');
+  const result = await mutateState(state => {
+    state.expenses.push({
+      id: makeId('expense'),
+      amountPaise,
+      category: category.trim(),
+      note: note.trim(),
+      localDate: date,
+      occurredAt: new Date(`${date}T12:00:00`).toISOString()
+    });
+    return true;
+  });
+  return result.state;
+}
+
+export async function deleteExpense(expenseId) {
+  try { await saveSnapshot(await getState(), 'before-expense-delete'); } catch (error) { console.warn('Pre-delete expense snapshot was not created:', error); }
+  const result = await mutateState(state => {
+    const before = state.expenses.length;
+    state.expenses = state.expenses.filter(item => item.id !== expenseId);
+    if (state.expenses.length === before) throw new Error('This expense could not be found.');
+    return true;
+  });
+  return result.state;
+}
+
+export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyBudgetPaise }) {
   const result = await mutateState(state => {
     state.settings.dailyLimit = dailyLimit;
     state.settings.defaultPodCostPaise = defaultPodCostPaise;
+    state.settings.monthlyBudgetPaise = monthlyBudgetPaise;
     return true;
   });
   return result.state;

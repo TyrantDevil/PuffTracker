@@ -191,3 +191,49 @@ h1 { font-size: clamp(24px, 6vw, 30px); line-height:1.05; letter-spacing:-1px; m
 .history-main strong { font-size:11px; }
 .history-main span { color:var(--muted-2); font-size:9px; overflow-wrap:anywhere; }
 .history-count { text-align:right; font-size:11px; color:#d6e3f6; font-weight:750; white-space:nowrap; }
+
+/* Monthly budget — premium expense tracker module */
+.budget-panel { padding:18px 16px 14px; overflow:hidden; background:radial-gradient(circle at 92% 5%, #36518c55, transparent 37%), linear-gradient(145deg,#1b2b49,#121d30 72%); }
+.budget-summary { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.budget-summary > div:first-child { display:flex; flex-direction:column; min-width:0; }
+.budget-kicker { color:#9fb4d4; font-size:9px; font-weight:850; letter-spacing:1.2px; }
+.budget-spent { margin:7px 0 3px; font-size:34px; line-height:1.1; letter-spacing:-1.3px; font-variant-numeric:tabular-nums; }
+.budget-caption { max-width:235px; color:var(--muted-2); font-size:10px; line-height:1.5; }
+.budget-meter-wrap { width:76px; height:76px; flex:0 0 76px; position:relative; display:grid; place-items:center; }
+.budget-meter { width:76px; height:76px; transform:rotate(-90deg); }
+.budget-meter-track,.budget-meter-progress { fill:none; stroke-width:8; }
+.budget-meter-track { stroke:#31435f; }
+.budget-meter-progress { stroke:#65a0ff; stroke-linecap:round; stroke-dasharray:263.9; stroke-dashoffset:263.9; transition:stroke-dashoffset .35s ease; }
+.budget-meter-label { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:1px; }
+.budget-meter-label strong { font-size:15px; font-variant-numeric:tabular-nums; }
+.budget-meter-label span { font-size:8px; color:var(--muted-2); }
+.budget-breakdown { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px; padding-top:13px; border-top:1px solid #ffffff13; }
+.budget-breakdown > div { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.budget-breakdown span { color:var(--muted-2); font-size:9px; }
+.budget-breakdown strong { font-size:14px; font-variant-numeric:tabular-nums; }
+.budget-progress-track { height:7px; margin-top:13px; overflow:hidden; border-radius:99px; background:#2c3b55; }
+.budget-progress-track > span { display:block; height:100%; width:0; border-radius:inherit; background:linear-gradient(90deg,#5b8fff,#61d4d5); transition:width .35s ease; }
+.budget-progress-track.over-budget > span { background:linear-gradient(90deg,#ffb45b,#ff6e83); }
+.budget-actions { display:grid; grid-template-columns:1.25fr 1fr; gap:9px; margin-top:15px; }
+.budget-actions button { min-height:43px; }
+.budget-actions .primary-button { font-size:11px; }
+.expense-list-heading { display:flex; justify-content:space-between; align-items:center; margin-top:19px; padding-top:13px; border-top:1px solid #ffffff13; }
+.expense-list-heading strong { font-size:11px; }
+.expense-list-heading span { color:var(--muted-2); font-size:9px; }
+.expense-list { margin-top:4px; }
+.expense-row { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:9px; padding:11px 0; border-bottom:1px solid #ffffff10; }
+.expense-row:last-child { border-bottom:0; }
+.expense-main { min-width:0; display:flex; flex-direction:column; gap:3px; }
+.expense-main strong { font-size:11px; overflow-wrap:anywhere; }
+.expense-main span { color:var(--muted-2); font-size:9px; overflow-wrap:anywhere; }
+.expense-amount { font-size:11px; font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.expense-delete { border:1px solid #40516c; border-radius:8px; background:#1b2b43; color:#aebed7; padding:5px 7px; min-height:29px; font-size:9px; }
+.expense-delete:active { background:#493040; color:#ffd0d8; }
+@media (max-width:370px) {
+  .budget-panel { padding:15px 13px 12px; }
+  .budget-spent { font-size:29px; }
+  .budget-meter-wrap,.budget-meter { width:66px; height:66px; }
+  .budget-meter-wrap { flex-basis:66px; }
+  .expense-row { grid-template-columns:1fr auto; }
+  .expense-delete { grid-column:2; }
+}

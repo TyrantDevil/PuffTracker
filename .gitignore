@@ -1,0 +1,5 @@
+.DS_Store
+*.backup.json
+puff-tracker-backup-*.json
+puff-tracker-*.csv
+JUULTracker.json

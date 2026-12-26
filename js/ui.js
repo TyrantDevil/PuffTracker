@@ -1,5 +1,6 @@
 import { getCounts, getActivePod, getDailySeries, getPeakHours, getLastEvent, formatElapsed, formatRupees, getSpendSummary, formatEventDateTime, datetimeLocalValue } from './statistics.js';
 import { renderBarChart } from './charts.js';
+import { localDateKey } from './database.js';
 
 export const $ = id => document.getElementById(id);
 let shownEventCount = 20;
@@ -99,6 +100,63 @@ export function showMoreEvents(state) {
   renderEvents(state);
 }
 
+function renderBudget(state, spend) {
+  const budget = spend.monthlyBudgetPaise;
+  const percent = spend.budgetPercent;
+  const cappedPercent = percent === null ? 0 : Math.min(100, percent);
+  $('budgetMonthLabel').textContent = new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  $('monthlyExpenseTotal').textContent = formatRupees(spend.monthlyPaise);
+  $('monthlyBudgetTotal').textContent = budget === null ? 'Not set' : formatRupees(budget);
+  $('monthlyBudgetRemaining').textContent = budget === null ? '—' : formatRupees(spend.remainingPaise);
+  $('monthlyBudgetCaption').textContent = budget === null
+    ? 'Add expenses as they happen, then set a monthly target.'
+    : (percent > 100
+      ? `${formatRupees(spend.monthlyPaise)} spent · ${formatRupees(spend.monthlyPaise - budget)} over budget`
+      : `${formatRupees(spend.monthlyPaise)} spent of ${formatRupees(budget)} this month`);
+  $('budgetMeterPercent').textContent = percent === null ? '—' : `${percent}%`;
+  const circumference = 2 * Math.PI * 42;
+  $('budgetMeterProgress').setAttribute('stroke-dasharray', String(circumference));
+  $('budgetMeterProgress').setAttribute('stroke-dashoffset', String(circumference * (1 - cappedPercent / 100)));
+  $('budgetMeterProgress').setAttribute('stroke', percent !== null && percent >= 100 ? '#ff8a9b' : '#65a0ff');
+  $('monthlyBudgetProgressFill').style.width = `${cappedPercent}%`;
+  $('monthlyBudgetProgress').setAttribute('aria-valuenow', String(cappedPercent));
+  $('monthlyBudgetProgress').classList.toggle('over-budget', percent !== null && percent >= 100);
+
+  const currentMonth = localDateKey().slice(0, 7);
+  const rows = [
+    ...(state.expenses ?? []).map(item => ({ ...item, isManual: true })),
+    ...state.podPurchases.map(item => ({
+      id: item.id, category: 'Pod purchase', note: item.podNumber ? `Pod ${item.podNumber}` : 'Pod replacement',
+      amountPaise: item.amountPaise, localDate: item.localDate, isManual: false
+    }))
+  ].filter(item => item.localDate.slice(0, 7) === currentMonth)
+   .sort((a, b) => b.localDate.localeCompare(a.localDate) || String(b.id).localeCompare(String(a.id)))
+   .slice(0, 8);
+  const container = $('monthlyExpenseList');
+  container.replaceChildren();
+  $('expenseCountLabel').textContent = `${rows.length} recent ${rows.length === 1 ? 'record' : 'records'}`;
+  if (!rows.length) {
+    container.append(element('p', 'muted-copy empty-state', 'No expenses recorded this month. Add one when you spend.'));
+    return;
+  }
+  for (const item of rows) {
+    const row = element('div', 'expense-row');
+    const main = element('div', 'expense-main');
+    main.append(element('strong', '', item.category));
+    const detail = item.note ? `${item.localDate} · ${item.note}` : item.localDate;
+    main.append(element('span', '', detail));
+    row.append(main, element('strong', 'expense-amount', formatRupees(item.amountPaise)));
+    if (item.isManual) {
+      const remove = element('button', 'expense-delete', 'Remove');
+      remove.type = 'button';
+      remove.dataset.deleteExpense = item.id;
+      remove.setAttribute('aria-label', `Remove ${item.category} expense of ${formatRupees(item.amountPaise)}`);
+      row.append(remove);
+    }
+    container.append(row);
+  }
+}
+
 function renderBackupReminder(state) {
   const reminder = $('backupReminder');
   const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt) : null;
@@ -155,8 +213,10 @@ export function renderApp(state) {
   const spend = getSpendSummary(state);
   $('weeklySpend').textContent = formatRupees(spend.weeklyPaise);
   $('monthlySpend').textContent = formatRupees(spend.monthlyPaise);
+  renderBudget(state, spend);
   $('dailyLimitInput').value = state.settings.dailyLimit ?? '';
   $('defaultCostInput').value = state.settings.defaultPodCostPaise === null ? '' : (state.settings.defaultPodCostPaise / 100).toFixed(2);
+  $('monthlyBudgetInput').value = state.settings.monthlyBudgetPaise == null ? '' : (state.settings.monthlyBudgetPaise / 100).toFixed(2);
   $('backupReminder').hidden = false;
   renderBackupReminder(state);
   $('importWelcome').hidden = state.meta.importFingerprints.length > 0 || state.events.length > 0 || state.legacy.lifetimePuffs > 0;

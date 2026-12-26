@@ -1,9 +1,10 @@
 import { getState, listSnapshots } from './database.js';
-import { recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent } from './puff-engine.js';
+import { recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent, addExpense, deleteExpense } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
 import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
 import { $, toast, renderApp, fillPodCost, openEditEntry, showMoreEvents } from './ui.js';
 import { localInputToISO } from './statistics.js';
+import { localDateKey } from './database.js';
 
 let currentState = null;
 let pendingRestore = null;
@@ -95,10 +96,45 @@ function bindEvents() {
   });
 
   $('settingsButton').addEventListener('click', () => showDialog($('settingsDialog')));
+  $('budgetSettingsButton').addEventListener('click', () => showDialog($('settingsDialog')));
+
+  $('addExpenseButton').addEventListener('click', () => {
+    $('expenseForm').reset();
+    $('expenseDateInput').value = localDateKey();
+    showDialog($('expenseDialog'));
+  });
+
+  $('expenseForm').addEventListener('submit', event => {
+    event.preventDefault();
+    enqueue(async () => {
+      const amount = Number($('expenseAmountInput').value);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) throw new Error('Enter an amount between ₹0.01 and ₹1,000,000.');
+      currentState = await addExpense({
+        amountPaise: Math.round(amount * 100),
+        category: $('expenseCategoryInput').value,
+        localDate: $('expenseDateInput').value,
+        note: $('expenseNoteInput').value.trim()
+      });
+      closeDialog($('expenseDialog'));
+      renderApp(currentState);
+      toast('Expense added to this month’s spending.');
+    });
+  });
+
+  $('monthlyExpenseList').addEventListener('click', event => {
+    const button = event.target.closest('[data-delete-expense]');
+    if (!button) return;
+    enqueue(async () => {
+      if (!window.confirm('Remove this expense record?')) return;
+      currentState = await deleteExpense(button.dataset.deleteExpense);
+      renderApp(currentState);
+      toast('Expense removed.');
+    });
+  });
   $('settingsForm').addEventListener('submit', event => {
     event.preventDefault();
     enqueue(async () => {
-      currentState = await saveSettingsFromForm({ dailyLimit: $('dailyLimitInput').value.trim(), defaultCost: $('defaultCostInput').value.trim() });
+      currentState = await saveSettingsFromForm({ dailyLimit: $('dailyLimitInput').value.trim(), defaultCost: $('defaultCostInput').value.trim(), monthlyBudget: $('monthlyBudgetInput').value.trim() });
       closeDialog($('settingsDialog'));
       renderApp(currentState);
       toast('Settings saved.');

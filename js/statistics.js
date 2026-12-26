@@ -66,9 +66,13 @@ export function formatElapsed(from, now = Date.now()) {
 }
 
 export function sumSpend(state, startDate, endDate) {
-  return state.podPurchases.reduce((sum, purchase) => {
+  const podSpend = state.podPurchases.reduce((sum, purchase) => {
     return purchase.localDate >= startDate && purchase.localDate <= endDate ? sum + purchase.amountPaise : sum;
   }, 0);
+  const otherSpend = (state.expenses ?? []).reduce((sum, expense) => {
+    return expense.localDate >= startDate && expense.localDate <= endDate ? sum + expense.amountPaise : sum;
+  }, 0);
+  return podSpend + otherSpend;
 }
 
 export function getSpendSummary(state, now = new Date()) {
@@ -76,9 +80,14 @@ export function getSpendSummary(state, now = new Date()) {
   const weekStartDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
   const weekStart = localDateKey(weekStartDate);
   const monthStart = `${today.slice(0, 7)}-01`;
+  const monthlyPaise = sumSpend(state, monthStart, today);
+  const monthlyBudgetPaise = state.settings.monthlyBudgetPaise ?? null;
   return {
     weeklyPaise: sumSpend(state, weekStart, today),
-    monthlyPaise: sumSpend(state, monthStart, today)
+    monthlyPaise,
+    monthlyBudgetPaise,
+    remainingPaise: monthlyBudgetPaise === null ? null : Math.max(0, monthlyBudgetPaise - monthlyPaise),
+    budgetPercent: monthlyBudgetPaise ? Math.round((monthlyPaise / monthlyBudgetPaise) * 100) : null
   };
 }
 

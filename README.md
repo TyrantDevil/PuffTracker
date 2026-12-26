@@ -11,7 +11,8 @@ A private, offline-first, static Progressive Web App. It has no Python server, l
 - Local event timestamps, time since the latest event, and peak hours based only on timestamped events.
 - Seven-day and 30-day trend charts. Imported daily totals remain aggregate totals.
 - Optional daily limit with a progress ring.
-- Optional default cost per pod; pod replacement can record a purchase cost. Weekly and current-calendar-month spending are calculated from recorded purchases.
+- Optional default cost per pod; pod replacement can record a purchase cost. Weekly and current-calendar-month spending include pod purchases and manually logged expenses.
+- Monthly budget target in INR, a spending progress ring, remaining-budget calculation, and a recent expense ledger. Add expenses with category, amount, date, and optional note; individual manual expenses can be removed.
 - Pod history and replacement records.
 - Full JSON backup/restore, CSV export, local recovery snapshots, and a seven-day backup reminder.
 - Offline application shell using a service worker.
@@ -104,7 +105,7 @@ A GitHub account is needed to publish the site, but Puff Tracker itself has no l
 - Full backup restore snapshots the current validated state before replacement. A limited set of local recovery snapshots is retained in IndexedDB. A checkpoint is also created after the first new puff, every 25 recorded puff events, and before undo, edit, delete, or pod replacement actions.
 - Imported strings are rendered with text nodes, not `innerHTML`.
 - CSV export includes timestamped events, imported daily aggregate rows, pod replacement records, and recorded pod purchases.
-- Costs are optional and recorded only when an amount is supplied (the default value is prefilled when configured).
+- Costs are optional and recorded only when an amount is supplied (the default value is prefilled when configured). Manual expense records and the monthly budget target are included in JSON backups and CSV exports. Older local database records are normalized with empty expense history and an unset monthly budget, without clearing puff records.
 
 ## Test checklist
 
@@ -116,10 +117,14 @@ A GitHub account is needed to publish the site, but Puff Tracker itself has no l
 - [ ] Edit a puff entry's time; the date-based chart and peak-hour calculation update.
 - [ ] Delete an entry; totals recalculate.
 
-### Pod replacement and cost
+### Pod replacement, expenses and budget
 - [ ] Replace the pod; old pod is archived with its puff count and new pod starts at zero.
 - [ ] Enter a pod price; weekly/monthly spend includes that purchase.
 - [ ] Leave price blank; no purchase expense is recorded.
+- [ ] Set a monthly budget and verify its remaining amount and progress indicator.
+- [ ] Add a manual expense with category, date, and note; monthly spent updates.
+- [ ] Delete a manual expense; monthly spent and remaining budget recalculate.
+- [ ] Confirm pod purchases and manual expenses are both included once, without double counting.
 
 ### Date, import, and backup
 - [ ] Keep the app open across local midnight; Today rolls to the new date while Lifetime and Current pod remain intact.

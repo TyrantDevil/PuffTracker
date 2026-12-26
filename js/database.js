@@ -37,13 +37,24 @@ export function createDefaultState() {
     pods: [{ id: 'pod-initial', number: 1, basePuffs: 0, startedAt: null, endedAt: null, finalPuffs: null }],
     activePodId: 'pod-initial',
     podPurchases: [],
-    settings: { dailyLimit: null, defaultPodCostPaise: null },
+    expenses: [],
+    settings: { dailyLimit: null, defaultPodCostPaise: null, monthlyBudgetPaise: null },
     meta: { lastBackupAt: null, importFingerprints: [], migrationVersion: 1 }
   };
 }
 
 function isIntegerAtLeastZero(value) {
   return Number.isSafeInteger(value) && value >= 0;
+}
+
+function normalizeStateShape(input) {
+  const state = clone(input);
+  if (!Array.isArray(state.expenses)) state.expenses = [];
+  if (!state.settings || typeof state.settings !== 'object') state.settings = {};
+  if (!Object.hasOwn(state.settings, 'monthlyBudgetPaise')) state.settings.monthlyBudgetPaise = null;
+  if (!Object.hasOwn(state.settings, 'dailyLimit')) state.settings.dailyLimit = null;
+  if (!Object.hasOwn(state.settings, 'defaultPodCostPaise')) state.settings.defaultPodCostPaise = null;
+  return state;
 }
 
 function isValidDateKey(value) {
@@ -58,12 +69,14 @@ export function validateAppState(state) {
   if (!state.legacy || !isIntegerAtLeastZero(state.legacy.lifetimePuffs) || !isIntegerAtLeastZero(state.legacy.podsUsed)) return false;
   if (!state.legacy.dailyTotals || typeof state.legacy.dailyTotals !== 'object' || Array.isArray(state.legacy.dailyTotals)) return false;
   if (!Array.isArray(state.legacy.podHistory) || !Array.isArray(state.events) || !Array.isArray(state.pods) || !Array.isArray(state.podPurchases)) return false;
-  if (state.events.length > 200000 || state.pods.length > 10000 || state.podPurchases.length > 100000 || state.legacy.podHistory.length > 10000) return false;
+  if (state.expenses !== undefined && !Array.isArray(state.expenses)) return false;
+  if (state.events.length > 200000 || state.pods.length > 10000 || state.podPurchases.length > 100000 || state.legacy.podHistory.length > 10000 || (state.expenses?.length ?? 0) > 100000) return false;
   if (!state.settings || !state.meta || !Array.isArray(state.meta.importFingerprints) || !state.meta.importFingerprints.every(item => typeof item === 'string')) return false;
   if (!Number.isFinite(Date.parse(state.createdAt)) || !Number.isFinite(Date.parse(state.updatedAt))) return false;
   if (state.meta.lastBackupAt !== null && state.meta.lastBackupAt !== undefined && !Number.isFinite(Date.parse(state.meta.lastBackupAt))) return false;
   if (state.settings.dailyLimit !== null && !isIntegerAtLeastZero(state.settings.dailyLimit)) return false;
   if (state.settings.defaultPodCostPaise !== null && !isIntegerAtLeastZero(state.settings.defaultPodCostPaise)) return false;
+  if (state.settings.monthlyBudgetPaise !== undefined && state.settings.monthlyBudgetPaise !== null && (!isIntegerAtLeastZero(state.settings.monthlyBudgetPaise) || state.settings.monthlyBudgetPaise > 1000000000)) return false;
   if (typeof state.activePodId !== 'string' || !state.pods.some(pod => pod && pod.id === state.activePodId)) return false;
   for (const [key, value] of Object.entries(state.legacy.dailyTotals)) {
     if (!isValidDateKey(key) || !isIntegerAtLeastZero(value)) return false;
@@ -88,6 +101,14 @@ export function validateAppState(state) {
     if (!purchase || typeof purchase.id !== 'string' || purchaseIds.has(purchase.id) || !isIntegerAtLeastZero(purchase.amountPaise) || !isValidDateKey(purchase.localDate)) return false;
     purchaseIds.add(purchase.id);
     if (purchase.purchasedAt && !Number.isFinite(Date.parse(purchase.purchasedAt))) return false;
+  }
+  const expenseIds = new Set();
+  for (const expense of (state.expenses ?? [])) {
+    if (!expense || typeof expense.id !== 'string' || expenseIds.has(expense.id) || typeof expense.category !== 'string' || !expense.category.trim() || expense.category.length > 48) return false;
+    expenseIds.add(expense.id);
+    if (!isIntegerAtLeastZero(expense.amountPaise) || expense.amountPaise === 0 || !isValidDateKey(expense.localDate)) return false;
+    if (typeof expense.note !== 'string' || expense.note.length > 180) return false;
+    if (!Number.isFinite(Date.parse(expense.occurredAt))) return false;
   }
   return true;
 }
@@ -158,13 +179,20 @@ export async function getState() {
     await writeInitialState(db, state);
     return state;
   }
-  if (validateAppState(record.value)) return clone(record.value);
+  if (validateAppState(record.value)) {
+    const normalized = normalizeStateShape(record.value);
+    if (!Array.isArray(record.value.expenses) || !Object.hasOwn(record.value.settings, 'monthlyBudgetPaise')) {
+      await writeInitialState(db, normalized);
+    }
+    return normalized;
+  }
 
   const snapshots = await readSnapshots(db);
   const safeSnapshot = snapshots.find(item => validateAppState(item.state));
   if (safeSnapshot) {
-    await restoreSnapshot(db, safeSnapshot);
-    return clone(safeSnapshot.state);
+    const normalized = normalizeStateShape(safeSnapshot.state);
+    await restoreSnapshot(db, { ...safeSnapshot, state: normalized });
+    return normalized;
   }
   throw new Error('The local database record failed validation and no valid recovery snapshot was found. Import a JSON backup; existing data has not been intentionally overwritten.');
 }
@@ -186,9 +214,9 @@ export async function mutateState(mutator) {
     const getRequest = store.get(MAIN_KEY);
     getRequest.onsuccess = () => {
       try {
-        const current = getRequest.result?.value ?? createDefaultState();
-        if (!validateAppState(current)) throw new Error('Local data failed validation. Please use Recover from local backup or import a JSON backup.');
-        const draft = clone(current);
+        const stored = getRequest.result?.value ?? createDefaultState();
+        if (!validateAppState(stored)) throw new Error('Local data failed validation. Please use Recover from local backup or import a JSON backup.');
+        const draft = normalizeStateShape(stored);
         output = mutator(draft);
         draft.updatedAt = new Date().toISOString();
         if (!validateAppState(draft)) throw new Error('This change failed data validation and was not saved.');

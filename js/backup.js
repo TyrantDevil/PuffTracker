@@ -52,6 +52,9 @@ export async function exportCSV() {
   for (const purchase of state.podPurchases) {
     rows.push(['pod_purchase', purchase.localDate, purchase.purchasedAt, '', purchase.podNumber ?? '', (purchase.amountPaise / 100).toFixed(2), 'Recorded pod cost']);
   }
+  for (const expense of (state.expenses ?? [])) {
+    rows.push(['manual_expense', expense.localDate, expense.occurredAt, '', '', (expense.amountPaise / 100).toFixed(2), `${expense.category}: ${expense.note}`]);
+  }
   const csv = '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
   downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `puff-tracker-${new Date().toISOString().slice(0, 10)}.csv`);
   return state;

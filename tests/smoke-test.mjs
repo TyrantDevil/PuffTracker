@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createDefaultState, validateAppState, localDateKey } from '../js/database.js';
 import { parseLegacyJSON } from '../js/migration.js';
-import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs } from '../js/statistics.js';
+import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary } from '../js/statistics.js';
 
 const legacy = {
   date: '2026-12-26',
@@ -49,6 +49,28 @@ assert.equal(getDailySeries(state, 7).length, 7);
 assert.equal(getDailySeries(state, 30).length, 30);
 assert.equal(localDateKey(new Date(2026, 11, 26)), '2026-12-26');
 
+// Older local states/backups remain valid and are normalized with budget defaults on read.
+const oldStateShape = createDefaultState();
+delete oldStateShape.expenses;
+delete oldStateShape.settings.monthlyBudgetPaise;
+assert.equal(validateAppState(oldStateShape), true);
+
+const budgetState = createDefaultState();
+budgetState.settings.monthlyBudgetPaise = 150000; // ₹1,500
+budgetState.expenses.push({
+  id: 'expense-test-1', category: 'Accessories', note: 'Example', amountPaise: 25000,
+  localDate: localDateKey(), occurredAt: new Date().toISOString()
+});
+budgetState.podPurchases.push({
+  id: 'purchase-test-1', podId: budgetState.activePodId, podNumber: 1, amountPaise: 30000,
+  localDate: localDateKey(), purchasedAt: new Date().toISOString()
+});
+assert.equal(validateAppState(budgetState), true);
+const spend = getSpendSummary(budgetState);
+assert.equal(spend.monthlyPaise, 55000);
+assert.equal(spend.remainingPaise, 95000);
+assert.equal(spend.budgetPercent, 37);
+
 assert.throws(() => parseLegacyJSON({ date: '2026-02-30', daily_puffs: 0 }), /YYYY-MM-DD/);
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /whole number/);
-console.log('Puff Tracker smoke tests passed.');
+console.log('Puff Tracker smoke tests passed, including monthly budget and expense validation.');

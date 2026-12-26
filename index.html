@@ -96,10 +96,25 @@
           <div id="peakHours" class="peak-list"><p class="muted-copy">New events will build this insight.</p></div>
         </article>
         <article class="panel compact-panel">
-          <div class="mini-heading"><span class="mini-icon">₹</span><div><strong>Pod spending</strong><span>Recorded purchases</span></div></div>
+          <div class="mini-heading"><span class="mini-icon">₹</span><div><strong>Spending</strong><span>All recorded costs</span></div></div>
           <div class="spend-row"><span>Last 7 days</span><strong id="weeklySpend">₹0</strong></div>
           <div class="spend-row"><span>This month</span><strong id="monthlySpend">₹0</strong></div>
         </article>
+      </section>
+
+      <section class="section-block budget-section">
+        <div class="section-heading"><div><p class="eyebrow">MONEY & SPENDING</p><h2>Monthly budget</h2></div><span id="budgetMonthLabel" class="section-meta">This month</span></div>
+        <div class="panel budget-panel">
+          <div class="budget-summary">
+            <div><span class="budget-kicker">SPENT THIS MONTH</span><strong id="monthlyExpenseTotal" class="budget-spent">₹0</strong><span id="monthlyBudgetCaption" class="budget-caption">Set a monthly budget to track your spending.</span></div>
+            <div class="budget-meter-wrap" aria-hidden="true"><svg class="budget-meter" viewBox="0 0 100 100"><circle class="budget-meter-track" cx="50" cy="50" r="42"></circle><circle id="budgetMeterProgress" class="budget-meter-progress" cx="50" cy="50" r="42"></circle></svg><div class="budget-meter-label"><strong id="budgetMeterPercent">—</strong><span>used</span></div></div>
+          </div>
+          <div class="budget-breakdown"><div><span>Monthly budget</span><strong id="monthlyBudgetTotal">Not set</strong></div><div><span>Remaining</span><strong id="monthlyBudgetRemaining">—</strong></div></div>
+          <div class="budget-progress-track" role="progressbar" aria-label="Monthly budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="monthlyBudgetProgress"><span id="monthlyBudgetProgressFill"></span></div>
+          <div class="budget-actions"><button id="addExpenseButton" class="primary-button" type="button">＋ Add expense</button><button id="budgetSettingsButton" class="secondary-button" type="button">Set budget</button></div>
+          <div class="expense-list-heading"><strong>Recent expenses</strong><span id="expenseCountLabel">0 records</span></div>
+          <div id="monthlyExpenseList" class="expense-list"><p class="muted-copy empty-state">No expenses recorded this month.</p></div>
+        </div>
       </section>
 
       <section class="section-block">
@@ -137,7 +152,7 @@
         </div>
       </section>
 
-      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">⌑</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.0</span></footer>
+      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">⌑</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.1</span></footer>
     </main>
   </div>
 
@@ -148,7 +163,9 @@
       <input id="dailyLimitInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric">
       <label class="field-label" for="defaultCostInput">Default cost per pod <span>INR · optional</span></label>
       <input id="defaultCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="e.g. 250">
-      <p class="form-help">A pod purchase is added to spending only when you record its cost during pod replacement.</p>
+      <label class="field-label" for="monthlyBudgetInput">Monthly spending budget <span>INR · optional · 0 disables</span></label>
+      <input id="monthlyBudgetInput" class="form-input" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 1500">
+      <p class="form-help">Monthly spending includes pod purchases recorded during replacement and expenses you add manually.</p>
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="settingsDialog">Cancel</button><button class="primary-button" type="submit">Save settings</button></div>
     </form>
   </dialog>
@@ -160,6 +177,22 @@
       <label class="field-label" for="podCostInput">Cost of new pod <span>INR · leave blank if unknown</span></label>
       <input id="podCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Optional cost">
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="podDialog">Cancel</button><button class="primary-button" type="submit">Confirm replacement</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="expenseDialog" class="app-dialog">
+    <form id="expenseForm" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">MONTHLY BUDGET</p><h2>Add expense</h2></div><button class="dialog-close" type="button" data-close="expenseDialog" aria-label="Close">×</button></div>
+      <label class="field-label" for="expenseAmountInput">Amount <span>INR</span></label>
+      <input id="expenseAmountInput" class="form-input" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 250" required>
+      <label class="field-label" for="expenseCategoryInput">Category</label>
+      <select id="expenseCategoryInput" class="form-input"><option value="Pod purchase">Pod purchase</option><option value="E-liquid">E-liquid</option><option value="Device">Device</option><option value="Accessories">Accessories</option><option value="Other">Other</option></select>
+      <label class="field-label" for="expenseDateInput">Expense date</label>
+      <input id="expenseDateInput" class="form-input" type="date" required>
+      <label class="field-label" for="expenseNoteInput">Note <span>Optional · 180 characters</span></label>
+      <input id="expenseNoteInput" class="form-input" type="text" maxlength="180" placeholder="Add a short note">
+      <p class="form-help">Pod costs entered when you replace a pod are already included in spending. Avoid recording the same purchase twice.</p>
+      <div class="dialog-actions"><button class="secondary-button" type="button" data-close="expenseDialog">Cancel</button><button class="primary-button" type="submit">Save expense</button></div>
     </form>
   </dialog>
 

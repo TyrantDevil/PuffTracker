@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Puff Tracker",
   "short_name": "Puff Tracker",
-  "description": "A private, offline-first personal tracker stored on this device.",
+  "description": "A private, offline-first puff and monthly spending tracker stored on this device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
