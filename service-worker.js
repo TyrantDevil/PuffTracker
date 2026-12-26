@@ -1,4 +1,4 @@
-const CACHE_NAME = 'puff-tracker-shell-v13';
+const CACHE_NAME = 'puff-tracker-shell-v16';
 const APP_SHELL = [
   './',
   './index.html',

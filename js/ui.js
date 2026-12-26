@@ -1,29 +1,50 @@
-import { getCounts, getActivePod, getDailySeries, getPeakHours, getLastEvent, formatElapsed, formatRupees, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, formatEventDateTime, datetimeLocalValue } from './statistics.js';
-import { renderBarChart, renderMonthlySpendChart, renderHourlyChart } from './charts.js';
-import { localDateKey } from './database.js';
-import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges } from './features.js';
-import { syncHapticOverlays } from './haptics.js';
 import {
-  animateNumber,
-  launchSmokeBurst,
-  sweepRingArc,
-  sweepBars,
-  wobbleJar,
-  animateCoinDrop,
-  animateCoinExit,
-  animateNewRows,
-  launchConfetti
+  getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatRupees,
+  getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
+  getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, datetimeLocalValue
+} from './statistics.js';
+import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart } from './charts.js';
+import { localDateKey } from './database.js';
+import {
+  getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
+  getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges, getMonthRecap
+} from './features.js';
+import { enhanceHapticControls, syncHapticOverlays } from './haptics.js';
+import {
+  animateNumber, launchSmokeBurst, sweepRingArc, sweepBars, sweepHorizontalBars,
+  wobbleJar, animateCoinDrop, animateCoinsExitBurst, launchCoinRain,
+  animateNewRows, launchConfetti
 } from './animations.js';
 
 export const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
-let compareMode = 'week';
-let previousChartSignature = null;
-let previousYearChartSignature = null;
+const RING_STATES = ['is-unset', 'is-under', 'is-near', 'is-reached', 'is-over'];
+const RING_RADIUS = 100;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const PUFF_EMOJIS = [
+  '💨', '☁️', '🫧', '✨', '⚡', '🔥',
+  '🌊', '💫', '🌀', '🍃', '❄️', '🌙',
+  '⭐', '💎', '🔮', '🪄', '🦋', '🎈',
+  '🎯', '🧊', '🌬️', '🌈', '☄️', '🌟'
+];
+const EXPENSE_GLYPHS = {
+  'Pod purchase': '📦',
+  'E-liquid': '💧',
+  'Device': '🔋',
+  'Accessories': '✦',
+  'Other': '🧾'
+};
+
+let trendMode = '7d';
+let emojiBag = [];
+let lastPoppedEmoji = null;
+let previousTrendSignature = null;
+let previousYearSignature = null;
 let previousNumbers = null;
 let previousRingOffset = null;
-let previousMoneyCoinIds = null;
-let previousSavedCoinIds = null;
+let previousMoneyCoinCount = null;
+let previousSavedCoinCount = null;
+let previousSavedPaise = null;
 let previousEventIds = null;
 let previousExpenseIds = null;
 
@@ -46,7 +67,63 @@ export function toast(message, isError = false) {
   node.classList.toggle('error', isError);
   node.classList.add('visible');
   window.clearTimeout(toast.timer);
-  toast.timer = window.setTimeout(() => node.classList.remove('visible'), 2600);
+  toast.timer = window.setTimeout(() => node.classList.remove('visible'), 2800);
+}
+
+export function syncLimitPresets(value) {
+  const normalized = value === '' || value === null || value === undefined ? '0' : String(Number(value));
+  document.querySelectorAll('[data-limit-preset]').forEach(chip => {
+    const active = chip.dataset.limitPreset === normalized;
+    chip.classList.toggle('is-selected', active);
+    chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function nextDistinctEmoji() {
+  if (!emojiBag.length) {
+    emojiBag = PUFF_EMOJIS.slice();
+    for (let i = emojiBag.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [emojiBag[i], emojiBag[j]] = [emojiBag[j], emojiBag[i]];
+    }
+    if (emojiBag[emojiBag.length - 1] === lastPoppedEmoji && emojiBag.length > 1) {
+      [emojiBag[0], emojiBag[emojiBag.length - 1]] = [emojiBag[emojiBag.length - 1], emojiBag[0]];
+    }
+  }
+  const picked = emojiBag.pop();
+  lastPoppedEmoji = picked;
+  return picked;
+}
+
+export function popRingEmoji() {
+  const stage = $('ringEmojiStage');
+  if (!stage) return null;
+  const emoji = nextDistinctEmoji();
+  const node = element('span', 'ring-emoji-pop', emoji);
+  const drift = Math.round((Math.random() - 0.5) * 44);
+  node.style.setProperty('--emoji-drift', `${drift}px`);
+  stage.append(node);
+  while (stage.children.length > 8) stage.firstElementChild?.remove();
+  window.setTimeout(() => node.remove(), 980);
+  return emoji;
+}
+
+export function triggerRingPulse() {
+  const pulse = $('ringPulse');
+  if (pulse) {
+    pulse.classList.remove('is-active');
+    void pulse.offsetWidth;
+    pulse.classList.add('is-active');
+  }
+  launchSmokeBurst($('ringEmojiStage'));
+}
+
+export function flashActionFeedback(message) {
+  const node = $('actionFeedback');
+  if (!node) return;
+  node.textContent = message;
+  window.clearTimeout(flashActionFeedback.timer);
+  flashActionFeedback.timer = window.setTimeout(() => { node.textContent = ''; }, 2400);
 }
 
 function renderPeakHours(state) {
@@ -54,7 +131,7 @@ function renderPeakHours(state) {
   container.replaceChildren();
   const peaks = getPeakHours(state);
   if (!peaks.length) {
-    container.append(element('p', 'muted-copy', 'New timestamped entries will build this insight.'));
+    container.append(element('p', 'muted-copy', '🌱 New timestamped entries will build this insight.'));
     return;
   }
   const maxCount = Math.max(1, ...peaks.map(item => item.count));
@@ -79,8 +156,7 @@ function buildEventRow(event, state, { includeDelete = false } = {}) {
   row.dataset.eventId = event.id;
   const main = element('div', 'event-main');
   main.append(element('strong', '', formatEventDateTime(event.timestamp)));
-  const sub = `Pod ${pod?.number ?? '—'} 💨 · recorded ${new Date(event.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-  main.append(element('span', '', sub));
+  main.append(element('span', '', `Pod ${pod?.number ?? '—'} 💨 · recorded ${new Date(event.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`));
   if (event.mood || event.note) {
     const tags = element('div', 'event-tags');
     if (event.mood) tags.append(element('span', 'event-tag-pill', event.mood));
@@ -111,7 +187,7 @@ function renderEvents(state) {
   container.replaceChildren();
   $('entryCountLabel').textContent = `${state.events.length} ${state.events.length === 1 ? 'entry' : 'entries'}`;
   if (!latestThree.length) {
-    container.append(element('p', 'muted-copy empty-state', 'Timestamped entries will appear here. Imported historical totals remain in aggregate form.'));
+    container.append(element('p', 'muted-copy empty-state', '💨 Timestamped entries will appear here. Imported totals remain in aggregate form.'));
   } else {
     for (const event of latestThree) container.append(buildEventRow(event, state, { includeDelete: false }));
     animateNewRows(container, previousEventIds, 'data-event-id');
@@ -123,7 +199,7 @@ function renderEvents(state) {
     allContainer.replaceChildren();
     $('allEventsTitle').textContent = `All puff entries (${state.events.length})`;
     if (!sorted.length) {
-      allContainer.append(element('p', 'muted-copy empty-state', 'No timestamped puff entries yet.'));
+      allContainer.append(element('p', 'muted-copy empty-state', '💨 No timestamped puff entries yet.'));
     } else {
       for (const event of sorted) allContainer.append(buildEventRow(event, state, { includeDelete: true }));
     }
@@ -144,11 +220,11 @@ function renderPodHistory(state) {
     rows.push({ title: `Pod ${number}`, detail: String(date), count: Number.isSafeInteger(puffs) ? `${puffs} puffs` : 'Imported record' });
   }
   for (const pod of state.pods.filter(item => item.endedAt).slice().reverse()) {
-    rows.push({ title: `Pod ${pod.number}`, detail: `Replaced ${formatEventDateTime(pod.endedAt)}`, count: `${pod.finalPuffs ?? 0} puffs` });
+    rows.push({ title: `Pod ${pod.number}`, detail: `Replaced ${formatEventDateTime(pod.endedAt)}`, count: `${pod.finalPuffs ?? 0} 💨 puffs` });
   }
   rows.reverse();
   if (!rows.length) {
-    container.append(element('p', 'muted-copy empty-state', 'No pod replacements recorded yet.'));
+    container.append(element('p', 'muted-copy empty-state', '📦 No pod replacements recorded yet.'));
     return;
   }
   for (const record of rows) {
@@ -161,97 +237,132 @@ function renderPodHistory(state) {
   }
 }
 
-export function showMoreEvents() {
-  // Retained for backward compatibility; History now uses the Maximize full-screen modal.
+// Organic 28-slot stacked coin layout inside the glass jar body (no flat liquid).
+const COIN_SLOTS = Array.from({ length: 28 }, (_, index) => {
+  const cols = 4;
+  const row = Math.floor(index / cols);
+  const col = index % cols;
+  const stagger = row % 2 === 1 ? 6 : -2;
+  const jitterX = ((index * 7) % 5) - 2;
+  const cx = Math.max(33, Math.min(87, 36 + col * 16 + stagger + jitterX));
+  const cy = 113 - row * 11.2;
+  return { cx, cy };
+});
+
+function createBeveledCoin(slot, index, variant) {
+  const g = svgEl('g', { class: 'jar-coin-3d', 'data-coin-index': index });
+  const faceFill = variant === 'mint' ? 'url(#coinMintFace)' : 'url(#coinGoldFace)';
+  const edgeClass = variant === 'mint' ? 'coin-edge-mint' : 'coin-edge-gold';
+  const innerClass = variant === 'mint' ? 'coin-inner-mint' : 'coin-inner-gold';
+  g.append(
+    svgEl('ellipse', { cx: slot.cx, cy: slot.cy + 3.4, rx: 11.2, ry: 4.8, class: edgeClass }),
+    svgEl('ellipse', { cx: slot.cx, cy: slot.cy, rx: 11.2, ry: 4.8, fill: faceFill, class: 'coin-face' }),
+    svgEl('ellipse', { cx: slot.cx, cy: slot.cy - 0.3, rx: 7.4, ry: 2.9, class: innerClass }),
+    svgEl('ellipse', { cx: slot.cx - 3.6, cy: slot.cy - 1.4, rx: 2.8, ry: 1.0, class: 'coin-shine' })
+  );
+  return g;
 }
 
-function renderJarCoins(group, jarSvg, ids, coinClass, previousIds) {
+function renderJarCoins(group, jarSvg, targetCount, variant, previousCount) {
+  const count = Math.max(0, Math.min(COIN_SLOTS.length, Math.round(targetCount)));
   group.replaceChildren();
-  const visible = ids.slice(-24);
-  const cols = 4;
-  let added = 0;
-  visible.forEach((coinId, index) => {
-    const row = Math.floor(index / cols);
-    const col = index % cols;
-    const stagger = row % 2 === 1 ? 5 : 0;
-    const cx = 36 + col * 15 + stagger - (row % 2 === 1 && col === cols - 1 ? 6 : 0);
-    const cy = 110 - row * 12;
-    const coin = svgEl('ellipse', {
-      cx, cy, rx: 9, ry: 4.5,
-      class: coinClass,
-      'data-coin-id': coinId
-    });
+  for (let i = 0; i < count; i += 1) {
+    const coin = createBeveledCoin(COIN_SLOTS[i], i, variant);
     group.append(coin);
-    if (previousIds && !previousIds.has(coinId)) {
-      animateCoinDrop(coin, added);
-      added += 1;
+    if (previousCount !== null && i >= previousCount) {
+      animateCoinDrop(coin, i - previousCount);
     }
-  });
-  const nextIds = new Set(ids);
-  const removed = previousIds ? [...previousIds].some(id => !nextIds.has(id)) : false;
-  if (added > 0) {
-    wobbleJar(jarSvg);
-  } else if (removed) {
-    animateCoinExit(jarSvg, coinClass);
-    wobbleJar(jarSvg);
   }
-  return nextIds;
+  if (previousCount !== null && count !== previousCount) {
+    wobbleJar(jarSvg);
+    if (count < previousCount) {
+      animateCoinsExitBurst(jarSvg, previousCount - count, variant);
+    }
+  }
+  return count;
 }
 
 function renderJars(state) {
   const money = getMoneyJarSummary(state);
-  const prevMoney = previousNumbers?.moneyJarPaise ?? money.totalPaise;
-  animateNumber($('moneyJarTotal'), prevMoney, money.totalPaise, formatRupees);
-  $('moneyJarCount').textContent = `${money.coinCount} ${money.coinCount === 1 ? 'coin' : 'coins'}`;
-  previousMoneyCoinIds = renderJarCoins($('moneyJarCoins'), $('moneyJarSvg'), money.coins.map(item => item.id), 'jar-coin-gold', previousMoneyCoinIds);
+  const nowMonthName = FULL_MONTH_NAMES[new Date().getMonth()];
+  $('moneyJarMonthLabel').textContent = nowMonthName;
+  const jarCard = $('moneyJarCard');
+  jarCard.classList.toggle('is-overflowing', money.overflowing);
+
+  // Money jar shows REMAINING budget: ₹10,000 budget - ₹8,000 spent = ₹2,000 (20% full).
+  const displayValue = money.hasBudget ? money.remainingPaise : money.totalPaise;
+  const prevMoney = previousNumbers?.moneyJarPaise ?? displayValue;
+  animateNumber($('moneyJarTotal'), prevMoney, displayValue, formatRupees);
+
+  if (money.hasBudget) {
+    if (money.overflowing) {
+      $('moneyJarCount').textContent = 'Empty 🔥';
+      $('moneyJarCaption').textContent = `Over ${formatRupees(money.budgetPaise)} budget by ${formatRupees(Math.abs(money.remainingPaise))}`;
+    } else {
+      $('moneyJarCount').textContent = `${money.remainingPercent}% left`;
+      $('moneyJarCaption').textContent = `${formatRupees(money.totalPaise)} spent of ${formatRupees(money.budgetPaise)}`;
+    }
+  } else {
+    $('moneyJarCount').textContent = 'No budget';
+    $('moneyJarCaption').textContent = `${money.expenseCount} ${money.expenseCount === 1 ? 'expense' : 'expenses'} · set budget to fill`;
+  }
+  previousMoneyCoinCount = renderJarCoins($('moneyJarCoins'), $('moneyJarSvg'), money.targetCoinCount, 'gold', previousMoneyCoinCount);
 
   const saved = getSavedJarSummary(state);
   const prevSaved = previousNumbers?.savedJarPaise ?? saved.totalSavedPaise;
   animateNumber($('savedJarTotal'), prevSaved, saved.totalSavedPaise, formatRupees);
   animateNumber($('savedTeaserAmount'), prevSaved, saved.totalSavedPaise, formatRupees);
+  if (previousSavedPaise !== null && saved.totalSavedPaise > previousSavedPaise + 500) {
+    launchCoinRain($('savedJarSvg'));
+  }
+  previousSavedPaise = saved.totalSavedPaise;
+
   const configBtn = $('configureSavedJarButton');
   if (!saved.configured) {
     $('savedJarDays').textContent = 'Not set';
-    $('savedJarCaption').textContent = 'Set usual daily puffs & pod cost in Settings.';
+    $('savedJarCaption').textContent = 'Set usual puffs & pod cost';
     $('savedTeaserCaption').textContent = 'Set usual puffs & pod cost to track savings';
     configBtn.hidden = false;
-    previousSavedCoinIds = renderJarCoins($('savedJarCoins'), $('savedJarSvg'), [], 'jar-coin-mint', previousSavedCoinIds);
-    return { moneyJarPaise: money.totalPaise, savedJarPaise: saved.totalSavedPaise };
+    previousSavedCoinCount = renderJarCoins($('savedJarCoins'), $('savedJarSvg'), 0, 'mint', previousSavedCoinCount);
+    return { moneyJarPaise: displayValue, savedJarPaise: saved.totalSavedPaise };
   }
   configBtn.hidden = true;
   $('savedJarDays').textContent = `${saved.finishedDaysCount} ${saved.finishedDaysCount === 1 ? 'day' : 'days'}`;
-  $('savedJarCaption').textContent = `${saved.totalSavedPuffs.toLocaleString()} puffs saved across finished days`;
+  $('savedJarCaption').textContent = `${saved.totalSavedPuffs.toLocaleString()} puffs saved`;
   $('savedTeaserCaption').textContent = `${saved.totalSavedPuffs.toLocaleString()} puffs saved on finished days`;
-  const savedCoinCount = Math.min(24, Math.ceil(saved.totalSavedPaise / Math.max(1000, saved.costPerPuffPaise * 10 || 1000)));
-  const savedIds = saved.totalSavedPaise > 0
-    ? Array.from({ length: Math.max(1, savedCoinCount) }, (_, idx) => `saved-${idx}`)
-    : [];
-  previousSavedCoinIds = renderJarCoins($('savedJarCoins'), $('savedJarSvg'), savedIds, 'jar-coin-mint', previousSavedCoinIds);
-  return { moneyJarPaise: money.totalPaise, savedJarPaise: saved.totalSavedPaise };
+  const savedTargetCoins = saved.totalSavedPaise > 0
+    ? Math.min(28, Math.max(1, Math.round((saved.totalSavedPaise / 100000) * 28)))
+    : 0;
+  previousSavedCoinCount = renderJarCoins($('savedJarCoins'), $('savedJarSvg'), savedTargetCoins, 'mint', previousSavedCoinCount);
+  return { moneyJarPaise: displayValue, savedJarPaise: saved.totalSavedPaise };
 }
 
-function renderYearlySpend(state) {
-  const yearly = getYearlySpendSummary(state);
-  $('yearlySpendTitle').textContent = `${yearly.year} spending`;
-  $('yearlyElapsedLabel').textContent = `${yearly.elapsedMonths} ${yearly.elapsedMonths === 1 ? 'month' : 'months'} elapsed`;
-  const prevYear = previousNumbers?.yearlyPaise ?? yearly.totalPaise;
-  animateNumber($('yearlySpendTotal'), prevYear, yearly.totalPaise, formatRupees);
-  $('yearlyMonthlyAvg').textContent = formatRupees(yearly.monthlyAveragePaise);
-  const sig = JSON.stringify(yearly.monthlyTotals);
-  const changed = previousYearChartSignature !== null && previousYearChartSignature !== sig;
-  previousYearChartSignature = sig;
-  renderMonthlySpendChart($('chartYearSpend'), yearly.monthlyTotals, { animate: false });
-  if (changed) sweepBars($('chartYearSpend'));
-  return yearly.totalPaise;
+function buildExpenseRow(item) {
+  const row = element('div', 'expense-row');
+  row.dataset.expenseId = item.id;
+  const badge = element('span', 'expense-badge', EXPENSE_GLYPHS[item.category] ?? '🧾');
+  badge.setAttribute('aria-hidden', 'true');
+  const main = element('div', 'expense-main');
+  main.append(element('strong', '', item.category));
+  main.append(element('span', '', item.note ? `${item.localDate} · ${item.note}` : item.localDate));
+  const right = element('div', 'expense-right');
+  right.append(element('strong', 'expense-amount rounded-num', formatRupees(item.amountPaise)));
+  if (item.isManual) {
+    const actions = element('div', 'expense-row-actions');
+    const edit = element('button', 'event-action expense-edit', 'Edit');
+    edit.type = 'button';
+    edit.dataset.editExpense = item.id;
+    edit.setAttribute('aria-label', `Edit ${item.category} expense of ${formatRupees(item.amountPaise)}`);
+    const remove = element('button', 'expense-delete', 'Remove');
+    remove.type = 'button';
+    remove.dataset.deleteExpense = item.id;
+    remove.setAttribute('aria-label', `Remove ${item.category} expense of ${formatRupees(item.amountPaise)}`);
+    actions.append(edit, remove);
+    right.append(actions);
+  }
+  row.append(badge, main, right);
+  return row;
 }
-
-const EXPENSE_GLYPHS = {
-  'Pod purchase': '◉',
-  'E-liquid': '💧',
-  'Device': '◆',
-  'Accessories': '✦',
-  'Other': '•'
-};
 
 function renderBudget(state, spend) {
   const budget = spend.monthlyBudgetPaise;
@@ -260,224 +371,204 @@ function renderBudget(state, spend) {
   $('budgetMonthLabel').textContent = new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   $('monthlyExpenseTotal').textContent = formatRupees(spend.monthlyPaise);
   $('monthlyBudgetTotal').textContent = budget === null ? 'Not set' : formatRupees(budget);
-  $('monthlyBudgetRemaining').textContent = budget === null ? '—' : formatRupees(spend.remainingPaise);
+  $('monthlyBudgetRemaining').textContent = budget === null
+    ? '—'
+    : (spend.overBudget ? `-${formatRupees(spend.overBudgetPaise)}` : formatRupees(spend.remainingPaise));
+  $('costPerDayValue').textContent = formatRupees(spend.costPerDayPaise);
+  $('monthForecastValue').textContent = formatRupees(spend.forecastPaise);
   $('monthlyBudgetCaption').textContent = budget === null
-    ? 'Add expenses as they happen, then set a monthly target.'
-    : (percent > 100
-      ? `${formatRupees(spend.monthlyPaise)} spent · ${formatRupees(spend.monthlyPaise - budget)} over budget`
+    ? 'Tap Set budget so your Money jar and alerts work.'
+    : (spend.overBudget
+      ? `${formatRupees(spend.monthlyPaise)} spent · ${formatRupees(spend.overBudgetPaise)} over budget`
       : `${formatRupees(spend.monthlyPaise)} spent of ${formatRupees(budget)} this month`);
   $('budgetMeterPercent').textContent = percent === null ? '—' : `${percent}%`;
   const circumference = 2 * Math.PI * 42;
   $('budgetMeterProgress').setAttribute('stroke-dasharray', String(circumference));
   $('budgetMeterProgress').setAttribute('stroke-dashoffset', String(circumference * (1 - cappedPercent / 100)));
-  $('budgetMeterProgress').setAttribute('stroke', percent !== null && percent >= 100 ? '#ff8a9b' : '#65a0ff');
+  $('budgetMeterProgress').setAttribute('stroke', percent !== null && percent >= 100 ? '#FF7A7A' : (percent !== null && percent >= 80 ? '#FFC857' : '#7CF5C8'));
   $('monthlyBudgetProgressFill').style.width = `${cappedPercent}%`;
   $('monthlyBudgetProgress').setAttribute('aria-valuenow', String(cappedPercent));
   $('monthlyBudgetProgress').classList.toggle('over-budget', percent !== null && percent >= 100);
 
-  const currentMonth = localDateKey().slice(0, 7);
-  const rows = [
-    ...(state.expenses ?? []).map(item => ({ ...item, isManual: true })),
-    ...state.podPurchases.map(item => ({
-      id: item.id, category: 'Pod purchase', note: item.podNumber ? `Pod ${item.podNumber}` : 'Pod replacement',
-      amountPaise: item.amountPaise, localDate: item.localDate, isManual: false
-    }))
-  ].filter(item => item.localDate.slice(0, 7) === currentMonth)
-   .sort((a, b) => b.localDate.localeCompare(a.localDate) || String(b.id).localeCompare(String(a.id)))
-   .slice(0, 8);
+  // In-app 50% / 80% / 100% alert banner.
+  const alertBanner = $('budgetAlertBanner');
+  let newlyTriggeredLevels = [];
+  if (budget && percent !== null && percent >= 50) {
+    const activeThreshold = percent >= 100 ? 100 : (percent >= 80 ? 80 : 50);
+    alertBanner.hidden = false;
+    alertBanner.classList.toggle('is-danger', activeThreshold >= 100);
+    $('budgetAlertTitle').textContent = activeThreshold >= 100
+      ? 'Monthly budget reached!'
+      : `${activeThreshold}% of monthly budget used`;
+    $('budgetAlertText').textContent = activeThreshold >= 100
+      ? `You've spent ${formatRupees(spend.monthlyPaise)} of ${formatRupees(budget)} (${percent}%). Forecast: ${formatRupees(spend.forecastPaise)}.`
+      : `Forecast by month-end: ${formatRupees(spend.forecastPaise)} (${formatRupees(spend.costPerDayPaise)}/day).`;
+    const alertedSameMonth = state.meta?.budgetAlertedMonth === spend.monthKey;
+    const prevLevels = new Set(alertedSameMonth ? (state.meta?.budgetAlertedLevels ?? []) : []);
+    for (const lv of [50, 80, 100]) {
+      if (percent >= lv && !prevLevels.has(lv)) newlyTriggeredLevels.push(lv);
+    }
+  } else {
+    alertBanner.hidden = true;
+  }
+
+  const rows = getMonthExpenses(state, spend.monthKey);
   const container = $('monthlyExpenseList');
   container.replaceChildren();
-  $('expenseCountLabel').textContent = `${rows.length} recent ${rows.length === 1 ? 'record' : 'records'}`;
+  $('expenseCountLabel').textContent = `${rows.length} ${rows.length === 1 ? 'record' : 'records'}`;
   if (!rows.length) {
-    container.append(element('p', 'muted-copy empty-state', 'No expenses recorded this month. Add one when you spend.'));
-    return;
-  }
-  for (const item of rows) {
-    const row = element('div', 'expense-row');
-    row.dataset.expenseId = item.id;
-    const badge = element('span', 'expense-badge', EXPENSE_GLYPHS[item.category] ?? '•');
-    badge.setAttribute('aria-hidden', 'true');
-    const main = element('div', 'expense-main');
-    main.append(element('strong', '', item.category));
-    const detail = item.note ? `${item.localDate} · ${item.note}` : item.localDate;
-    main.append(element('span', '', detail));
-    const right = element('div', 'expense-right');
-    right.append(element('strong', 'expense-amount', formatRupees(item.amountPaise)));
-    if (item.isManual) {
-      const remove = element('button', 'expense-delete', 'Remove');
-      remove.type = 'button';
-      remove.dataset.deleteExpense = item.id;
-      remove.setAttribute('aria-label', `Remove ${item.category} expense of ${formatRupees(item.amountPaise)}`);
-      right.append(remove);
-    }
-    row.append(badge, main, right);
-    container.append(row);
-  }
-  animateNewRows(container, previousExpenseIds, 'data-expense-id');
-  previousExpenseIds = new Set(rows.map(item => item.id));
-}
-
-function renderBackupReminder(state) {
-  const reminder = $('backupReminder');
-  const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt) : null;
-  const stale = !last || (Date.now() - last.getTime()) > 7 * 24 * 60 * 60 * 1000;
-  reminder.hidden = !stale;
-  if (!last) $('backupReminderText').textContent = 'Export a first backup to keep a copy outside this device.';
-  else $('backupReminderText').textContent = `Your last backup was ${last.toLocaleDateString()}. Export a fresh copy.`;
-  $('lastBackupLabel').textContent = last ? last.toLocaleString() : 'Not backed up yet';
-}
-
-const RING_STATES = ['is-unset', 'is-under', 'is-near', 'is-reached', 'is-over'];
-const RING_RADIUS = 100;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-
-export function syncLimitPresets(value) {
-  const normalized = value === '' || value === null || value === undefined ? '0' : String(Number(value));
-  document.querySelectorAll('[data-limit-preset]').forEach(chip => {
-    const active = chip.dataset.limitPreset === normalized;
-    chip.classList.toggle('is-selected', active);
-    chip.setAttribute('aria-pressed', active ? 'true' : 'false');
-  });
-}
-
-const PUFF_EMOJIS = [
-  '💨', '☁️', '🫧', '✨', '⚡', '🔥',
-  '🌊', '💫', '🌀', '🍃', '❄️', '🌙',
-  '⭐', '💎', '🔮', '🪄', '🦋', '🎈',
-  '🎯', '🧊', '🌬️', '🌈', '☄️', '🌟'
-];
-let emojiBag = [];
-let lastPoppedEmoji = null;
-
-function nextDistinctEmoji() {
-  if (!emojiBag.length) {
-    emojiBag = PUFF_EMOJIS.slice();
-    // Fisher-Yates shuffle
-    for (let i = emojiBag.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [emojiBag[i], emojiBag[j]] = [emojiBag[j], emojiBag[i]];
-    }
-    // Never repeat the immediately previous emoji across reshuffles
-    if (emojiBag[emojiBag.length - 1] === lastPoppedEmoji && emojiBag.length > 1) {
-      [emojiBag[0], emojiBag[emojiBag.length - 1]] = [emojiBag[emojiBag.length - 1], emojiBag[0]];
-    }
-  }
-  const picked = emojiBag.pop();
-  lastPoppedEmoji = picked;
-  return picked;
-}
-
-export function popRingEmoji() {
-  const stage = $('ringEmojiStage');
-  if (!stage) return null;
-  const emoji = nextDistinctEmoji();
-  const node = element('span', 'ring-emoji-pop', emoji);
-  // Subtle randomized horizontal drift so rapid taps feel playful and distinct
-  const drift = Math.round((Math.random() - 0.5) * 44);
-  node.style.setProperty('--emoji-drift', `${drift}px`);
-  stage.append(node);
-
-  // Keep DOM lean even during very rapid taps
-  while (stage.children.length > 8) {
-    stage.firstElementChild?.remove();
-  }
-  window.setTimeout(() => node.remove(), 980);
-  return emoji;
-}
-
-export function triggerRingPulse() {
-  const pulse = $('ringPulse');
-  if (pulse) {
-    pulse.classList.remove('is-active');
-    void pulse.offsetWidth;
-    pulse.classList.add('is-active');
-  }
-  launchSmokeBurst($('ringEmojiStage'));
-}
-
-export function flashActionFeedback(message) {
-  const node = $('actionFeedback');
-  if (!node) return;
-  node.textContent = message;
-  window.clearTimeout(flashActionFeedback.timer);
-  flashActionFeedback.timer = window.setTimeout(() => {
-    node.textContent = '';
-  }, 2400);
-}
-
-function renderDailyRing(state, todayCount) {
-  const { limit, source } = getEffectiveDailyLimit(state);
-  const wrap = $('dailyRingWrap');
-  const chip = $('limitChipButton');
-  const progress = $('dailyRingProgress');
-  const svg = wrap.querySelector('.hero-ring-svg');
-
-  progress.setAttribute('stroke-dasharray', String(RING_CIRCUMFERENCE));
-  wrap.classList.remove(...RING_STATES);
-  chip.classList.remove(...RING_STATES);
-
-  if (!limit) {
-    wrap.classList.add('is-unset');
-    chip.classList.add('is-unset');
-    progress.setAttribute('stroke-dashoffset', String(RING_CIRCUMFERENCE));
-    progress.setAttribute('stroke', 'url(#ringGradUnset)');
-    $('ringEyebrow').textContent = 'PUFFS TODAY';
-    $('ringSubLabel').textContent = todayCount === 1 ? 'puff recorded' : 'puffs recorded';
-    $('ringPercent').textContent = 'Set daily limit';
-    $('limitChipText').textContent = 'Set limit';
-    $('heroRemainingValue').textContent = '—';
-    $('heroLimitValue').textContent = 'Off';
-    $('heroPercentValue').textContent = '—';
-    $('limitCaption').textContent = 'Set an optional daily limit to fill the ring as you log.';
-    svg.setAttribute('aria-label', `${todayCount} ${todayCount === 1 ? 'puff' : 'puffs'} recorded today. No daily limit set.`);
-    return;
-  }
-
-  const ratio = Math.min(1, Math.max(0, todayCount / limit));
-  const percent = Math.round((todayCount / limit) * 100);
-  const remaining = Math.max(0, limit - todayCount);
-  const over = Math.max(0, todayCount - limit);
-
-  let stateClass = 'is-under';
-  let gradient = 'url(#ringGradUnder)';
-  let badgeText = `${remaining.toLocaleString()} left`;
-  let caption = `${remaining.toLocaleString()} ${remaining === 1 ? 'puff' : 'puffs'} remaining before your daily limit.`;
-
-  if (todayCount > limit) {
-    stateClass = 'is-over';
-    gradient = 'url(#ringGradOver)';
-    badgeText = `${over.toLocaleString()} over`;
-    caption = `${over.toLocaleString()} ${over === 1 ? 'puff' : 'puffs'} over your daily limit of ${limit.toLocaleString()}.`;
-  } else if (todayCount === limit) {
-    stateClass = 'is-reached';
-    gradient = 'url(#ringGradOver)';
-    badgeText = 'Limit reached';
-    caption = `Daily limit of ${limit.toLocaleString()} reached.`;
-  } else if (ratio >= 0.75) {
-    stateClass = 'is-near';
-    gradient = 'url(#ringGradNear)';
-    caption = `Approaching your limit — ${remaining.toLocaleString()} ${remaining === 1 ? 'puff' : 'puffs'} left.`;
-  }
-
-  wrap.classList.add(stateClass);
-  chip.classList.add(stateClass);
-  const nextOffset = RING_CIRCUMFERENCE * (1 - ratio);
-  if (previousRingOffset !== null && previousRingOffset !== nextOffset) {
-    sweepRingArc(progress, previousRingOffset, nextOffset);
+    container.append(element('p', 'muted-copy empty-state', '🫙 No expenses recorded this month yet.'));
   } else {
-    progress.setAttribute('stroke-dashoffset', String(nextOffset));
+    for (const item of rows) container.append(buildExpenseRow(item));
+    animateNewRows(container, previousExpenseIds, 'data-expense-id');
   }
-  previousRingOffset = nextOffset;
-  progress.setAttribute('stroke', gradient);
-  $('ringEyebrow').textContent = source === 'plan' ? 'PLAN TARGET' : 'DAILY LIMIT';
-  $('ringSubLabel').textContent = `of ${limit.toLocaleString()} puffs`;
-  $('ringPercent').textContent = badgeText;
-  $('limitChipText').textContent = source === 'plan' ? `Plan: ${limit.toLocaleString()}` : `Limit: ${limit.toLocaleString()}`;
-  $('heroRemainingValue').textContent = over > 0 ? `+${over.toLocaleString()}` : remaining.toLocaleString();
-  $('heroLimitValue').textContent = limit.toLocaleString();
-  $('heroPercentValue').textContent = `${percent}%`;
-  $('limitCaption').textContent = caption;
-  svg.setAttribute('aria-label', `${todayCount} of ${limit} puffs today (${percent}%). ${badgeText}.`);
+  previousExpenseIds = new Set(rows.map(item => item.id));
+  return newlyTriggeredLevels;
+}
+
+export function renderMonthExpensesModal(state, monthKey) {
+  const monthIdx = Number(monthKey.slice(5, 7)) - 1;
+  const monthName = FULL_MONTH_NAMES[monthIdx] ?? monthKey;
+  const rows = getMonthExpenses(state, monthKey);
+  const totalPaise = rows.reduce((sum, item) => sum + (item.amountPaise || 0), 0);
+  $('monthExpensesTitle').textContent = `${monthName} ${monthKey.slice(0, 4)}`;
+  $('monthExpensesSummary').textContent = `${rows.length} ${rows.length === 1 ? 'record' : 'records'} · Total ${formatRupees(totalPaise)}`;
+  const container = $('monthExpensesList');
+  container.replaceChildren();
+  if (!rows.length) {
+    container.append(element('p', 'muted-copy empty-state', `🫙 No expenses recorded in ${monthName}.`));
+  } else {
+    for (const item of rows) container.append(buildExpenseRow(item));
+  }
+  enhanceHapticControls(container);
+}
+
+function renderYearlySpend(state) {
+  const yearly = getYearlySpendSummary(state);
+  $('yearlySpendTitle').textContent = `${yearly.year} spending`;
+  $('yearlyElapsedLabel').textContent = 'Tap a month';
+  const prevYear = previousNumbers?.yearlyPaise ?? yearly.totalPaise;
+  animateNumber($('yearlySpendTotal'), prevYear, yearly.totalPaise, formatRupees);
+  $('yearlyAvgLabel').textContent = yearly.elapsedMonths > 0
+    ? `AVG (${yearly.elapsedMonths} MO)`
+    : 'MONTHLY AVG';
+  $('yearlyMonthlyAvg').textContent = formatRupees(yearly.monthlyAveragePaise);
+  const sig = JSON.stringify(yearly.monthlyTotals);
+  const changed = previousYearSignature !== null && previousYearSignature !== sig;
+  previousYearSignature = sig;
+  renderMonthlySpendChart($('chartYearSpend'), yearly.monthlyTotals, { animate: changed });
+  if (changed) sweepHorizontalBars($('chartYearSpend'));
+  return yearly.totalPaise;
+}
+
+function renderMonthRecap(state) {
+  const recap = getMonthRecap(state);
+  $('recapMonthLabel').textContent = recap.monthLabel;
+  $('recapSpend').textContent = recap.budgetPaise
+    ? `${formatRupees(recap.spentPaise)} / ${formatRupees(recap.budgetPaise)}`
+    : formatRupees(recap.spentPaise);
+  $('recapPuffs').textContent = `${recap.totalPuffs.toLocaleString()} 💨`;
+  $('recapStreak').textContent = `${recap.bestStreak}d`;
+  const pill = $('recapStatusPill');
+  pill.classList.remove('is-over');
+  if (recap.overBudget) {
+    pill.textContent = 'Over budget';
+    pill.classList.add('is-over');
+  } else if (recap.budgetPaise) {
+    pill.textContent = `${recap.budgetPercent}% used`;
+  } else {
+    pill.textContent = 'Active month';
+  }
+}
+
+export function setTrendMode(mode, state) {
+  trendMode = ['7d', '30d', '60d', '90d', '1y'].includes(mode) ? mode : '7d';
+  document.querySelectorAll('[data-compare-mode]').forEach(btn => {
+    btn.classList.toggle('is-active', btn.dataset.compareMode === trendMode);
+  });
+  if (state) {
+    renderTrends(state, true);
+    enhanceHapticControls($('screenTrends'));
+  }
+}
+
+function renderTrends(state, forceAnimate = false) {
+  const comp = getPeriodComparison(state, trendMode);
+  const titles = {
+    '7d': ['Last 7 days', 'LAST 7 DAYS VS PRIOR 7 DAYS', 'Daily', 'Tap any bar for hourly breakdown'],
+    '30d': ['Last 30 days', 'LAST 30 DAYS VS PRIOR 30 DAYS', 'Daily', 'Tap any bar for hourly breakdown'],
+    '60d': ['Last 60 days', 'LAST 60 DAYS VS PRIOR 60 DAYS', 'Weekly', '7-day weekly buckets'],
+    '90d': ['Last 90 days', 'LAST 90 DAYS VS PRIOR 90 DAYS', 'Weekly', '7-day weekly buckets'],
+    '1y': ['Last 12 months', 'LAST 12 MONTHS VS PRIOR YEAR', 'Monthly', 'Full calendar months']
+  };
+  const [chartTitle, compLabel, granLabel, hint] = titles[comp.mode] ?? titles['7d'];
+  $('trendChartTitle').textContent = chartTitle;
+  $('trendChartHint').textContent = hint;
+  $('trendGranularityBadge').textContent = granLabel;
+  $('comparisonLabel').textContent = compLabel;
+  $('comparisonCurrent').textContent = comp.currentTotal.toLocaleString();
+  $('comparisonPrevious').textContent = comp.previousHasData
+    ? `vs ${comp.previousTotal.toLocaleString()} prior`
+    : 'no prior data';
+  const badge = $('comparisonDeltaBadge');
+  badge.classList.remove('is-down', 'is-up');
+  if (!comp.previousHasData || comp.previousTotal === 0) {
+    badge.textContent = comp.currentTotal > 0 ? 'First period' : 'no data';
+  } else if (comp.delta < 0) {
+    badge.textContent = `${comp.deltaPercent}% ↓`;
+    badge.classList.add('is-down');
+  } else if (comp.delta > 0) {
+    badge.textContent = `+${comp.deltaPercent}% ↑`;
+    badge.classList.add('is-up');
+  } else {
+    badge.textContent = '0%';
+  }
+
+  $('sevenDayTotal').textContent = comp.currentTotal.toLocaleString();
+  const sig = JSON.stringify([comp.mode, comp.currentSeries]);
+  const changed = forceAnimate || (previousTrendSignature !== null && previousTrendSignature !== sig);
+  previousTrendSignature = sig;
+  const chartContainer = $('chart7');
+  if (comp.mode === '1y') {
+    renderHorizontalSeriesChart(chartContainer, comp.currentSeries);
+    if (changed) sweepHorizontalBars(chartContainer);
+  } else {
+    const isDaily = comp.granularity === 'daily';
+    renderBarChart(chartContainer, comp.currentSeries, {
+      compact: comp.mode === '30d',
+      animate: false,
+      interactive: isDaily
+    });
+    if (changed) sweepBars(chartContainer);
+  }
+}
+
+export function renderDayDetail(state, dateKey) {
+  const info = getHourlyBreakdown(state, dateKey);
+  $('dayDetailTitle').textContent = dateKey;
+  $('dayDetailSummary').textContent = `${info.totalCount.toLocaleString()} ${info.totalCount === 1 ? 'puff' : 'puffs'} total (${info.eventCount} timestamped${info.legacyCount ? `, ${info.legacyCount} legacy aggregate` : ''}).`;
+  renderHourlyChart($('dayHourlyChart'), info.hours);
+  $('dayLegacyNote').hidden = info.legacyCount === 0;
+}
+
+function renderStreaksAndBadges(state) {
+  const data = getStreaksAndBadges(state);
+  $('currentStreakValue').textContent = `${data.currentStreak}d`;
+  $('bestStreakValue').textContent = `${data.bestStreak}d`;
+  $('badgeCountLabel').textContent = `${data.unlockedIds.length} / ${data.badges.length}`;
+  const grid = $('badgesGrid');
+  grid.replaceChildren();
+  for (const badge of data.badges) {
+    const tile = element('div', `badge-tile${badge.unlocked ? ' is-unlocked' : ''}`);
+    const icon = element('span', 'badge-icon', badge.icon);
+    icon.setAttribute('aria-hidden', 'true');
+    tile.append(icon, element('strong', '', badge.title), element('span', 'badge-desc', badge.desc));
+    grid.append(tile);
+  }
+  const previouslyUnlocked = new Set(state.meta?.unlockedBadges ?? []);
+  const newlyUnlocked = data.unlockedIds.filter(id => !previouslyUnlocked.has(id));
+  if (newlyUnlocked.length > 0 && previousNumbers !== null) launchConfetti($('badgesGrid'));
+  return newlyUnlocked;
 }
 
 function renderQuitPlan(state) {
@@ -505,70 +596,99 @@ function renderQuitPlan(state) {
 function renderNicotineCard(state, todayCount) {
   const estimate = getNicotineEstimate(state, todayCount);
   const card = $('nicotineGuessCard');
-  if (!estimate) {
-    card.hidden = true;
-    return;
-  }
+  if (!estimate) { card.hidden = true; return; }
   card.hidden = false;
   $('nicotineTodayValue').textContent = `~${estimate.mg.toFixed(estimate.mg >= 10 ? 0 : 1)} mg today`;
   $('nicotineMetaText').textContent = `Rough guess (~${estimate.mgPerPuff.toFixed(2)} mg/puff from ${estimate.mgPerMl} mg/mL · ${estimate.volumeMl} mL) — not medical advice.`;
 }
 
-export function setCompareMode(mode, state) {
-  compareMode = mode === 'month' ? 'month' : 'week';
-  $('compareWeekBtn').classList.toggle('is-active', compareMode === 'week');
-  $('compareMonthBtn').classList.toggle('is-active', compareMode === 'month');
-  if (state) renderComparison(state);
+function renderBackupReminder(state) {
+  const reminder = $('backupReminder');
+  const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt) : null;
+  const stale = !last || (Date.now() - last.getTime()) > 7 * 24 * 60 * 60 * 1000;
+  reminder.hidden = !stale;
+  $('backupReminderText').textContent = !last
+    ? 'Export a first backup to keep a copy outside this device.'
+    : `Your last backup was ${last.toLocaleDateString()}. Export a fresh copy.`;
+  $('lastBackupLabel').textContent = last ? last.toLocaleString() : 'Not backed up yet';
 }
 
-function renderComparison(state) {
-  const comp = getPeriodComparison(state, compareMode);
-  $('comparisonLabel').textContent = comp.mode === 'month' ? 'LAST 30 DAYS VS PRIOR 30 DAYS' : 'LAST 7 DAYS VS PRIOR 7 DAYS';
-  $('comparisonCurrent').textContent = comp.currentTotal.toLocaleString();
-  $('comparisonPrevious').textContent = `vs ${comp.previousTotal.toLocaleString()} prior`;
-  const badge = $('comparisonDeltaBadge');
-  badge.classList.remove('is-down', 'is-up');
-  if (comp.previousTotal === 0) {
-    badge.textContent = comp.currentTotal > 0 ? `+${comp.currentTotal}` : '—';
-  } else if (comp.delta < 0) {
-    badge.textContent = `${comp.deltaPercent}% ↓`;
-    badge.classList.add('is-down');
-  } else if (comp.delta > 0) {
-    badge.textContent = `+${comp.deltaPercent}% ↑`;
-    badge.classList.add('is-up');
+function renderDailyRing(state, todayCount) {
+  const { limit, source } = getEffectiveDailyLimit(state);
+  const wrap = $('dailyRingWrap');
+  const chip = $('limitChipButton');
+  const progress = $('dailyRingProgress');
+  const svg = wrap.querySelector('.hero-ring-svg');
+  progress.setAttribute('stroke-dasharray', String(RING_CIRCUMFERENCE));
+  wrap.classList.remove(...RING_STATES);
+  chip.classList.remove(...RING_STATES);
+
+  if (limit === null) {
+    wrap.classList.add('is-unset');
+    chip.classList.add('is-unset');
+    if (previousRingOffset !== null && previousRingOffset !== RING_CIRCUMFERENCE) {
+      sweepRingArc(progress, previousRingOffset, RING_CIRCUMFERENCE);
+    } else {
+      progress.setAttribute('stroke-dashoffset', String(RING_CIRCUMFERENCE));
+    }
+    previousRingOffset = RING_CIRCUMFERENCE;
+    progress.setAttribute('stroke', 'url(#ringGradUnset)');
+    $('ringEyebrow').textContent = 'PUFFS TODAY';
+    $('ringSubLabel').textContent = todayCount === 1 ? 'puff recorded' : 'puffs recorded';
+    $('ringPercent').textContent = 'Set daily limit';
+    $('limitChipText').textContent = 'Set limit';
+    $('heroRemainingValue').textContent = '—';
+    $('heroLimitValue').textContent = 'Off';
+    $('heroPercentValue').textContent = '—';
+    $('limitCaption').textContent = 'Set an optional daily limit to fill the ring as you log.';
+    svg.setAttribute('aria-label', `${todayCount} ${todayCount === 1 ? 'puff' : 'puffs'} recorded today. No daily limit set.`);
+    return;
+  }
+
+  const ratio = limit === 0 ? (todayCount > 0 ? 1 : 0) : Math.min(1, Math.max(0, todayCount / limit));
+  const percent = limit === 0 ? (todayCount > 0 ? 100 : 0) : Math.round((todayCount / limit) * 100);
+  const remaining = Math.max(0, limit - todayCount);
+  const over = Math.max(0, todayCount - limit);
+
+  let stateClass = 'is-under';
+  let gradient = 'url(#ringGradUnder)';
+  let badgeText = `${remaining.toLocaleString()} left`;
+  let caption = `${remaining.toLocaleString()} ${remaining === 1 ? 'puff' : 'puffs'} remaining before your daily limit.`;
+  if (todayCount > limit) {
+    stateClass = 'is-over';
+    gradient = 'url(#ringGradOver)';
+    badgeText = `${over.toLocaleString()} over`;
+    caption = `${over.toLocaleString()} ${over === 1 ? 'puff' : 'puffs'} over your daily limit of ${limit.toLocaleString()}.`;
+  } else if (todayCount === limit) {
+    stateClass = 'is-reached';
+    gradient = 'url(#ringGradOver)';
+    badgeText = limit === 0 ? 'Zero target' : 'Limit reached';
+    caption = limit === 0 ? 'Target is 0 puffs today.' : `Daily limit of ${limit.toLocaleString()} reached.`;
+  } else if (ratio >= 0.75) {
+    stateClass = 'is-near';
+    gradient = 'url(#ringGradNear)';
+    caption = `Approaching your limit — ${remaining.toLocaleString()} ${remaining === 1 ? 'puff' : 'puffs'} left.`;
+  }
+
+  wrap.classList.add(stateClass);
+  chip.classList.add(stateClass);
+  const nextOffset = RING_CIRCUMFERENCE * (1 - ratio);
+  if (previousRingOffset !== null && previousRingOffset !== nextOffset) {
+    sweepRingArc(progress, previousRingOffset, nextOffset);
   } else {
-    badge.textContent = '0%';
+    progress.setAttribute('stroke-dashoffset', String(nextOffset));
   }
-}
-
-export function renderDayDetail(state, dateKey) {
-  const info = getHourlyBreakdown(state, dateKey);
-  $('dayDetailTitle').textContent = dateKey;
-  $('dayDetailSummary').textContent = `${info.totalCount.toLocaleString()} ${info.totalCount === 1 ? 'puff' : 'puffs'} total (${info.eventCount} timestamped${info.legacyCount ? `, ${info.legacyCount} legacy aggregate` : ''}).`;
-  renderHourlyChart($('dayHourlyChart'), info.hours);
-  $('dayLegacyNote').hidden = info.legacyCount === 0;
-}
-
-function renderStreaksAndBadges(state) {
-  const data = getStreaksAndBadges(state);
-  $('currentStreakValue').textContent = `${data.currentStreak}d`;
-  $('bestStreakValue').textContent = `${data.bestStreak}d`;
-  $('badgeCountLabel').textContent = `${data.unlockedIds.length} / ${data.badges.length}`;
-  const grid = $('badgesGrid');
-  grid.replaceChildren();
-  for (const badge of data.badges) {
-    const tile = element('div', `badge-tile${badge.unlocked ? ' is-unlocked' : ''}`);
-    tile.append(element('span', 'badge-icon', badge.icon));
-    tile.append(element('strong', '', badge.title));
-    tile.append(element('span', 'badge-desc', badge.desc));
-    grid.append(tile);
-  }
-  const previouslyUnlocked = new Set(state.meta?.unlockedBadges ?? []);
-  const newlyUnlocked = data.unlockedIds.filter(id => !previouslyUnlocked.has(id));
-  if (newlyUnlocked.length > 0 && previousNumbers !== null) {
-    launchConfetti($('badgesGrid'));
-  }
-  return newlyUnlocked;
+  previousRingOffset = nextOffset;
+  progress.setAttribute('stroke', gradient);
+  $('ringEyebrow').textContent = source === 'plan' ? 'PLAN TARGET' : 'DAILY LIMIT';
+  $('ringSubLabel').textContent = `of ${limit.toLocaleString()} puffs`;
+  $('ringPercent').textContent = badgeText;
+  $('limitChipText').textContent = source === 'plan' ? `Plan: ${limit.toLocaleString()}` : `Limit: ${limit.toLocaleString()}`;
+  $('heroRemainingValue').textContent = over > 0 ? `+${over.toLocaleString()}` : remaining.toLocaleString();
+  $('heroLimitValue').textContent = limit.toLocaleString();
+  $('heroPercentValue').textContent = `${percent}%`;
+  $('limitCaption').textContent = caption;
+  svg.setAttribute('aria-label', `${todayCount} of ${limit} puffs today (${percent}%). ${badgeText}.`);
 }
 
 function isEditingSettings() {
@@ -584,6 +704,7 @@ export function syncSettingsInputs(state) {
   $('dailyLimitInput').value = state.settings.dailyLimit ?? '';
   syncLimitPresets(state.settings.dailyLimit ?? 0);
   $('hapticsEnabledInput').checked = state.settings.hapticsEnabled !== false;
+  $('soundEnabledInput').checked = state.settings.soundEnabled !== false;
   $('defaultCostInput').value = state.settings.defaultPodCostPaise === null ? '' : (state.settings.defaultPodCostPaise / 100).toFixed(2);
   $('usualDailyPuffsInput').value = state.settings.usualDailyPuffs ?? '';
   $('puffsPerPodInput').value = state.settings.puffsPerPod ?? 200;
@@ -621,21 +742,8 @@ export function renderApp(state) {
   renderDailyRing(state, counts.today);
   renderQuitPlan(state);
   renderNicotineCard(state, counts.today);
-  renderComparison(state);
+  renderTrends(state);
   const newlyUnlocked = renderStreaksAndBadges(state);
-  const seven = getDailySeries(state, 7);
-  const thirty = getDailySeries(state, 30);
-  const chartSignature = JSON.stringify([seven, thirty]);
-  const animateCharts = previousChartSignature !== null && previousChartSignature !== chartSignature;
-  previousChartSignature = chartSignature;
-  $('sevenDayTotal').textContent = seven.reduce((sum, item) => sum + item.total, 0).toLocaleString();
-  $('thirtyDayTotal').textContent = thirty.reduce((sum, item) => sum + item.total, 0).toLocaleString();
-  renderBarChart($('chart7'), seven, { animate: false });
-  renderBarChart($('chart30'), thirty, { compact: true, animate: false });
-  if (animateCharts) {
-    sweepBars($('chart7'));
-    sweepBars($('chart30'));
-  }
   renderPeakHours(state);
   renderEvents(state);
   renderPodHistory(state);
@@ -643,9 +751,11 @@ export function renderApp(state) {
   const spend = getSpendSummary(state);
   $('weeklySpend').textContent = formatRupees(spend.weeklyPaise);
   $('monthlySpend').textContent = formatRupees(spend.monthlyPaise);
-  renderBudget(state, spend);
+  const newAlertLevels = renderBudget(state, spend);
   const jars = renderJars(state);
   const yearlyPaise = renderYearlySpend(state);
+  renderMonthRecap(state);
+
   previousNumbers = {
     today: counts.today,
     lifetime: counts.lifetime,
@@ -654,15 +764,14 @@ export function renderApp(state) {
     savedJarPaise: jars.savedJarPaise,
     yearlyPaise
   };
-  // Preserve in-progress edits while the Settings dialog is open or focused.
-  if (!isEditingSettings()) {
-    syncSettingsInputs(state);
-  }
+
+  if (!isEditingSettings()) syncSettingsInputs(state);
+  enhanceHapticControls(document);
   syncHapticOverlays(state.settings.hapticsEnabled !== false);
   $('backupReminder').hidden = false;
   renderBackupReminder(state);
   $('importWelcome').hidden = state.meta.importFingerprints.length > 0 || state.events.length > 0 || state.legacy.lifetimePuffs > 0;
-  return { newlyUnlocked };
+  return { newlyUnlocked, newAlertLevels, monthKey: spend.monthKey };
 }
 
 export function fillPodCost(state) {
@@ -674,4 +783,22 @@ export function openEditEntry(event) {
   $('editTimestampInput').value = datetimeLocalValue(event.timestamp);
   $('editMoodSelect').value = event.mood ?? '';
   $('editNoteInput').value = event.note ?? '';
+}
+
+export function openEditExpense(expense) {
+  $('editExpenseId').value = expense.id;
+  $('expenseDialogTitle').textContent = 'Edit expense';
+  $('expenseSubmitBtn').textContent = 'Update expense';
+  $('expenseAmountInput').value = (expense.amountPaise / 100).toFixed(2);
+  $('expenseCategoryInput').value = expense.category;
+  $('expenseDateInput').value = expense.localDate;
+  $('expenseNoteInput').value = expense.note ?? '';
+}
+
+export function resetExpenseFormForAdd() {
+  $('expenseForm').reset();
+  $('editExpenseId').value = '';
+  $('expenseDialogTitle').textContent = 'Add expense';
+  $('expenseSubmitBtn').textContent = 'Save expense';
+  $('expenseDateInput').value = localDateKey();
 }

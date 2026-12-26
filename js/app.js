@@ -1,23 +1,35 @@
-import { DB_NAME, getState, listSnapshots } from './database.js';
-import { recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent, addExpense, deleteExpense, updateQuitPlan, markBadgesUnlocked } from './puff-engine.js';
+import { DB_NAME, getState, listSnapshots, localDateKey } from './database.js';
+import {
+  recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent,
+  addExpense, editExpense, deleteExpense, updateQuitPlan, markBadgesUnlocked,
+  setMonthlyBudgetOnly, confirmMonthlyBudgetMonth, recordBudgetAlert
+} from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
 import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
-import { $, toast, renderApp, fillPodCost, openEditEntry, syncLimitPresets, syncSettingsInputs, triggerRingPulse, popRingEmoji, flashActionFeedback, setCompareMode, renderDayDetail } from './ui.js';
+import {
+  $, toast, renderApp, fillPodCost, openEditEntry, openEditExpense, resetExpenseFormForAdd,
+  syncLimitPresets, syncSettingsInputs, triggerRingPulse, popRingEmoji, flashActionFeedback,
+  setTrendMode, renderDayDetail, renderMonthExpensesModal
+} from './ui.js';
+import { getCounts, formatRupees, localInputToISO } from './statistics.js';
 import { getEffectiveDailyLimit } from './features.js';
-import { getCounts, localInputToISO } from './statistics.js';
-import { localDateKey } from './database.js';
-import { initHaptics, isHapticsSupported, syncHapticOverlays, triggerHaptic } from './haptics.js';
-import { animateScreenEnter, squishButton, launchConfetti } from './animations.js';
+import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, triggerHaptic } from './haptics.js';
+import { animateScreenEnter, squishButton, quickShake, launchConfetti } from './animations.js';
 
 const SCREEN_ORDER = ['today', 'trends', 'spend', 'history'];
 let activeScreenId = 'today';
-
 let currentState = null;
 let pendingRestore = null;
 let pendingRestoreKind = null;
 let serialQueue = Promise.resolve();
 let serviceWorkerRegistration = null;
 let reloadAfterControllerChange = false;
+let lastRecordedEventId = null;
+let budgetPromptShownThisSession = false;
+let activeMonthModalKey = null;
+let sosTimerId = null;
+let sosSecondsLeft = 60;
+let sosRunning = false;
 
 function enqueue(task) {
   serialQueue = serialQueue.then(task).catch(async error => {
@@ -35,6 +47,15 @@ function applyRender(state) {
       if (updated) currentState = updated;
     }).catch(() => {});
   }
+  if (result?.newAlertLevels?.length) {
+    const highest = Math.max(...result.newAlertLevels);
+    toast(highest >= 100 ? '🚨 Monthly budget reached!' : `⚠️ You reached ${highest}% of your monthly budget.`, highest >= 100);
+    quickShake($('moneyJarCard'));
+    triggerHaptic('alert', hapticsOn(), { soundEnabled: soundOn() });
+    recordBudgetAlert(result.monthKey, result.newAlertLevels).then(updated => {
+      if (updated) currentState = updated;
+    }).catch(() => {});
+  }
 }
 
 async function refreshState() {
@@ -43,8 +64,12 @@ async function refreshState() {
   return currentState;
 }
 
-function closeAllDialogs() {
-  document.querySelectorAll('dialog[open]').forEach(dialog => closeDialog(dialog));
+function hapticsOn() {
+  return currentState?.settings?.hapticsEnabled !== false;
+}
+
+function soundOn() {
+  return currentState?.settings?.soundEnabled !== false;
 }
 
 function updateConnectionStatus() {
@@ -58,16 +83,48 @@ function updateConnectionStatus() {
     : (offline ? 'Offline · local data' : 'Local only');
 }
 
+function maybePromptMonthlyBudget() {
+  if (!currentState || budgetPromptShownThisSession) return;
+  const monthKey = localDateKey().slice(0, 7);
+  const currentBudget = currentState.settings?.monthlyBudgetPaise ?? null;
+  const confirmedMonth = currentState.meta?.budgetConfirmedMonth ?? null;
+
+  if (currentBudget === null) {
+    budgetPromptShownThisSession = true;
+    $('budgetPromptTitle').textContent = 'Set your monthly budget';
+    $('budgetPromptCopy').textContent = 'Pick a target for this month so your Money jar fills accurately and alerts you at 50%, 80%, and 100%.';
+    $('budgetPromptInput').value = '';
+    $('budgetPromptKeepBtn').hidden = true;
+    $('budgetPromptSkipBtn').hidden = false;
+    showDialog($('budgetPromptDialog'));
+    enhanceHapticControls($('budgetPromptDialog'));
+    return;
+  }
+
+  if (confirmedMonth !== monthKey) {
+    budgetPromptShownThisSession = true;
+    const formatted = formatRupees(currentBudget);
+    $('budgetPromptTitle').textContent = 'New month! Keep your budget?';
+    $('budgetPromptCopy').textContent = `Your current monthly budget is ${formatted}. Keep it for this month or choose a new amount.`;
+    $('budgetPromptInput').value = String(Math.round(currentBudget / 100));
+    $('budgetPromptKeepBtn').textContent = `Keep ${formatted}`;
+    $('budgetPromptKeepBtn').hidden = false;
+    $('budgetPromptSkipBtn').hidden = true;
+    showDialog($('budgetPromptDialog'));
+    enhanceHapticControls($('budgetPromptDialog'));
+  }
+}
+
 function showScreen(id) {
   const valid = SCREEN_ORDER.includes(id) ? id : 'today';
-  if (valid === activeScreenId && !document.querySelector(`[data-screen="${valid}"]`)?.hidden) return;
+  const changed = valid !== activeScreenId;
   const direction = SCREEN_ORDER.indexOf(valid) >= SCREEN_ORDER.indexOf(activeScreenId) ? 1 : -1;
   activeScreenId = valid;
   document.querySelectorAll('[data-screen]').forEach(screen => {
     const active = screen.dataset.screen === valid;
     screen.hidden = !active;
     screen.classList.toggle('is-active', active);
-    if (active) animateScreenEnter(screen, direction);
+    if (active && changed) animateScreenEnter(screen, direction);
   });
   document.querySelectorAll('[data-nav-target]').forEach(link => {
     const active = link.dataset.navTarget === valid;
@@ -76,6 +133,9 @@ function showScreen(id) {
     else link.removeAttribute('aria-current');
   });
   window.scrollTo({ top: 0, behavior: 'auto' });
+  if (valid === 'spend') {
+    window.setTimeout(() => maybePromptMonthlyBudget(), 120);
+  }
 }
 
 function bindNavigation() {
@@ -109,18 +169,10 @@ async function handleImportFile(file) {
     showDialog($('confirmDialog'));
     return;
   }
-  if (result.kind === 'legacy-imported') {
-    toast('Legacy totals imported. No historical times were invented.');
-  } else if (result.kind === 'duplicate') {
-    toast('This legacy file was already imported; no duplicate totals were added.');
-  } else if (result.kind === 'restored') {
-    toast('Backup restored successfully.');
-  }
+  if (result.kind === 'legacy-imported') toast('Legacy totals imported. No historical times were invented.');
+  else if (result.kind === 'duplicate') toast('This legacy file was already imported; no duplicate totals were added.');
+  else if (result.kind === 'restored') toast('Backup restored successfully.');
   await refreshState();
-}
-
-function hapticsOn() {
-  return currentState?.settings?.hapticsEnabled !== false;
 }
 
 function syncSettingsForm() {
@@ -130,6 +182,7 @@ function syncSettingsForm() {
 function openSettings({ focusLimit = false, focusUsual = false } = {}) {
   syncSettingsForm();
   showDialog($('settingsDialog'));
+  enhanceHapticControls($('settingsDialog'));
   if (focusLimit) {
     const input = $('dailyLimitInput');
     if (input) { input.focus(); input.select?.(); }
@@ -142,11 +195,6 @@ function openSettings({ focusLimit = false, focusUsual = false } = {}) {
 function openLimitSettings() {
   openSettings({ focusLimit: true });
 }
-
-let lastRecordedEventId = null;
-let sosTimerId = null;
-let sosSecondsLeft = 60;
-let sosRunning = false;
 
 function updateSosUI() {
   $('sosSeconds').textContent = String(sosSecondsLeft);
@@ -201,20 +249,20 @@ function openQuitPlanEditor() {
   $('planQuitDateInput').value = existing?.quitDate ?? localDateKey(in30);
   $('disableQuitPlanButton').hidden = !existing?.enabled;
   showDialog($('quitPlanDialog'));
+  enhanceHapticControls($('quitPlanDialog'));
 }
 
 function bindEvents() {
-  // Unified haptic feedback for every button/tab press across the app.
-  // Runs synchronously inside the click gesture so iOS Safari Taptic works reliably.
   document.addEventListener('click', event => {
     const recordButton = event.target.closest('[data-record-puff]');
     if (recordButton) {
       const limit = currentState ? getEffectiveDailyLimit(currentState).limit : null;
       const projectedToday = currentState ? getCounts(currentState).today + 1 : 1;
-      const hitLimit = Boolean(limit && projectedToday === limit);
-      const overLimit = Boolean(limit && projectedToday > limit);
-      triggerHaptic(hitLimit || overLimit ? 'limit' : 'puff', hapticsOn());
+      const hitLimit = Boolean(limit !== null && limit > 0 && projectedToday === limit);
+      const overLimit = Boolean(limit !== null && projectedToday > limit);
+      triggerHaptic(hitLimit || overLimit ? 'limit' : 'puff', hapticsOn(), { soundEnabled: soundOn(), rippleEl: recordButton, event });
       squishButton(recordButton);
+      quickShake($('dailyRingWrap'));
       triggerRingPulse();
       const poppedEmoji = popRingEmoji();
       if (hitLimit) launchConfetti($('dailyRingWrap'));
@@ -226,10 +274,10 @@ function bindEvents() {
         $('tagLastPuffButton').hidden = !lastRecordedEventId;
         applyRender(currentState);
         const updatedToday = getCounts(currentState).today;
-        if (limit && updatedToday === limit) {
+        if (limit !== null && limit > 0 && updatedToday === limit) {
           flashActionFeedback(`${poppedEmoji ?? ''} Daily limit of ${limit.toLocaleString()} reached`.trim());
-          toast(`Daily limit of ${limit.toLocaleString()} reached.`);
-        } else if (limit && updatedToday > limit) {
+          toast(`🎯 Daily limit of ${limit.toLocaleString()} reached.`);
+        } else if (limit !== null && updatedToday > limit) {
           flashActionFeedback(`${poppedEmoji ?? ''} ${(updatedToday - limit).toLocaleString()} over daily limit`.trim());
         } else {
           flashActionFeedback(`${poppedEmoji ?? '✓'} +1 puff saved on this device`);
@@ -241,28 +289,26 @@ function bindEvents() {
     const control = event.target.closest('button, a[data-nav-target]');
     if (!control || control.disabled) return;
     squishButton(control);
-    // Skip controls that already provide their own custom semantic haptic pulse.
+    const sound = control.closest('#settingsForm') ? $('soundEnabledInput').checked : soundOn();
+    const haptic = control.closest('#settingsForm') ? $('hapticsEnabledInput').checked : hapticsOn();
     if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.hasAttribute('data-delete-expense') || control.hasAttribute('data-delete-event')) {
-      triggerHaptic('undo', hapticsOn());
+      triggerHaptic('undo', haptic, { soundEnabled: sound });
+      quickShake(control);
       return;
     }
-    if (control.hasAttribute('data-limit-preset')) {
-      triggerHaptic('light', $('hapticsEnabledInput').checked);
+    if (control.hasAttribute('data-limit-preset') || control.hasAttribute('data-budget-preset')) {
+      triggerHaptic('light', haptic, { soundEnabled: sound });
       return;
     }
     if (control.type === 'submit') {
-      if (control.closest('#settingsForm')) {
-        triggerHaptic('success', $('hapticsEnabledInput').checked);
-      } else {
-        triggerHaptic('medium', hapticsOn());
-      }
+      triggerHaptic(control.closest('#settingsForm') ? 'success' : 'medium', haptic, { soundEnabled: sound });
       return;
     }
     if (control.classList.contains('primary-button') || control.classList.contains('small-primary')) {
-      triggerHaptic('medium', hapticsOn());
+      triggerHaptic('medium', haptic, { soundEnabled: sound });
       return;
     }
-    triggerHaptic('tap', hapticsOn());
+    triggerHaptic('tap', haptic, { soundEnabled: sound });
   });
 
   $('undoButton').addEventListener('click', () => {
@@ -271,7 +317,7 @@ function bindEvents() {
       if (!window.confirm('Undo the most recently recorded puff?')) return;
       const result = await undoLastPuff();
       currentState = result.state;
-      renderApp(currentState);
+      applyRender(currentState);
       toast(result.removed ? 'Last puff entry undone.' : 'There are no timestamped puff entries to undo.');
     });
   });
@@ -279,6 +325,7 @@ function bindEvents() {
   $('changePodButton').addEventListener('click', () => {
     fillPodCost(currentState);
     showDialog($('podDialog'));
+    enhanceHapticControls($('podDialog'));
   });
 
   $('podForm').addEventListener('submit', event => {
@@ -288,17 +335,57 @@ function bindEvents() {
       const result = await changePod(cost);
       currentState = result.state;
       closeDialog($('podDialog'));
-      renderApp(currentState);
-      toast(`Pod ${result.newPodNumber} started. Pod ${result.oldPodNumber} archived at ${result.finalPuffs} 💨 puffs.`);
+      applyRender(currentState);
+      toast(`📦 Pod ${result.newPodNumber} started. Pod ${result.oldPodNumber} archived at ${result.finalPuffs} 💨 puffs.`);
     });
   });
 
   $('settingsButton').addEventListener('click', () => openSettings());
   $('limitChipButton').addEventListener('click', openLimitSettings);
   $('ringStatusButton').addEventListener('click', openLimitSettings);
-  $('budgetSettingsButton').addEventListener('click', () => openSettings());
+  $('budgetSettingsButton').addEventListener('click', () => {
+    budgetPromptShownThisSession = true;
+    const current = currentState?.settings?.monthlyBudgetPaise;
+    $('budgetPromptTitle').textContent = current ? 'Change monthly budget' : 'Set your monthly budget';
+    $('budgetPromptCopy').textContent = 'Choose a target for this month so your Money jar fills accurately and alerts you at 50%, 80%, and 100%.';
+    $('budgetPromptInput').value = current ? String(Math.round(current / 100)) : '';
+    $('budgetPromptKeepBtn').hidden = true;
+    $('budgetPromptSkipBtn').hidden = false;
+    showDialog($('budgetPromptDialog'));
+    enhanceHapticControls($('budgetPromptDialog'));
+  });
   $('configureSavedJarButton').addEventListener('click', () => openSettings({ focusUsual: true }));
-  $('maximizeEventsButton').addEventListener('click', () => showDialog($('allEventsDialog')));
+  $('maximizeEventsButton').addEventListener('click', () => {
+    showDialog($('allEventsDialog'));
+    enhanceHapticControls($('allEventsDialog'));
+  });
+
+  // Focused Budget Prompt handlers
+  document.querySelectorAll('[data-budget-preset]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      $('budgetPromptInput').value = chip.dataset.budgetPreset;
+      document.querySelectorAll('[data-budget-preset]').forEach(el => {
+        el.classList.toggle('is-selected', el === chip);
+      });
+    });
+  });
+  $('budgetPromptKeepBtn').addEventListener('click', () => enqueue(async () => {
+    currentState = await confirmMonthlyBudgetMonth();
+    closeDialog($('budgetPromptDialog'));
+    applyRender(currentState);
+    toast('Monthly budget kept for this month.');
+  }));
+  $('budgetPromptForm').addEventListener('submit', event => {
+    event.preventDefault();
+    enqueue(async () => {
+      const val = Number($('budgetPromptInput').value);
+      if (!Number.isFinite(val) || val <= 0 || val > 1000000) throw new Error('Enter a monthly budget between ₹1 and ₹1,000,000.');
+      currentState = await setMonthlyBudgetOnly(Math.round(val * 100));
+      closeDialog($('budgetPromptDialog'));
+      applyRender(currentState);
+      toast(`🎯 Monthly budget set to ${formatRupees(Math.round(val * 100))}.`);
+    });
+  });
 
   document.querySelectorAll('[data-limit-preset]').forEach(chip => {
     chip.addEventListener('click', () => {
@@ -307,53 +394,89 @@ function bindEvents() {
       syncLimitPresets(preset);
     });
   });
-
   $('dailyLimitInput').addEventListener('input', event => {
     syncLimitPresets(event.target.value.trim());
   });
-
   $('hapticsEnabledInput').addEventListener('change', event => {
     const enabled = event.target.checked;
     syncHapticOverlays(enabled);
-    if (enabled) triggerHaptic('light', true);
+    if (enabled) triggerHaptic('light', true, { soundEnabled: $('soundEnabledInput').checked });
+  });
+  $('soundEnabledInput').addEventListener('change', event => {
+    if (event.target.checked) triggerHaptic('light', $('hapticsEnabledInput').checked, { soundEnabled: true });
   });
 
   $('addExpenseButton').addEventListener('click', () => {
-    $('expenseForm').reset();
-    $('expenseDateInput').value = localDateKey();
+    resetExpenseFormForAdd();
     showDialog($('expenseDialog'));
+    enhanceHapticControls($('expenseDialog'));
   });
 
   $('expenseForm').addEventListener('submit', event => {
     event.preventDefault();
     enqueue(async () => {
+      const editId = $('editExpenseId').value;
       const amount = Number($('expenseAmountInput').value);
       if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) throw new Error('Enter an amount between ₹0.01 and ₹1,000,000.');
-      currentState = await addExpense({
+      const payload = {
         amountPaise: Math.round(amount * 100),
         category: $('expenseCategoryInput').value,
         localDate: $('expenseDateInput').value,
         note: $('expenseNoteInput').value.trim()
-      });
+      };
+      if (editId) {
+        currentState = await editExpense(editId, payload);
+        toast('Expense updated.');
+      } else {
+        currentState = await addExpense(payload);
+        toast('🪙 Expense added to your Money jar.');
+      }
       closeDialog($('expenseDialog'));
-      renderApp(currentState);
-      toast('Expense added to this month’s spending.');
+      applyRender(currentState);
+      if (activeMonthModalKey && $('monthExpensesDialog').open) {
+        renderMonthExpensesModal(currentState, activeMonthModalKey);
+      }
     });
   });
 
-  $('monthlyExpenseList').addEventListener('click', event => {
-    const button = event.target.closest('[data-delete-expense]');
-    if (!button) return;
-    enqueue(async () => {
-      if (!window.confirm('Remove this expense record?')) return;
-      currentState = await deleteExpense(button.dataset.deleteExpense);
-      renderApp(currentState);
-      toast('Expense removed.');
-    });
+  const handleExpenseListClick = event => {
+    const editBtn = event.target.closest('[data-edit-expense]');
+    if (editBtn) {
+      const exp = (currentState?.expenses ?? []).find(item => item.id === editBtn.dataset.editExpense);
+      if (!exp) return;
+      openEditExpense(exp);
+      showDialog($('expenseDialog'));
+      enhanceHapticControls($('expenseDialog'));
+      return;
+    }
+    const delBtn = event.target.closest('[data-delete-expense]');
+    if (delBtn) {
+      enqueue(async () => {
+        if (!window.confirm('Remove this expense record?')) return;
+        currentState = await deleteExpense(delBtn.dataset.deleteExpense);
+        applyRender(currentState);
+        if (activeMonthModalKey && $('monthExpensesDialog').open) {
+          renderMonthExpensesModal(currentState, activeMonthModalKey);
+        }
+        toast('Expense removed.');
+      });
+    }
+  };
+  $('monthlyExpenseList').addEventListener('click', handleExpenseListClick);
+  $('monthExpensesList').addEventListener('click', handleExpenseListClick);
+
+  $('chartYearSpend').addEventListener('click', event => {
+    const row = event.target.closest('[data-spend-month]');
+    if (!row || !currentState) return;
+    activeMonthModalKey = row.dataset.spendMonth;
+    renderMonthExpensesModal(currentState, activeMonthModalKey);
+    showDialog($('monthExpensesDialog'));
   });
+
   $('settingsForm').addEventListener('submit', event => {
     event.preventDefault();
     const hapticsEnabled = $('hapticsEnabledInput').checked;
+    const soundEnabled = $('soundEnabledInput').checked;
     enqueue(async () => {
       currentState = await saveSettingsFromForm({
         dailyLimit: $('dailyLimitInput').value.trim(),
@@ -363,7 +486,8 @@ function bindEvents() {
         puffsPerPod: $('puffsPerPodInput').value.trim(),
         podNicotineMg: $('podNicotineMgInput').value.trim(),
         podVolumeMl: $('podVolumeMlInput').value.trim(),
-        hapticsEnabled
+        hapticsEnabled,
+        soundEnabled
       });
       closeDialog($('settingsDialog'));
       applyRender(currentState);
@@ -376,6 +500,7 @@ function bindEvents() {
     if (!target) return;
     openEditEntry(target);
     showDialog($('editDialog'));
+    enhanceHapticControls($('editDialog'));
   });
 
   $('cravingSosButton').addEventListener('click', () => {
@@ -383,6 +508,7 @@ function bindEvents() {
     sosSecondsLeft = 60;
     updateSosUI();
     showDialog($('sosDialog'));
+    enhanceHapticControls($('sosDialog'));
   });
   $('sosToggleButton').addEventListener('click', () => {
     if (sosRunning) stopSosTimer();
@@ -413,13 +539,7 @@ function bindEvents() {
       const quitDate = $('planQuitDateInput').value;
       if (!Number.isSafeInteger(startDailyPuffs) || startDailyPuffs < 1 || startDailyPuffs > 100000) throw new Error('Enter a starting puff count between 1 and 100,000.');
       if (!startDate || !quitDate || quitDate <= startDate) throw new Error('Quit date must be after the start date.');
-      currentState = await updateQuitPlan({
-        enabled: true,
-        paused: false,
-        startDailyPuffs,
-        startDate,
-        quitDate
-      });
+      currentState = await updateQuitPlan({ enabled: true, paused: false, startDailyPuffs, startDate, quitDate });
       closeDialog($('quitPlanDialog'));
       applyRender(currentState);
       toast('Step-down quit plan saved.');
@@ -433,24 +553,25 @@ function bindEvents() {
   }));
 
   document.querySelectorAll('[data-compare-mode]').forEach(btn => {
-    btn.addEventListener('click', () => setCompareMode(btn.dataset.compareMode, currentState));
+    btn.addEventListener('click', () => setTrendMode(btn.dataset.compareMode, currentState));
   });
 
   const handleBarTap = event => {
     const bar = event.target.closest?.('[data-day-date]');
     if (!bar || !currentState) return;
-    renderDayDetail(currentState, bar.dataset.dayDate);
+    const dateKey = bar.dataset.dayDate;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+    renderDayDetail(currentState, dateKey);
     showDialog($('dayDetailDialog'));
+    enhanceHapticControls($('dayDetailDialog'));
+    triggerHaptic('light', hapticsOn(), { soundEnabled: soundOn() });
   };
-  ['chart7', 'chart30'].forEach(id => {
-    const el = $(id);
-    el.addEventListener('click', handleBarTap);
-    el.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        handleBarTap(event);
-      }
-    });
+  $('chart7').addEventListener('click', handleBarTap);
+  $('chart7').addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      handleBarTap(event);
+    }
   });
 
   const handleEventListClick = event => {
@@ -460,6 +581,7 @@ function bindEvents() {
       if (!puffEvent) return;
       openEditEntry(puffEvent);
       showDialog($('editDialog'));
+      enhanceHapticControls($('editDialog'));
       return;
     }
     const delBtn = event.target.closest('[data-delete-event]');
@@ -467,7 +589,7 @@ function bindEvents() {
       enqueue(async () => {
         if (!window.confirm('Delete this timestamped puff entry? The daily and lifetime counts will be recalculated.')) return;
         currentState = await deletePuffEvent(delBtn.dataset.deleteEvent);
-        renderApp(currentState);
+        applyRender(currentState);
         toast('Puff entry deleted.');
       });
     }
@@ -494,7 +616,7 @@ function bindEvents() {
     if (!window.confirm('Delete this timestamped puff entry? The daily and lifetime counts will be recalculated.')) return;
     currentState = await deletePuffEvent(eventId);
     closeDialog($('editDialog'));
-    renderApp(currentState);
+    applyRender(currentState);
     toast('Puff entry deleted.');
   }));
 
@@ -505,7 +627,7 @@ function bindEvents() {
   $('exportJsonButton').addEventListener('click', () => enqueue(async () => {
     await exportJSON();
     currentState = await getState();
-    renderApp(currentState);
+    applyRender(currentState);
     toast('JSON backup prepared. Save it to Files.');
   }));
   $('reminderExportButton').addEventListener('click', () => $('exportJsonButton').click());
@@ -533,7 +655,7 @@ function bindEvents() {
       pendingRestore = null;
       pendingRestoreKind = null;
       closeDialog($('confirmDialog'));
-      renderApp(currentState);
+      applyRender(currentState);
     });
   });
 
@@ -546,9 +668,10 @@ function bindEvents() {
       }
       pendingRestoreKind = 'local';
       pendingRestore = null;
-      $('confirmMessage').textContent = `Restore the most recent valid local recovery snapshot (${new Date(snapshots[0].createdAt).toLocaleString()})? A copy of the current valid data will be retained where possible.`;
+      $('confirmMessage').textContent = `Restore the most recent valid local recovery snapshot (${new Date(snapshots[0].createdAt).toLocaleString()})?`;
       $('confirmActionButton').textContent = 'Recover snapshot';
       showDialog($('confirmDialog'));
+      enhanceHapticControls($('confirmDialog'));
     } catch (error) {
       toast(error.message, true);
     }
@@ -589,13 +712,13 @@ function applyWaitingUpdate() {
 }
 
 async function boot() {
+  bindEvents();
+  bindNavigation();
   initHaptics();
   const hapticsNote = $('hapticsSupportNote');
   if (hapticsNote && !isHapticsSupported()) {
-    hapticsNote.textContent = 'Haptics work on iPhone Safari (iOS 17.4+) and Android devices that support vibration.';
+    hapticsNote.textContent = 'Real-tap switch haptics on iPhone (iOS 17.4+) and vibration on Android.';
   }
-  bindEvents();
-  bindNavigation();
   updateConnectionStatus();
   window.addEventListener('online', updateConnectionStatus);
   window.addEventListener('offline', updateConnectionStatus);

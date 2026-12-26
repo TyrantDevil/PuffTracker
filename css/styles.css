@@ -1032,6 +1032,150 @@ h1 {
 .sos-circle.is-inhale, .sos-circle.is-hold { transform: scale(1.22); box-shadow: 0 0 60px rgba(124, 245, 200, 0.36); }
 .sos-circle.is-exhale { transform: scale(0.92); }
 
+/* Phase 4/v1.9 Polish: Overflowing jar, alerts, horizontal bars, range chips, recap, ripples & coin rain */
+.nav-emoji { font-size: 18px; line-height: 1.1; }
+.haptic-wrap-auto { display: inline-flex; }
+.haptic-wrap-nav-item { display: flex; width: 100%; }
+.haptic-wrap-nav-item > button { width: 100%; }
+.haptic-wrap-inline { display: inline-flex; }
+.haptic-inline-host { position: relative; }
+.tap-ripple-host { position: relative; overflow: hidden; }
+.tap-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(124, 245, 200, 0.25) 50%, transparent 72%);
+  pointer-events: none;
+  z-index: 2;
+}
+.coin-rain-piece {
+  position: fixed;
+  font-size: 24px;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+.notice-alert {
+  border-color: rgba(255, 200, 87, 0.45);
+  background: linear-gradient(125deg, rgba(72, 50, 20, 0.88), rgba(42, 33, 71, 0.92));
+}
+.notice-alert.is-danger {
+  border-color: rgba(255, 122, 122, 0.58);
+  background: linear-gradient(125deg, rgba(84, 28, 44, 0.9), rgba(42, 33, 71, 0.92));
+}
+.alert-icon { color: var(--gold); background: rgba(255, 200, 87, 0.16); border-color: rgba(255, 200, 87, 0.34); }
+.notice-alert.is-danger .alert-icon { color: var(--coral); background: rgba(255, 122, 122, 0.18); border-color: rgba(255, 122, 122, 0.36); }
+
+/* Overflowing Money Jar */
+.jar-card-money.is-overflowing {
+  border-color: rgba(255, 122, 122, 0.65);
+  box-shadow: 0 0 28px rgba(255, 92, 114, 0.32), var(--shadow-card);
+}
+.jar-card-money.is-overflowing .jar-amount { color: var(--coral); }
+.jar-card-money.is-overflowing .jar-pill {
+  color: #FFE2E6;
+  background: rgba(255, 102, 122, 0.25);
+  border-color: rgba(255, 122, 122, 0.5);
+}
+.jar-coin-coral { fill: var(--coral); stroke: #B8354C; stroke-width: 1.1; }
+.jar-overflow[hidden],
+.jar-card-money:not(.is-overflowing) .jar-overflow,
+.haptic-wrap:has(> button[hidden]) { display: none; }
+
+/* 3D Beveled Coins (replaces flat liquid inside jars) */
+.coin-edge-gold { fill: #A86A0E; }
+.coin-edge-mint { fill: #197B59; }
+.coin-face { stroke: rgba(255, 255, 255, 0.35); stroke-width: 0.7; }
+.coin-inner-gold { fill: none; stroke: rgba(168, 106, 14, 0.45); stroke-width: 0.9; }
+.coin-inner-mint { fill: none; stroke: rgba(25, 123, 89, 0.42); stroke-width: 0.9; }
+.coin-shine { fill: rgba(255, 255, 255, 0.48); }
+
+/* Range Chips (7D / 30D / 60D / 90D / 1Y) */
+.range-chips {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-bottom: 11px;
+  padding: 4px;
+  border-radius: 15px;
+  background: var(--surface-well);
+  border: 1px solid var(--border);
+}
+.range-chip {
+  min-height: 36px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 800;
+  transition: background .16s ease, color .16s ease;
+}
+.range-chip.is-active {
+  background: var(--mint);
+  color: #132524;
+  box-shadow: 0 4px 12px rgba(124, 245, 200, 0.28);
+}
+.chart-nodata-stub { stroke: rgba(202, 190, 245, 0.34); stroke-width: 2; stroke-dasharray: 2 3; }
+.chart-nodata-label { fill: var(--muted-2); font-size: 7.5px; font-family: inherit; }
+.chart-nodata-axis { fill: rgba(176, 165, 210, 0.5); font-size: 8.5px; font-family: inherit; }
+.chart-nodata-note { margin: 8px 2px 0; font-size: 9.5px; color: var(--muted-2); }
+
+/* Horizontal Full-Month Bars (2026 Spending & 1Y Trends) */
+.hbar-list { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px; }
+.hbar-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 78px 1fr 64px;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-soft);
+  text-align: left;
+  transition: background .14s ease, border-color .14s ease;
+}
+.hbar-row:active:not(.hbar-row-static) { background: rgba(255, 200, 87, 0.14); border-color: rgba(255, 200, 87, 0.32); }
+.hbar-row.is-current { border-color: rgba(255, 200, 87, 0.32); background: rgba(255, 200, 87, 0.07); }
+.hbar-list-mint .hbar-row.is-current { border-color: rgba(124, 245, 200, 0.32); background: rgba(124, 245, 200, 0.08); }
+.hbar-name { font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hbar-track { height: 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.hbar-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), #FF9F5A); }
+.hbar-fill-mint { background: linear-gradient(90deg, var(--mint), #5DB9FF); }
+.hbar-amount { font-size: 11px; font-weight: 800; text-align: right; color: var(--gold); white-space: nowrap; }
+.hbar-list-mint .hbar-amount { color: var(--mint); }
+.hbar-nodata { color: var(--muted-2) !important; font-size: 9.5px; font-weight: 600; }
+
+/* Budget Prompt Chips & Expense Actions */
+.budget-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 4px; }
+.expense-row-actions { display: flex; align-items: center; gap: 5px; }
+.expense-edit { min-height: 29px; min-width: 38px; padding: 5px 8px; font-size: 9.5px; }
+
+/* Month-End Recap Card */
+.recap-card {
+  margin-top: 22px;
+  padding: 17px 16px;
+  border-color: rgba(124, 245, 200, 0.28);
+  background: linear-gradient(145deg, #27374F 0%, var(--surface) 64%);
+}
+.recap-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 13px; }
+.recap-head h3 { font-family: var(--font-rounded); margin: 3px 0 0; font-size: 19px; font-weight: 830; }
+.recap-head .is-over { color: var(--coral); background: rgba(255, 122, 122, 0.16); border-color: rgba(255, 122, 122, 0.36); }
+.recap-grid { display: grid; grid-template-columns: 1.35fr 1fr 0.85fr; gap: 8px; }
+.recap-stat { padding: 10px 9px; border-radius: 13px; background: var(--surface-well); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.recap-stat span { font-size: 8px; font-weight: 800; letter-spacing: 0.7px; color: var(--muted-2); }
+.recap-stat strong { font-size: 13px; font-weight: 850; color: var(--text); overflow-wrap: anywhere; }
+
+/* Small screen fit for budget & recap grids */
+@media (max-width: 395px) {
+  .hbar-row { grid-template-columns: 68px 1fr 56px; gap: 7px; padding: 6px 6px; }
+  .recap-grid { grid-template-columns: 1fr; }
+  .expense-row { grid-template-columns: 30px 1fr; }
+  .expense-right { grid-column: 2; justify-content: space-between; margin-top: 4px; }
+}
+
 /* Smoke wisps & confetti layers (Phase 3 motion) */
 .smoke-wisp {
   position: absolute;

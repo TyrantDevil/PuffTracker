@@ -124,6 +124,29 @@ export async function addExpense({ amountPaise, category, note = '', localDate }
   return result.state;
 }
 
+export async function editExpense(expenseId, { amountPaise, category, note = '', localDate }) {
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > 100000000) throw new Error('Enter an expense amount greater than ₹0 and no more than ₹1,000,000.');
+  if (typeof category !== 'string' || !category.trim() || category.trim().length > 48) throw new Error('Choose a valid expense category.');
+  if (typeof note !== 'string' || note.length > 180) throw new Error('Keep the note under 180 characters.');
+  const date = localDate || localDateKey();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Choose a valid expense date.');
+  const [year, month, day] = date.split('-').map(Number);
+  const dateCheck = new Date(year, month - 1, day);
+  if (dateCheck.getFullYear() !== year || dateCheck.getMonth() !== month - 1 || dateCheck.getDate() !== day) throw new Error('Choose a valid expense date.');
+  try { await saveSnapshot(await getState(), 'before-expense-edit'); } catch (error) { console.warn('Pre-edit expense snapshot was not created:', error); }
+  const result = await mutateState(state => {
+    const expense = state.expenses.find(item => item.id === expenseId);
+    if (!expense) throw new Error('This expense could not be found.');
+    expense.amountPaise = amountPaise;
+    expense.category = category.trim();
+    expense.note = note.trim();
+    expense.localDate = date;
+    expense.occurredAt = new Date(`${date}T12:00:00`).toISOString();
+    return true;
+  });
+  return result.state;
+}
+
 export async function deleteExpense(expenseId) {
   try { await saveSnapshot(await getState(), 'before-expense-delete'); } catch (error) { console.warn('Pre-delete expense snapshot was not created:', error); }
   const result = await mutateState(state => {
@@ -135,7 +158,7 @@ export async function deleteExpense(expenseId) {
   return result.state;
 }
 
-export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyBudgetPaise, usualDailyPuffs = null, puffsPerPod = 200, podNicotineMg = null, podVolumeMl = 0.7, hapticsEnabled = true }) {
+export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyBudgetPaise, usualDailyPuffs = null, puffsPerPod = 200, podNicotineMg = null, podVolumeMl = 0.7, hapticsEnabled = true, soundEnabled = true }) {
   const result = await mutateState(state => {
     state.settings.dailyLimit = dailyLimit;
     state.settings.defaultPodCostPaise = defaultPodCostPaise;
@@ -145,6 +168,41 @@ export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyB
     state.settings.podNicotineMg = podNicotineMg;
     state.settings.podVolumeMl = podVolumeMl;
     state.settings.hapticsEnabled = Boolean(hapticsEnabled);
+    state.settings.soundEnabled = Boolean(soundEnabled);
+    return true;
+  });
+  return result.state;
+}
+
+export async function setMonthlyBudgetOnly(monthlyBudgetPaise, monthKey = localDateKey().slice(0, 7)) {
+  if (monthlyBudgetPaise !== null && (!Number.isSafeInteger(monthlyBudgetPaise) || monthlyBudgetPaise < 0 || monthlyBudgetPaise > 100000000)) {
+    throw new Error('Monthly budget must be between ₹0 and ₹1,000,000.');
+  }
+  const result = await mutateState(state => {
+    state.settings.monthlyBudgetPaise = monthlyBudgetPaise === 0 ? null : monthlyBudgetPaise;
+    state.meta.budgetConfirmedMonth = monthKey;
+    return true;
+  });
+  return result.state;
+}
+
+export async function confirmMonthlyBudgetMonth(monthKey = localDateKey().slice(0, 7)) {
+  const result = await mutateState(state => {
+    state.meta.budgetConfirmedMonth = monthKey;
+    return true;
+  });
+  return result.state;
+}
+
+export async function recordBudgetAlert(monthKey, levels) {
+  const result = await mutateState(state => {
+    if (state.meta.budgetAlertedMonth !== monthKey) {
+      state.meta.budgetAlertedMonth = monthKey;
+      state.meta.budgetAlertedLevels = [];
+    }
+    const set = new Set(state.meta.budgetAlertedLevels ?? []);
+    for (const lv of levels) set.add(lv);
+    state.meta.budgetAlertedLevels = [...set].sort((a, b) => a - b);
     return true;
   });
   return result.state;

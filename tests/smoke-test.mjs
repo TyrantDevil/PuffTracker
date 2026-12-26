@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../js/database.js';
 import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
-import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary } from '../js/statistics.js';
+import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges } from '../js/features.js';
 
 assert.equal(DB_NAME, 'puff-tracker-local', 'Node tests use the production DB name only as a constant; they never open it.');
@@ -98,13 +98,40 @@ assert.equal(spend.budgetPercent, 37);
 const yearly = getYearlySpendSummary(budgetState, new Date(2026, 11, 26));
 assert.equal(yearly.year, 2026);
 assert.equal(yearly.monthlyTotals.length, 12);
+assert.equal(yearly.monthlyTotals[0].name, 'January');
+assert.equal(yearly.monthlyTotals[11].name, 'December');
 assert.equal(yearly.totalPaise, 145000);
-assert.equal(yearly.elapsedMonths, 12);
-assert.equal(yearly.monthlyAveragePaise, Math.round(145000 / 12));
+// First expense in budgetState is Nov 2026 -> averages over 2 months (Nov & Dec), not 12!
+assert.equal(yearly.elapsedMonths, 2);
+assert.equal(yearly.monthlyAveragePaise, Math.round(145000 / 2));
+assert.equal(getMonthExpenses(budgetState, '2026-12').length, 2);
 
-const moneyJar = getMoneyJarSummary(budgetState);
-assert.equal(moneyJar.totalPaise, 145000);
-assert.equal(moneyJar.coinCount, 3);
+const moneyJar = getMoneyJarSummary(budgetState, new Date(2026, 11, 26));
+// Money jar shows REMAINING budget for THIS MONTH (₹1,500 budget - ₹550 spent = ₹950 left -> 63% full).
+assert.equal(moneyJar.totalPaise, 55000);
+assert.equal(moneyJar.remainingPaise, 95000);
+assert.equal(moneyJar.remainingPercent, 63);
+assert.equal(moneyJar.overflowing, false);
+assert.ok(moneyJar.targetCoinCount > 0 && moneyJar.targetCoinCount < 28);
+
+// Exact example: ₹10,000 budget - ₹8,000 spent = ₹2,000 left (20% full, 6 of 28 coins).
+const tenKState = createDefaultState();
+tenKState.settings.monthlyBudgetPaise = 1000000;
+tenKState.expenses.push({
+  id: 'exp-8k', category: 'Pod purchase', note: 'Bulk', amountPaise: 800000,
+  localDate: '2026-12-26', occurredAt: '2026-12-26T12:00:00.000Z'
+});
+const tenKJar = getMoneyJarSummary(tenKState, new Date(2026, 11, 26));
+assert.equal(tenKJar.remainingPaise, 200000);
+assert.equal(tenKJar.remainingPercent, 20);
+assert.equal(tenKJar.targetCoinCount, 6);
+
+const overBudgetState = structuredClone(budgetState);
+overBudgetState.settings.monthlyBudgetPaise = 40000;
+const overJar = getMoneyJarSummary(overBudgetState, new Date(2026, 11, 26));
+assert.equal(overJar.overflowing, true);
+assert.equal(overJar.targetCoinCount, 0);
+assert.equal(overJar.remainingPaise, -15000);
 
 // Saved jar: finished days only, never below zero.
 const savedState = createDefaultState();
@@ -143,9 +170,15 @@ assert.equal(streaks.bestStreak, 3);
 assert.ok(streaks.unlockedIds.includes('streak-3'));
 assert.ok(streaks.unlockedIds.includes('zero-day'));
 
-const comp = getPeriodComparison(streakState, 'week', new Date(2026, 11, 26));
+const comp = getPeriodComparison(streakState, '7d', new Date(2026, 11, 26));
 assert.equal(comp.currentTotal, 25);
 assert.equal(comp.previousTotal, 0);
+assert.equal(getPeriodComparison(streakState, '60d', new Date(2026, 11, 26)).granularity, 'weekly');
+assert.equal(getPeriodComparison(streakState, '90d', new Date(2026, 11, 26)).granularity, 'weekly');
+assert.equal(getPeriodComparison(streakState, '1y', new Date(2026, 11, 26)).granularity, 'monthly');
+assert.equal(getFirstRecordDate(streakState), '2026-12-23');
+assert.equal(comp.currentSeries.find(item => item.date === '2026-12-22').hasData, false, 'days before first record must show no data');
+assert.equal(comp.currentSeries.find(item => item.date === '2026-12-23').hasData, true);
 
 const hourly = getHourlyBreakdown(streakState, '2026-12-24');
 assert.equal(hourly.totalCount, 10);
@@ -173,7 +206,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v13/, 'the static asset cache version must be bumped for this release');
+assert.match(serviceWorker, /puff-tracker-shell-v16/, 'the static asset cache version must be bumped for this release');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);

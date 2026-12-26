@@ -50,9 +50,18 @@ export function createDefaultState() {
       podNicotineMg: null,
       podVolumeMl: 0.7,
       quitPlan: null,
-      hapticsEnabled: true
+      hapticsEnabled: true,
+      soundEnabled: true
     },
-    meta: { lastBackupAt: null, importFingerprints: [], migrationVersion: 1, unlockedBadges: [] }
+    meta: {
+      lastBackupAt: null,
+      importFingerprints: [],
+      migrationVersion: 1,
+      unlockedBadges: [],
+      budgetConfirmedMonth: null,
+      budgetAlertedMonth: null,
+      budgetAlertedLevels: []
+    }
   };
 }
 
@@ -73,8 +82,12 @@ function normalizeStateShape(input) {
   if (!Object.hasOwn(state.settings, 'podVolumeMl') || typeof state.settings.podVolumeMl !== 'number' || !Number.isFinite(state.settings.podVolumeMl) || state.settings.podVolumeMl <= 0) state.settings.podVolumeMl = 0.7;
   if (!Object.hasOwn(state.settings, 'quitPlan')) state.settings.quitPlan = null;
   if (!Object.hasOwn(state.settings, 'hapticsEnabled')) state.settings.hapticsEnabled = true;
-  if (!state.meta || typeof state.meta !== 'object') state.meta = { lastBackupAt: null, importFingerprints: [], migrationVersion: 1, unlockedBadges: [] };
+  if (!Object.hasOwn(state.settings, 'soundEnabled')) state.settings.soundEnabled = true;
+  if (!state.meta || typeof state.meta !== 'object') state.meta = { lastBackupAt: null, importFingerprints: [], migrationVersion: 1, unlockedBadges: [], budgetConfirmedMonth: null, budgetAlertedMonth: null, budgetAlertedLevels: [] };
   if (!Array.isArray(state.meta.unlockedBadges)) state.meta.unlockedBadges = [];
+  if (!Object.hasOwn(state.meta, 'budgetConfirmedMonth')) state.meta.budgetConfirmedMonth = null;
+  if (!Object.hasOwn(state.meta, 'budgetAlertedMonth')) state.meta.budgetAlertedMonth = null;
+  if (!Array.isArray(state.meta.budgetAlertedLevels)) state.meta.budgetAlertedLevels = [];
   return state;
 }
 
@@ -111,6 +124,10 @@ export function validateAppState(state) {
   }
   if (state.meta.unlockedBadges !== undefined && (!Array.isArray(state.meta.unlockedBadges) || !state.meta.unlockedBadges.every(item => typeof item === 'string'))) return false;
   if (state.settings.hapticsEnabled !== undefined && typeof state.settings.hapticsEnabled !== 'boolean') return false;
+  if (state.settings.soundEnabled !== undefined && typeof state.settings.soundEnabled !== 'boolean') return false;
+  if (state.meta.budgetConfirmedMonth !== undefined && state.meta.budgetConfirmedMonth !== null && typeof state.meta.budgetConfirmedMonth !== 'string') return false;
+  if (state.meta.budgetAlertedMonth !== undefined && state.meta.budgetAlertedMonth !== null && typeof state.meta.budgetAlertedMonth !== 'string') return false;
+  if (state.meta.budgetAlertedLevels !== undefined && (!Array.isArray(state.meta.budgetAlertedLevels) || !state.meta.budgetAlertedLevels.every(item => Number.isSafeInteger(item)))) return false;
   if (typeof state.activePodId !== 'string' || !state.pods.some(pod => pod && pod.id === state.activePodId)) return false;
   for (const [key, value] of Object.entries(state.legacy.dailyTotals)) {
     if (!isValidDateKey(key) || !isIntegerAtLeastZero(value)) return false;

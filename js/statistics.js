@@ -28,12 +28,30 @@ export function toLocalDateKey(date) {
   return localDateKey(date);
 }
 
+export function getFirstRecordDate(state) {
+  let earliest = null;
+  for (const dateKey of Object.keys(state.legacy?.dailyTotals ?? {})) {
+    if (!earliest || dateKey < earliest) earliest = dateKey;
+  }
+  for (const event of (state.events ?? [])) {
+    if (!earliest || event.localDate < earliest) earliest = event.localDate;
+  }
+  return earliest;
+}
+
 export function getDailySeries(state, days = 7, now = new Date()) {
+  const firstDate = getFirstRecordDate(state);
   const result = [];
   for (let offset = days - 1; offset >= 0; offset -= 1) {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
     const key = localDateKey(date);
-    result.push({ date: key, label: date.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }), total: countPuffs(state, key) });
+    const hasData = Boolean(firstDate && key >= firstDate);
+    result.push({
+      date: key,
+      label: date.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }),
+      total: countPuffs(state, key),
+      hasData
+    });
   }
   return result;
 }
@@ -77,57 +95,127 @@ export function sumSpend(state, startDate, endDate) {
 
 export function getSpendSummary(state, now = new Date()) {
   const today = localDateKey(now);
+  const monthKey = today.slice(0, 7);
   const weekStartDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
   const weekStart = localDateKey(weekStartDate);
-  const monthStart = `${today.slice(0, 7)}-01`;
+  const monthStart = `${monthKey}-01`;
   const monthlyPaise = sumSpend(state, monthStart, today);
   const monthlyBudgetPaise = state.settings.monthlyBudgetPaise ?? null;
+  const dayOfMonth = Math.max(1, now.getDate());
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const costPerDayPaise = Math.round(monthlyPaise / dayOfMonth);
+  const forecastPaise = Math.round((monthlyPaise / dayOfMonth) * daysInMonth);
+  const budgetPercent = monthlyBudgetPaise ? Math.round((monthlyPaise / monthlyBudgetPaise) * 100) : null;
   return {
+    monthKey,
     weeklyPaise: sumSpend(state, weekStart, today),
     monthlyPaise,
     monthlyBudgetPaise,
     remainingPaise: monthlyBudgetPaise === null ? null : Math.max(0, monthlyBudgetPaise - monthlyPaise),
-    budgetPercent: monthlyBudgetPaise ? Math.round((monthlyPaise / monthlyBudgetPaise) * 100) : null
+    overBudgetPaise: monthlyBudgetPaise === null ? 0 : Math.max(0, monthlyPaise - monthlyBudgetPaise),
+    overBudget: Boolean(monthlyBudgetPaise && monthlyPaise > monthlyBudgetPaise),
+    budgetPercent,
+    dayOfMonth,
+    daysInMonth,
+    costPerDayPaise,
+    forecastPaise
   };
 }
 
-const MONTH_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+export const FULL_MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+export function getMonthExpenses(state, monthKey) {
+  return [
+    ...(state.expenses ?? []).map(item => ({ ...item, isManual: true })),
+    ...state.podPurchases.map(item => ({
+      id: item.id, category: 'Pod purchase', note: item.podNumber ? `Pod ${item.podNumber}` : 'Pod replacement',
+      amountPaise: item.amountPaise, localDate: item.localDate, isManual: false
+    }))
+  ].filter(item => typeof item.localDate === 'string' && item.localDate.slice(0, 7) === monthKey)
+   .sort((a, b) => b.localDate.localeCompare(a.localDate) || String(b.id).localeCompare(String(a.id)));
+}
 
 export function getYearlySpendSummary(state, now = new Date()) {
   const year = now.getFullYear();
   const yearPrefix = `${year}-`;
   const currentMonthIndex = now.getMonth(); // 0-based
-  const monthlyTotals = MONTH_LABELS.map((label, index) => ({
+  const monthlyTotals = FULL_MONTH_NAMES.map((name, index) => ({
     month: `${year}-${String(index + 1).padStart(2, '0')}`,
-    label,
+    name,
+    label: name,
     totalPaise: 0,
+    count: 0,
     isCurrent: index === currentMonthIndex
   }));
+  let firstExpenseMonthIndex = null;
   const addRecord = (localDate, amountPaise) => {
     if (typeof localDate !== 'string' || !localDate.startsWith(yearPrefix)) return;
     const monthIndex = Number(localDate.slice(5, 7)) - 1;
-    if (monthIndex >= 0 && monthIndex < 12) monthlyTotals[monthIndex].totalPaise += amountPaise || 0;
+    if (monthIndex >= 0 && monthIndex < 12) {
+      monthlyTotals[monthIndex].totalPaise += amountPaise || 0;
+      monthlyTotals[monthIndex].count += 1;
+      if (firstExpenseMonthIndex === null || monthIndex < firstExpenseMonthIndex) {
+        firstExpenseMonthIndex = monthIndex;
+      }
+    }
   };
   for (const purchase of state.podPurchases) addRecord(purchase.localDate, purchase.amountPaise);
   for (const expense of (state.expenses ?? [])) addRecord(expense.localDate, expense.amountPaise);
   const totalPaise = monthlyTotals.reduce((sum, item) => sum + item.totalPaise, 0);
-  const elapsedMonths = Math.max(1, currentMonthIndex + 1);
+  // Average ONLY the months since the first recorded expense in the year.
+  let elapsedMonths = 0;
+  if (firstExpenseMonthIndex !== null) {
+    elapsedMonths = Math.max(1, (Math.max(currentMonthIndex, firstExpenseMonthIndex) - firstExpenseMonthIndex) + 1);
+  }
   return {
     year,
     totalPaise,
     monthlyTotals,
+    firstExpenseMonthIndex,
     elapsedMonths,
-    monthlyAveragePaise: Math.round(totalPaise / elapsedMonths)
+    monthlyAveragePaise: elapsedMonths > 0 ? Math.round(totalPaise / elapsedMonths) : 0
   };
 }
 
-export function getMoneyJarSummary(state) {
-  const records = [
-    ...(state.expenses ?? []).map(item => ({ id: item.id, amountPaise: item.amountPaise, localDate: item.localDate, kind: 'expense' })),
-    ...state.podPurchases.map(item => ({ id: item.id, amountPaise: item.amountPaise, localDate: item.localDate, kind: 'pod' }))
-  ].sort((a, b) => a.localDate.localeCompare(b.localDate) || String(a.id).localeCompare(String(b.id)));
+export const MAX_JAR_COINS = 28;
+
+export function getMoneyJarSummary(state, now = new Date()) {
+  const monthKey = localDateKey(now).slice(0, 7);
+  const records = getMonthExpenses(state, monthKey)
+    .slice()
+    .sort((a, b) => a.localDate.localeCompare(b.localDate) || String(a.id).localeCompare(String(b.id)));
   const totalPaise = records.reduce((sum, item) => sum + (item.amountPaise || 0), 0);
-  return { totalPaise, coinCount: records.length, coins: records };
+  const budgetPaise = state.settings?.monthlyBudgetPaise ?? null;
+  const hasBudget = Boolean(budgetPaise && budgetPaise > 0);
+  const remainingPaise = hasBudget ? budgetPaise - totalPaise : 0;
+  // Money jar represents REMAINING budget: ₹10,000 budget - ₹8,000 spent = ₹2,000 (20% full).
+  const remainingRatio = hasBudget
+    ? Math.max(0, Math.min(1, remainingPaise / budgetPaise))
+    : 0;
+  const spentRatio = hasBudget ? totalPaise / budgetPaise : 0;
+  const overflowing = Boolean(hasBudget && totalPaise > budgetPaise);
+  const targetCoinCount = hasBudget
+    ? Math.round(remainingRatio * MAX_JAR_COINS)
+    : Math.min(MAX_JAR_COINS, records.length);
+  return {
+    monthKey,
+    hasBudget,
+    totalPaise,
+    budgetPaise,
+    remainingPaise,
+    remainingRatio,
+    remainingPercent: hasBudget ? Math.round((remainingPaise / budgetPaise) * 100) : null,
+    spentPercent: hasBudget ? Math.round(spentRatio * 100) : null,
+    fillRatio: remainingRatio,
+    overflowing,
+    expenseCount: records.length,
+    targetCoinCount,
+    coinCount: records.length,
+    coins: records
+  };
 }
 
 export function getSavedJarSummary(state, now = new Date()) {

@@ -19,6 +19,7 @@ export async function saveSettingsFromForm(formValues) {
   const podNicotineMg = formValues.podNicotineMg === undefined || formValues.podNicotineMg === '' ? null : Number(formValues.podNicotineMg);
   const podVolumeMl = formValues.podVolumeMl === undefined || formValues.podVolumeMl === '' ? 0.7 : Number(formValues.podVolumeMl);
   const hapticsEnabled = formValues.hapticsEnabled !== false;
+  const soundEnabled = formValues.soundEnabled !== false;
   if (dailyLimit !== null && (!Number.isSafeInteger(dailyLimit) || dailyLimit < 0 || dailyLimit > 100000)) throw new Error('Daily limit must be a whole number from 0 to 100,000.');
   if (defaultCost !== null && (!Number.isSafeInteger(defaultCost) || defaultCost < 0 || defaultCost > 10000000)) throw new Error('Default pod cost must be between ₹0 and ₹100,000.');
   if (monthlyBudget !== null && (!Number.isSafeInteger(monthlyBudget) || monthlyBudget < 0 || monthlyBudget > 100000000)) throw new Error('Monthly budget must be between ₹0 and ₹1,000,000.');
@@ -34,6 +35,7 @@ export async function saveSettingsFromForm(formValues) {
     puffsPerPod,
     podNicotineMg: podNicotineMg === 0 ? null : podNicotineMg,
     podVolumeMl,
-    hapticsEnabled
+    hapticsEnabled,
+    soundEnabled
   });
 }

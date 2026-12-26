@@ -15,7 +15,7 @@ function chartMaximum(value) {
   return step * magnitude;
 }
 
-export function renderBarChart(container, series, { compact = false, showEvery = false, animate = false } = {}) {
+export function renderBarChart(container, series, { compact = false, showEvery = false, animate = false, interactive = true } = {}) {
   container.replaceChildren();
   if (!Array.isArray(series) || series.length === 0) {
     container.setAttribute('aria-label', 'No usage data is available for this period.');
@@ -23,20 +23,20 @@ export function renderBarChart(container, series, { compact = false, showEvery =
   }
 
   const width = 390;
-  const height = compact ? 120 : 154;
-  const padding = { top: 17, right: 8, bottom: 26, left: 33 };
+  const height = compact ? 124 : 158;
+  const padding = { top: 18, right: 8, bottom: 28, left: 33 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
-  const maxTotal = Math.max(0, ...series.map(item => Number(item.total) || 0));
+  const maxTotal = Math.max(0, ...series.map(item => item.hasData === false ? 0 : (Number(item.total) || 0)));
   const max = chartMaximum(maxTotal);
   const slot = innerWidth / series.length;
-  const barWidth = Math.max(2, Math.min(compact ? 8 : 26, slot * (compact ? 0.58 : 0.54)));
+  const barWidth = Math.max(2, Math.min(compact ? 10 : 26, slot * (compact ? 0.58 : 0.54)));
   const lastDate = series[series.length - 1]?.date;
   const svg = svgNode('svg', {
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
     focusable: 'false',
-    'aria-label': `${compact ? 'Thirty-day' : 'Seven-day'} puff totals. Highest day: ${maxTotal} puffs.`
+    'aria-label': `Usage totals. Highest: ${maxTotal} puffs.`
   });
 
   const tickValues = [...new Set([0, Math.round(max / 2), max])];
@@ -51,38 +51,61 @@ export function renderBarChart(container, series, { compact = false, showEvery =
     }, value));
   }
 
+  const labelEvery = series.length <= 12 ? 1 : (series.length <= 16 ? 2 : 5);
   series.forEach((item, index) => {
-    const total = Math.max(0, Number(item.total) || 0);
+    const noData = item.hasData === false;
+    const total = noData ? 0 : Math.max(0, Number(item.total) || 0);
     const center = padding.left + slot * index + slot / 2;
-    const barHeight = total > 0 ? Math.max(2, (total / max) * innerHeight) : 1;
-    const bar = svgNode('rect', {
-      x: center - barWidth / 2,
-      y: padding.top + innerHeight - barHeight,
-      width: barWidth,
-      height: barHeight,
-      rx: Math.min(4, barWidth / 2),
-      class: `${item.date === lastDate ? 'chart-bar' : 'chart-bar-muted'}${animate ? ' chart-bar-animate' : ''} chart-bar-interactive`,
-      'data-day-date': item.date,
-      tabindex: '0',
-      role: 'button',
-      'aria-label': `${item.date}: ${total.toLocaleString()} ${total === 1 ? 'puff' : 'puffs'}. Tap for hourly breakdown.`
-    });
-    const title = `${item.date}: ${total.toLocaleString()} ${total === 1 ? 'puff' : 'puffs'}`;
-    bar.append(svgNode('title', {}, title));
-    svg.append(bar);
 
-    if (!compact && (total > 0 || series.length <= 7)) {
-      svg.append(svgNode('text', {
-        x: center, y: Math.max(11, padding.top + innerHeight - barHeight - 6),
-        'text-anchor': 'middle', class: 'chart-value'
-      }, total));
+    if (noData) {
+      const stub = svgNode('line', {
+        x1: center - Math.min(6, barWidth / 2),
+        y1: padding.top + innerHeight - 3,
+        x2: center + Math.min(6, barWidth / 2),
+        y2: padding.top + innerHeight - 3,
+        class: 'chart-nodata-stub'
+      });
+      stub.append(svgNode('title', {}, `${item.rangeLabel ?? item.date}: no data`));
+      svg.append(stub);
+      if (!compact && series.length <= 7) {
+        svg.append(svgNode('text', {
+          x: center, y: padding.top + innerHeight - 9,
+          'text-anchor': 'middle', class: 'chart-nodata-label'
+        }, 'no data'));
+      }
+    } else {
+      const barHeight = total > 0 ? Math.max(3, (total / max) * innerHeight) : 1.5;
+      const attrs = {
+        x: center - barWidth / 2,
+        y: padding.top + innerHeight - barHeight,
+        width: barWidth,
+        height: barHeight,
+        rx: Math.min(4, barWidth / 2),
+        class: `${item.date === lastDate ? 'chart-bar' : 'chart-bar-muted'}${animate ? ' chart-bar-animate' : ''}${interactive ? ' chart-bar-interactive' : ''}`
+      };
+      if (interactive) {
+        attrs['data-day-date'] = item.date;
+        attrs.tabindex = '0';
+        attrs.role = 'button';
+        attrs['aria-label'] = `${item.rangeLabel ?? item.date}: ${total.toLocaleString()} ${total === 1 ? 'puff' : 'puffs'}. Tap for breakdown.`;
+      }
+      const bar = svgNode('rect', attrs);
+      bar.append(svgNode('title', {}, `${item.rangeLabel ?? item.date}: ${total.toLocaleString()} ${total === 1 ? 'puff' : 'puffs'}`));
+      svg.append(bar);
+
+      if (!compact && (total > 0 || series.length <= 13)) {
+        svg.append(svgNode('text', {
+          x: center, y: Math.max(11, padding.top + innerHeight - barHeight - 6),
+          'text-anchor': 'middle', class: 'chart-value'
+        }, total));
+      }
     }
 
-    const shouldLabel = showEvery || series.length <= 7 || index === 0 || index === series.length - 1 || index % 5 === 0;
+    const shouldLabel = showEvery || series.length <= 13 || index === 0 || index === series.length - 1 || index % labelEvery === 0;
     if (shouldLabel) {
-      const label = compact ? item.date.slice(8) : item.label;
+      const label = compact && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && series.length > 13 ? item.date.slice(8) : item.label;
       svg.append(svgNode('text', {
-        x: center, y: height - 7, 'text-anchor': 'middle', class: 'chart-label'
+        x: center, y: height - 8, 'text-anchor': 'middle', class: noData ? 'chart-nodata-axis' : 'chart-label'
       }, label));
     }
   });
@@ -96,57 +119,72 @@ export function renderMonthlySpendChart(container, monthlyTotals, { animate = fa
     container.setAttribute('aria-label', 'No yearly spending data is available.');
     return;
   }
+  const maxPaise = Math.max(100, ...monthlyTotals.map(item => item.totalPaise || 0));
+  const list = document.createElement('div');
+  list.className = 'hbar-list';
+  for (const item of monthlyTotals) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `hbar-row${item.isCurrent ? ' is-current' : ''}${item.totalPaise > 0 ? ' has-spend' : ''}`;
+    btn.dataset.spendMonth = item.month;
+    const rupees = (item.totalPaise || 0) / 100;
+    btn.setAttribute('aria-label', `${item.name}: ₹${rupees.toLocaleString('en-IN', { maximumFractionDigits: 2 })}. Tap to view expenses.`);
 
-  const width = 390;
-  const height = 148;
-  const padding = { top: 18, right: 8, bottom: 26, left: 42 };
-  const innerWidth = width - padding.left - padding.right;
-  const innerHeight = height - padding.top - padding.bottom;
-  const maxRupees = Math.max(0, ...monthlyTotals.map(item => (item.totalPaise || 0) / 100));
-  const max = chartMaximum(Math.max(100, Math.ceil(maxRupees)));
-  const slot = innerWidth / monthlyTotals.length;
-  const barWidth = Math.max(10, Math.min(20, slot * 0.62));
+    const name = document.createElement('span');
+    name.className = 'hbar-name';
+    name.textContent = item.name;
 
-  const svg = svgNode('svg', {
-    viewBox: `0 0 ${width} ${height}`,
-    role: 'img',
-    focusable: 'false',
-    'aria-label': `Monthly spending across the year. Highest month: ₹${Math.round(maxRupees).toLocaleString('en-IN')}.`
-  });
+    const track = document.createElement('span');
+    track.className = 'hbar-track';
+    track.setAttribute('aria-hidden', 'true');
+    const fill = document.createElement('span');
+    fill.className = `hbar-fill${animate ? ' hbar-fill-animate' : ''}`;
+    fill.style.width = item.totalPaise > 0 ? `${Math.max(4, Math.round((item.totalPaise / maxPaise) * 100))}%` : '0%';
+    track.append(fill);
 
-  const tickValues = [...new Set([0, Math.round(max / 2), max])];
-  for (const value of tickValues) {
-    const y = padding.top + innerHeight * (1 - value / max);
-    svg.append(svgNode('line', {
-      x1: padding.left, y1: y, x2: width - padding.right, y2: y,
-      class: value === 0 ? 'chart-zero-line' : 'chart-gridline'
-    }));
-    const label = value >= 1000 ? `₹${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k` : `₹${value}`;
-    svg.append(svgNode('text', {
-      x: padding.left - 6, y: y + 3, 'text-anchor': 'end', class: 'chart-axis-label'
-    }, label));
+    const amt = document.createElement('strong');
+    amt.className = 'hbar-amount rounded-num';
+    amt.textContent = item.totalPaise > 0
+      ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(rupees)
+      : '—';
+
+    btn.append(name, track, amt);
+    list.append(btn);
   }
+  container.append(list);
+}
 
-  monthlyTotals.forEach((item, index) => {
-    const rupees = Math.max(0, (item.totalPaise || 0) / 100);
-    const center = padding.left + slot * index + slot / 2;
-    const barHeight = rupees > 0 ? Math.max(3, (rupees / max) * innerHeight) : 2;
-    const bar = svgNode('rect', {
-      x: center - barWidth / 2,
-      y: padding.top + innerHeight - barHeight,
-      width: barWidth,
-      height: barHeight,
-      rx: Math.min(5, barWidth / 2),
-      class: `${item.isCurrent ? 'spend-bar-current' : 'spend-bar-muted'}${animate ? ' chart-bar-animate' : ''}`
-    });
-    bar.append(svgNode('title', {}, `${item.month}: ₹${rupees.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`));
-    svg.append(bar);
-    svg.append(svgNode('text', {
-      x: center, y: height - 7, 'text-anchor': 'middle', class: item.isCurrent ? 'chart-label-active' : 'chart-label'
-    }, item.label));
-  });
+export function renderHorizontalSeriesChart(container, series) {
+  container.replaceChildren();
+  const maxVal = Math.max(1, ...series.map(item => item.hasData ? (item.total || 0) : 0));
+  const list = document.createElement('div');
+  list.className = 'hbar-list hbar-list-mint';
+  for (const item of series) {
+    const row = document.createElement('div');
+    row.className = `hbar-row hbar-row-static${item.isCurrent ? ' is-current' : ''}`;
 
-  container.append(svg);
+    const name = document.createElement('span');
+    name.className = 'hbar-name';
+    name.textContent = item.label;
+
+    const track = document.createElement('span');
+    track.className = 'hbar-track';
+    track.setAttribute('aria-hidden', 'true');
+    if (item.hasData) {
+      const fill = document.createElement('span');
+      fill.className = 'hbar-fill hbar-fill-mint';
+      fill.style.width = item.total > 0 ? `${Math.max(4, Math.round((item.total / maxVal) * 100))}%` : '0%';
+      track.append(fill);
+    }
+
+    const val = document.createElement('strong');
+    val.className = `hbar-amount rounded-num${item.hasData ? '' : ' hbar-nodata'}`;
+    val.textContent = item.hasData ? item.total.toLocaleString() : 'no data';
+
+    row.append(name, track, val);
+    list.append(row);
+  }
+  container.append(list);
 }
 
 export function renderHourlyChart(container, hours) {

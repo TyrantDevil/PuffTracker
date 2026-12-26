@@ -2,7 +2,7 @@
 // week/month period comparisons, hourly day breakdowns, and rough-guess nicotine estimates.
 
 import { localDateKey } from './database.js';
-import { countPuffs, getDailySeries, getSavedJarSummary } from './statistics.js';
+import { countPuffs, getDailySeries, getFirstRecordDate, getSavedJarSummary, getSpendSummary, FULL_MONTH_NAMES } from './statistics.js';
 
 export const MOOD_TAGS = ['Stress', 'Bored', 'Social', 'Habit', 'After meal', 'Driving', 'Other'];
 
@@ -63,16 +63,106 @@ export function getEffectiveDailyLimit(state, now = new Date()) {
   return { limit: fixed, source: fixed ? 'manual' : 'none' };
 }
 
-export function getPeriodComparison(state, mode = 'week', now = new Date()) {
-  const days = mode === 'month' ? 30 : 7;
-  const currentSeries = getDailySeries(state, days, now);
-  const currentTotal = currentSeries.reduce((sum, item) => sum + item.total, 0);
+function buildWeeklyBuckets(dailySeries) {
+  const buckets = [];
+  for (let i = 0; i < dailySeries.length; i += 7) {
+    const slice = dailySeries.slice(i, i + 7);
+    if (!slice.length) continue;
+    const hasData = slice.some(item => item.hasData);
+    const total = hasData ? slice.reduce((sum, item) => sum + item.total, 0) : 0;
+    const startLabel = slice[0].date.slice(5);
+    const endLabel = slice[slice.length - 1].date.slice(5);
+    buckets.push({
+      date: slice[0].date,
+      rangeLabel: `${startLabel} – ${endLabel}`,
+      label: `W${buckets.length + 1}`,
+      total,
+      hasData
+    });
+  }
+  return buckets;
+}
+
+function buildMonthlyBuckets(state, now = new Date()) {
+  const firstDate = getFirstRecordDate(state);
+  const firstMonth = firstDate ? firstDate.slice(0, 7) : null;
+  const buckets = [];
+  for (let offset = 11; offset >= 0; offset -= 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const hasData = Boolean(firstMonth && monthKey >= firstMonth);
+    let total = 0;
+    if (hasData) {
+      const seenDates = new Set();
+      for (const k of Object.keys(state.legacy?.dailyTotals ?? {})) {
+        if (k.startsWith(monthKey)) seenDates.add(k);
+      }
+      for (const ev of (state.events ?? [])) {
+        if (ev.localDate.startsWith(monthKey)) seenDates.add(ev.localDate);
+      }
+      for (const k of seenDates) total += countPuffs(state, k);
+    }
+    buckets.push({
+      date: monthKey,
+      label: FULL_MONTH_NAMES[d.getMonth()],
+      shortLabel: `${FULL_MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`,
+      total,
+      hasData,
+      isCurrent: offset === 0
+    });
+  }
+  return buckets;
+}
+
+export function getPeriodComparison(state, mode = '7d', now = new Date()) {
+  const normalized = mode === 'week' ? '7d' : (mode === 'month' ? '30d' : mode);
+  const daysMap = { '7d': 7, '30d': 30, '60d': 60, '90d': 90, '1y': 365 };
+  const days = daysMap[normalized] ?? 7;
+  const dailyCurrent = getDailySeries(state, days, now);
   const prevEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
-  const previousSeries = getDailySeries(state, days, prevEnd);
-  const previousTotal = previousSeries.reduce((sum, item) => sum + item.total, 0);
+  const dailyPrev = getDailySeries(state, days, prevEnd);
+  const currentTotal = dailyCurrent.reduce((sum, item) => sum + item.total, 0);
+  const previousTotal = dailyPrev.reduce((sum, item) => sum + item.total, 0);
+  const previousHasData = dailyPrev.some(item => item.hasData);
   const delta = currentTotal - previousTotal;
-  const deltaPercent = previousTotal > 0 ? Math.round((delta / previousTotal) * 100) : null;
-  return { mode, days, currentTotal, previousTotal, delta, deltaPercent, currentSeries };
+  const deltaPercent = previousHasData && previousTotal > 0 ? Math.round((delta / previousTotal) * 100) : null;
+  let series = dailyCurrent;
+  let granularity = 'daily';
+  if (normalized === '60d' || normalized === '90d') {
+    series = buildWeeklyBuckets(dailyCurrent);
+    granularity = 'weekly';
+  } else if (normalized === '1y') {
+    series = buildMonthlyBuckets(state, now);
+    granularity = 'monthly';
+  }
+  return { mode: normalized, days, granularity, currentTotal, previousTotal, previousHasData, delta, deltaPercent, currentSeries: series };
+}
+
+export function getMonthRecap(state, now = new Date()) {
+  const spend = getSpendSummary(state, now);
+  const monthKey = spend.monthKey;
+  const monthName = FULL_MONTH_NAMES[now.getMonth()];
+  const seenDates = new Set();
+  for (const k of Object.keys(state.legacy?.dailyTotals ?? {})) {
+    if (k.startsWith(monthKey)) seenDates.add(k);
+  }
+  for (const ev of (state.events ?? [])) {
+    if (ev.localDate.startsWith(monthKey)) seenDates.add(ev.localDate);
+  }
+  let totalPuffs = 0;
+  for (const k of seenDates) totalPuffs += countPuffs(state, k);
+  const streaks = getStreaksAndBadges(state, now);
+  return {
+    monthKey,
+    monthLabel: `${monthName} ${now.getFullYear()}`,
+    spentPaise: spend.monthlyPaise,
+    budgetPaise: spend.monthlyBudgetPaise,
+    budgetPercent: spend.budgetPercent,
+    overBudget: spend.overBudget,
+    totalPuffs,
+    currentStreak: streaks.currentStreak,
+    bestStreak: streaks.bestStreak
+  };
 }
 
 export function getHourlyBreakdown(state, dateKey) {
