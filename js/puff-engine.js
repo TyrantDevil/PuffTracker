@@ -1,0 +1,101 @@
+import { getState, localDateKey, makeId, mutateState, saveSnapshot } from './database.js';
+import { getActivePod, getCurrentPodPuffs } from './statistics.js';
+
+export async function recordPuff() {
+  const event = {
+    id: makeId('puff'),
+    timestamp: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+    localDate: localDateKey(),
+    podId: null
+  };
+  const result = await mutateState(state => {
+    event.podId = state.activePodId;
+    state.events.push(event);
+    return event.id;
+  });
+  if (result.state.events.length === 1 || result.state.events.length % 25 === 0) {
+    try { await saveSnapshot(result.state, 'periodic-event-checkpoint'); } catch (error) { console.warn('Periodic recovery snapshot was not created:', error); }
+  }
+  return result.state;
+}
+
+export async function undoLastPuff() {
+  try { await saveSnapshot(await getState(), 'before-undo'); } catch (error) { console.warn('Pre-undo snapshot was not created:', error); }
+  const result = await mutateState(state => {
+    if (!state.events.length) return { removed: null };
+    const latest = state.events.reduce((best, event) => !best || Date.parse(event.createdAt) > Date.parse(best.createdAt) ? event : best, null);
+    state.events = state.events.filter(event => event.id !== latest.id);
+    return { removed: latest.id };
+  });
+  return { state: result.state, removed: result.output.removed };
+}
+
+export async function editPuffEvent(eventId, timestampISO) {
+  try { await saveSnapshot(await getState(), 'before-event-edit'); } catch (error) { console.warn('Pre-edit snapshot was not created:', error); }
+  const result = await mutateState(state => {
+    const event = state.events.find(item => item.id === eventId);
+    if (!event) throw new Error('This puff entry no longer exists. Refresh the list and try again.');
+    const parsed = new Date(timestampISO);
+    if (Number.isNaN(parsed.getTime())) throw new Error('Choose a valid date and time.');
+    event.timestamp = parsed.toISOString();
+    event.localDate = localDateKey(parsed);
+    return event.id;
+  });
+  return result.state;
+}
+
+export async function deletePuffEvent(eventId) {
+  try { await saveSnapshot(await getState(), 'before-event-delete'); } catch (error) { console.warn('Pre-delete snapshot was not created:', error); }
+  const result = await mutateState(state => {
+    const previousLength = state.events.length;
+    state.events = state.events.filter(item => item.id !== eventId);
+    if (state.events.length === previousLength) throw new Error('This puff entry no longer exists.');
+    return true;
+  });
+  return result.state;
+}
+
+export async function changePod(costPaise = null) {
+  try { await saveSnapshot(await getState(), 'before-pod-replacement'); } catch (error) { console.warn('Pre-replacement snapshot was not created:', error); }
+  const result = await mutateState(state => {
+    const oldPod = getActivePod(state);
+    if (!oldPod) throw new Error('No active pod was found.');
+    const finalPuffs = getCurrentPodPuffs(state);
+    const now = new Date();
+    oldPod.endedAt = now.toISOString();
+    oldPod.finalPuffs = finalPuffs;
+    const appliedCost = costPaise;
+    const newPod = {
+      id: makeId('pod'),
+      number: oldPod.number + 1,
+      basePuffs: 0,
+      startedAt: now.toISOString(),
+      endedAt: null,
+      finalPuffs: null
+    };
+    state.pods.push(newPod);
+    state.activePodId = newPod.id;
+    if (Number.isSafeInteger(appliedCost) && appliedCost > 0) {
+      state.podPurchases.push({
+        id: makeId('purchase'),
+        podId: newPod.id,
+        podNumber: newPod.number,
+        amountPaise: appliedCost,
+        purchasedAt: now.toISOString(),
+        localDate: localDateKey(now)
+      });
+    }
+    return { oldPodNumber: oldPod.number, finalPuffs, newPodNumber: newPod.number, purchaseRecorded: Number.isSafeInteger(appliedCost) && appliedCost > 0 };
+  });
+  return { state: result.state, ...result.output };
+}
+
+export async function updateSettings({ dailyLimit, defaultPodCostPaise }) {
+  const result = await mutateState(state => {
+    state.settings.dailyLimit = dailyLimit;
+    state.settings.defaultPodCostPaise = defaultPodCostPaise;
+    return true;
+  });
+  return result.state;
+}

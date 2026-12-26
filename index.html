@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="Private, offline-first personal usage tracker stored on this device.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Puff Tracker">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <title>Puff Tracker</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/icon-180.png">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <img class="brand-icon" src="./assets/icon.svg" alt="" width="42" height="42">
+        <div>
+          <p class="eyebrow">PERSONAL · PRIVATE · OFFLINE</p>
+          <h1>Puff Tracker</h1>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span id="connectionStatus" class="status-pill"><span class="status-dot"></span>On device</span>
+        <button id="settingsButton" class="icon-button" type="button" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z"/><path d="m19.4 13.5 1.1.9-1.1 1.9-1.4-.5a7.7 7.7 0 0 1-1.3.8l-.2 1.5h-2.2l-.3-1.5a7.7 7.7 0 0 1-1.5 0l-.7 1.4-2-.8.2-1.5a7.5 7.5 0 0 1-1.1-1.1l-1.5.2-.8-2 1.3-.8a7.7 7.7 0 0 1 0-1.5l-1.3-.8.8-2 1.5.2a7.5 7.5 0 0 1 1.1-1.1l-.2-1.5 2-.8.7 1.4a7.7 7.7 0 0 1 1.5 0l.3-1.5h2.2l.2 1.5a7.7 7.7 0 0 1 1.3.8l1.4-.5 1.1 1.9-1.1.9a7.7 7.7 0 0 1 0 1.6Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section id="backupReminder" class="notice notice-info" hidden aria-live="polite">
+        <div class="notice-icon" aria-hidden="true">↗</div>
+        <div class="notice-copy"><strong>Protect your tracker data</strong><span id="backupReminderText">Export a first backup to keep a copy outside this device.</span></div>
+        <button id="reminderExportButton" class="text-button" type="button">Back up</button>
+      </section>
+
+      <section id="importWelcome" class="notice notice-welcome" hidden>
+        <div class="notice-copy"><strong>Bring your existing tracker data</strong><span>Import your JUULTracker.json. Existing totals and pod history are preserved; old totals will not be assigned invented times.</span></div>
+        <button id="welcomeImportButton" class="small-primary" type="button">Import JSON</button>
+      </section>
+
+      <section class="hero-panel" aria-label="Puff count summary">
+        <div class="hero-topline">
+          <div><span class="eyebrow">TODAY'S ACTIVITY</span><div id="todayDate" class="date-label">—</div></div>
+          <div id="dailyRingWrap" class="ring-wrap" hidden>
+            <svg class="progress-ring" viewBox="0 0 76 76" role="img" aria-label="Daily limit progress">
+              <circle class="ring-track" cx="38" cy="38" r="31"></circle>
+              <circle id="dailyRingProgress" class="ring-progress" cx="38" cy="38" r="31"></circle>
+            </svg>
+            <div class="ring-label"><strong id="ringPercent">0%</strong><span>of limit</span></div>
+          </div>
+        </div>
+        <div class="today-count-row"><span id="todayCount" class="today-count">0</span><span class="today-unit">puffs</span></div>
+        <div id="limitCaption" class="hero-caption">Your daily count updates as you record events.</div>
+        <div class="hero-actions">
+          <button id="addPuffButton" class="add-puff-button" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Record puff</span>
+          </button>
+          <button id="undoButton" class="undo-button" type="button" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg>
+            <span>Undo last</span>
+          </button>
+        </div>
+        <p id="actionFeedback" class="action-feedback" aria-live="polite"></p>
+      </section>
+
+      <section class="stats-grid" aria-label="Lifetime and pod statistics">
+        <article class="stat-card"><div class="stat-heading"><span class="stat-icon icon-blue">∞</span><span class="stat-label">LIFETIME</span></div><strong id="lifetimeCount" class="stat-value">0</strong><span class="stat-foot">Total recorded</span></article>
+        <article class="stat-card"><div class="stat-heading"><span class="stat-icon icon-violet">◉</span><span class="stat-label">CURRENT POD</span></div><strong id="currentPodCount" class="stat-value">0</strong><span class="stat-foot">Puffs on this pod</span></article>
+        <article class="stat-card"><div class="stat-heading"><span class="stat-icon icon-cyan">▤</span><span class="stat-label">PODS USED</span></div><strong id="podsUsedCount" class="stat-value">1</strong><span class="stat-foot">Including current pod</span></article>
+        <article class="stat-card"><div class="stat-heading"><span class="stat-icon icon-green">◷</span><span class="stat-label">TIME SINCE LAST</span></div><strong id="sinceLastPuff" class="stat-value stat-value-small">—</strong><span id="lastPuffFoot" class="stat-foot">New events only</span></article>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading"><div><p class="eyebrow">YOUR PATTERN</p><h2>Usage trends</h2></div><span class="section-meta">Local time</span></div>
+        <div class="panel trend-panel">
+          <div class="chart-heading"><div><strong>Last 7 days</strong><span>Daily totals</span></div><strong id="sevenDayTotal" class="chart-total">0</strong></div>
+          <div id="chart7" class="chart-container" role="img" aria-label="Puff totals for the last seven days"></div>
+          <div class="chart-divider"></div>
+          <div class="chart-heading"><div><strong>Last 30 days</strong><span>Daily trend</span></div><strong id="thirtyDayTotal" class="chart-total">0</strong></div>
+          <div id="chart30" class="chart-container chart-container-30" role="img" aria-label="Puff totals for the last thirty days"></div>
+        </div>
+      </section>
+
+      <section class="two-column-section">
+        <article class="panel compact-panel">
+          <div class="mini-heading"><span class="mini-icon">◒</span><div><strong>Peak hours</strong><span>Timestamped events</span></div></div>
+          <div id="peakHours" class="peak-list"><p class="muted-copy">New events will build this insight.</p></div>
+        </article>
+        <article class="panel compact-panel">
+          <div class="mini-heading"><span class="mini-icon">₹</span><div><strong>Pod spending</strong><span>Recorded purchases</span></div></div>
+          <div class="spend-row"><span>Last 7 days</span><strong id="weeklySpend">₹0</strong></div>
+          <div class="spend-row"><span>This month</span><strong id="monthlySpend">₹0</strong></div>
+        </article>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading"><div><p class="eyebrow">CURRENT POD</p><h2>Pod management</h2></div><span id="currentPodLabel" class="section-meta">Pod 1</span></div>
+        <div class="panel pod-panel">
+          <div class="pod-summary"><div><span class="muted-copy">Current pod usage</span><strong id="podUsageLarge">0 puffs</strong></div><div class="pod-symbol" aria-hidden="true">◉</div></div>
+          <button id="changePodButton" class="secondary-button" type="button">Record pod replacement <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Puff entries</h2></div><span id="entryCountLabel" class="section-meta">0 entries</span></div>
+        <div id="eventsList" class="panel events-panel"><p class="muted-copy empty-state">Timestamped entries will appear here.</p></div>
+        <button id="showMoreEventsButton" class="secondary-button show-more-button" type="button" hidden>Show older entries</button>
+        <p class="legacy-note" id="legacyNote" hidden>Older imported totals are aggregate records. They have no individual timestamps and cannot be edited as individual puffs.</p>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading"><div><p class="eyebrow">REPLACEMENT RECORDS</p><h2>Pod history</h2></div><span class="section-meta">Oldest data preserved</span></div>
+        <div id="podHistoryList" class="panel history-panel"><p class="muted-copy empty-state">No pod replacements recorded yet.</p></div>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading"><div><p class="eyebrow">DATA & PRIVACY</p><h2>Backup & restore</h2></div></div>
+        <div class="panel data-panel">
+          <p class="data-explainer">Your tracker is stored on this device. Export backups regularly; hosting the app does not upload your tracking data.</p>
+          <div class="data-actions">
+            <button id="exportJsonButton" class="secondary-button" type="button">Export JSON backup</button>
+            <button id="exportCsvButton" class="secondary-button" type="button">Export CSV</button>
+            <button id="importButton" class="secondary-button" type="button">Import / restore JSON</button>
+            <button id="repairButton" class="secondary-button subtle-button" type="button">Recover from local backup</button>
+          </div>
+          <input id="importFileInput" type="file" accept=".json,application/json" hidden>
+          <div class="backup-meta"><span>Last backup</span><strong id="lastBackupLabel">Not backed up yet</strong></div>
+        </div>
+      </section>
+
+      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">⌑</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.0</span></footer>
+    </main>
+  </div>
+
+  <dialog id="settingsDialog" class="app-dialog">
+    <form id="settingsForm" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">PREFERENCES</p><h2>Settings</h2></div><button class="dialog-close" type="button" data-close="settingsDialog" aria-label="Close">×</button></div>
+      <label class="field-label" for="dailyLimitInput">Optional daily limit <span>puffs · 0 disables</span></label>
+      <input id="dailyLimitInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric">
+      <label class="field-label" for="defaultCostInput">Default cost per pod <span>INR · optional</span></label>
+      <input id="defaultCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="e.g. 250">
+      <p class="form-help">A pod purchase is added to spending only when you record its cost during pod replacement.</p>
+      <div class="dialog-actions"><button class="secondary-button" type="button" data-close="settingsDialog">Cancel</button><button class="primary-button" type="submit">Save settings</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="podDialog" class="app-dialog">
+    <form id="podForm" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">POD MANAGEMENT</p><h2>Replace current pod?</h2></div><button class="dialog-close" type="button" data-close="podDialog" aria-label="Close">×</button></div>
+      <p class="dialog-copy">The current pod will be archived with its recorded puff count. The new pod starts at zero.</p>
+      <label class="field-label" for="podCostInput">Cost of new pod <span>INR · leave blank if unknown</span></label>
+      <input id="podCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Optional cost">
+      <div class="dialog-actions"><button class="secondary-button" type="button" data-close="podDialog">Cancel</button><button class="primary-button" type="submit">Confirm replacement</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="editDialog" class="app-dialog">
+    <form id="editForm" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">PUFF ENTRY</p><h2>Edit entry time</h2></div><button class="dialog-close" type="button" data-close="editDialog" aria-label="Close">×</button></div>
+      <input id="editEventId" type="hidden">
+      <label class="field-label" for="editTimestampInput">Recorded date and time</label>
+      <input id="editTimestampInput" class="form-input" type="datetime-local" required>
+      <div class="dialog-actions edit-actions"><button id="deleteEventButton" class="danger-button" type="button">Delete entry</button><button class="primary-button" type="submit">Save time</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="confirmDialog" class="app-dialog">
+    <form id="confirmForm" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">RESTORE BACKUP</p><h2>Replace local data?</h2></div><button class="dialog-close" type="button" data-close="confirmDialog" aria-label="Close">×</button></div>
+      <p id="confirmMessage" class="dialog-copy">Your current data will be saved to a recovery snapshot before this restore.</p>
+      <div class="dialog-actions"><button class="secondary-button" type="button" data-close="confirmDialog">Cancel</button><button id="confirmActionButton" class="primary-button" type="submit">Continue</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
