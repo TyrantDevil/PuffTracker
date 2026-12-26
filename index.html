@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0b1020">
+<meta name="theme-color" content="#0c1425">
   <meta name="description" content="Private, offline-first personal usage tracker stored on this device.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -35,6 +35,12 @@
     </header>
 
     <main>
+      <section id="updateNotice" class="notice notice-update" hidden aria-live="polite">
+        <div class="notice-icon" aria-hidden="true">↻</div>
+        <div class="notice-copy"><strong>Update ready</strong><span>A refreshed Puff Tracker is ready to load.</span></div>
+        <button id="applyUpdateButton" class="small-primary" type="button">Refresh</button>
+      </section>
+
       <section id="backupReminder" class="notice notice-info" hidden aria-live="polite">
         <div class="notice-icon" aria-hidden="true">↗</div>
         <div class="notice-copy"><strong>Protect your tracker data</strong><span id="backupReminderText">Export a first backup to keep a copy outside this device.</span></div>
@@ -46,7 +52,7 @@
         <button id="welcomeImportButton" class="small-primary" type="button">Import JSON</button>
       </section>
 
-      <section class="hero-panel" aria-label="Puff count summary">
+      <section id="today" class="hero-panel" aria-label="Puff count summary">
         <div class="hero-topline">
           <div><span class="eyebrow">TODAY'S ACTIVITY</span><div id="todayDate" class="date-label">—</div></div>
           <div id="dailyRingWrap" class="ring-wrap" hidden>
@@ -57,10 +63,10 @@
             <div class="ring-label"><strong id="ringPercent">0%</strong><span>of limit</span></div>
           </div>
         </div>
-        <div class="today-count-row"><span id="todayCount" class="today-count">0</span><span class="today-unit">puffs</span></div>
+        <div class="today-count-row"><span id="todayCount" class="today-count" aria-live="polite" aria-atomic="true">0</span><span class="today-unit">puffs</span></div>
         <div id="limitCaption" class="hero-caption">Your daily count updates as you record events.</div>
         <div class="hero-actions">
-          <button id="addPuffButton" class="add-puff-button" type="button">
+          <button id="addPuffButton" class="add-puff-button" type="button" data-record-puff>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             <span>Record puff</span>
           </button>
@@ -79,14 +85,14 @@
         <article class="stat-card"><div class="stat-heading"><span class="stat-icon icon-green">◷</span><span class="stat-label">TIME SINCE LAST</span></div><strong id="sinceLastPuff" class="stat-value stat-value-small">—</strong><span id="lastPuffFoot" class="stat-foot">New events only</span></article>
       </section>
 
-      <section class="section-block">
+      <section id="insights" class="section-block">
         <div class="section-heading"><div><p class="eyebrow">YOUR PATTERN</p><h2>Usage trends</h2></div><span class="section-meta">Local time</span></div>
         <div class="panel trend-panel">
           <div class="chart-heading"><div><strong>Last 7 days</strong><span>Daily totals</span></div><strong id="sevenDayTotal" class="chart-total">0</strong></div>
-          <div id="chart7" class="chart-container" role="img" aria-label="Puff totals for the last seven days"></div>
+          <div id="chart7" class="chart-container" role="group" aria-label="Puff totals for the last seven days"></div>
           <div class="chart-divider"></div>
           <div class="chart-heading"><div><strong>Last 30 days</strong><span>Daily trend</span></div><strong id="thirtyDayTotal" class="chart-total">0</strong></div>
-          <div id="chart30" class="chart-container chart-container-30" role="img" aria-label="Puff totals for the last thirty days"></div>
+          <div id="chart30" class="chart-container chart-container-30" role="group" aria-label="Puff totals for the last thirty days"></div>
         </div>
       </section>
 
@@ -102,7 +108,7 @@
         </article>
       </section>
 
-      <section class="section-block budget-section">
+      <section id="spending" class="section-block budget-section">
         <div class="section-heading"><div><p class="eyebrow">MONEY & SPENDING</p><h2>Monthly budget</h2></div><span id="budgetMonthLabel" class="section-meta">This month</span></div>
         <div class="panel budget-panel">
           <div class="budget-summary">
@@ -117,7 +123,7 @@
         </div>
       </section>
 
-      <section class="section-block">
+      <section id="history" class="section-block">
         <div class="section-heading"><div><p class="eyebrow">CURRENT POD</p><h2>Pod management</h2></div><span id="currentPodLabel" class="section-meta">Pod 1</span></div>
         <div class="panel pod-panel">
           <div class="pod-summary"><div><span class="muted-copy">Current pod usage</span><strong id="podUsageLarge">0 puffs</strong></div><div class="pod-symbol" aria-hidden="true">◉</div></div>
@@ -132,7 +138,7 @@
         <p class="legacy-note" id="legacyNote" hidden>Older imported totals are aggregate records. They have no individual timestamps and cannot be edited as individual puffs.</p>
       </section>
 
-      <section class="section-block">
+      <section id="data" class="section-block">
         <div class="section-heading"><div><p class="eyebrow">REPLACEMENT RECORDS</p><h2>Pod history</h2></div><span class="section-meta">Oldest data preserved</span></div>
         <div id="podHistoryList" class="panel history-panel"><p class="muted-copy empty-state">No pod replacements recorded yet.</p></div>
       </section>
@@ -152,9 +158,27 @@
         </div>
       </section>
 
-      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">⌑</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.1</span></footer>
+      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">⌑</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.2</span></footer>
     </main>
   </div>
+
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <a class="nav-item is-active" href="#today" data-nav-target="today" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Today</span>
+    </a>
+    <a class="nav-item" href="#insights" data-nav-target="insights">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h17M8 15l4-4 3 2 5-6"/></svg><span>Trends</span>
+    </a>
+    <button id="quickAddPuffButton" class="nav-record" type="button" data-record-puff aria-label="Record puff">
+      <span class="nav-record-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Record</span>
+    </button>
+    <a class="nav-item" href="#spending" data-nav-target="spending">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20m5-16H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Spend</span>
+    </a>
+    <a class="nav-item" href="#history" data-nav-target="history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16M8 5v0m0 7v0m0 7v0"/></svg><span>History</span>
+    </a>
+  </nav>
 
   <dialog id="settingsDialog" class="app-dialog">
     <form id="settingsForm" method="dialog">

@@ -4,6 +4,7 @@ import { localDateKey } from './database.js';
 
 export const $ = id => document.getElementById(id);
 let shownEventCount = 20;
+let previousChartSignature = null;
 
 function element(tag, className = '', text = null) {
   const node = document.createElement(tag);
@@ -188,8 +189,16 @@ export function renderApp(state) {
   const counts = getCounts(state);
   const activePod = getActivePod(state);
   const lastEvent = getLastEvent(state);
+  const todayNode = $('todayCount');
+  const nextTodayCount = counts.today.toLocaleString();
+  const countChanged = todayNode.textContent !== nextTodayCount;
   $('todayDate').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-  $('todayCount').textContent = counts.today.toLocaleString();
+  todayNode.textContent = nextTodayCount;
+  if (countChanged) {
+    todayNode.classList.remove('is-updated');
+    void todayNode.offsetWidth;
+    todayNode.classList.add('is-updated');
+  }
   $('lifetimeCount').textContent = counts.lifetime.toLocaleString();
   $('currentPodCount').textContent = counts.currentPod.toLocaleString();
   $('podsUsedCount').textContent = counts.podsUsed.toLocaleString();
@@ -202,10 +211,13 @@ export function renderApp(state) {
   renderDailyRing(state, counts.today);
   const seven = getDailySeries(state, 7);
   const thirty = getDailySeries(state, 30);
+  const chartSignature = JSON.stringify([seven, thirty]);
+  const animateCharts = previousChartSignature !== null && previousChartSignature !== chartSignature;
+  previousChartSignature = chartSignature;
   $('sevenDayTotal').textContent = seven.reduce((sum, item) => sum + item.total, 0).toLocaleString();
   $('thirtyDayTotal').textContent = thirty.reduce((sum, item) => sum + item.total, 0).toLocaleString();
-  renderBarChart($('chart7'), seven);
-  renderBarChart($('chart30'), thirty, { compact: true });
+  renderBarChart($('chart7'), seven, { animate: animateCharts });
+  renderBarChart($('chart30'), thirty, { compact: true, animate: animateCharts });
   renderPeakHours(state);
   renderEvents(state);
   renderPodHistory(state);

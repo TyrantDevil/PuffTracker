@@ -1,16 +1,16 @@
-# Puff Tracker 1.1 — Update guide
+# Puff Tracker 1.2 update guide
 
-This release adds a monthly budget and manual expense ledger. It is designed to update the existing `TyrantDevil/PuffTracker` GitHub Pages repository without changing its URL.
+This update refreshes the iPhone interface, adds clearer chart axes and section navigation, and lets the owner choose when an installed PWA takes a service-worker update. It keeps the existing GitHub Pages URL and IndexedDB schema.
 
 ## Before updating
 
-1. Open Puff Tracker on the iPhone.
-2. Export a JSON backup from **Backup & restore** and save it in Files.
+1. Open Puff Tracker on the iPhone while online.
+2. Export a JSON backup and save it to Files.
 3. Do not delete Safari website data, the Home Screen app, or IndexedDB.
 
-## Files changed in this release
+## Files to replace or add
 
-Replace these files at the same paths in the existing repository:
+Replace these files at the same paths in `TyrantDevil/PuffTracker`:
 
 ```text
 index.html
@@ -21,51 +21,46 @@ README.md
 UPDATE-GUIDE.md
 css/styles.css
 js/app.js
-js/backup.js
+js/charts.js
 js/database.js
-js/puff-engine.js
-js/settings.js
-js/statistics.js
 js/ui.js
 tests/smoke-test.mjs
 ```
 
-The `assets/`, `js/charts.js`, and `js/migration.js` files are unchanged. Keep them in the repository.
+Add these new browser test files:
 
-## GitHub update
+```text
+tests/browser-test.html
+tests/browser-test.js
+```
 
-### Recommended: GitHub Desktop
+Keep the existing `assets/`, `.gitignore`, `.nojekyll`, `js/backup.js`, `js/migration.js`, `js/puff-engine.js`, `js/settings.js`, and `js/statistics.js` files. Do not add `AI-HANDOFF.md`, personal JSON, JSON backups, or CSV exports to the public repository.
 
-1. Download and extract the complete `puff-tracker-pwa.zip`.
-2. Open GitHub Desktop and select **File → Clone repository**.
-3. Clone `TyrantDevil/PuffTracker` to your computer.
-4. Copy the *contents* of the extracted `puff-tracker` folder into the cloned repository folder, allowing the operating system to replace files with the same names. Do not create a nested `puff-tracker/puff-tracker` folder.
-5. Review the changed files in GitHub Desktop.
-6. Commit with message `Add monthly budget and expense tracking`.
-7. Click **Push origin**.
+## GitHub Desktop deployment
 
-### GitHub website alternative
+1. Open GitHub Desktop and clone the existing repository `TyrantDevil/PuffTracker` if it is not already cloned.
+2. Copy the contents of the delivered `PuffTracker-v1.2` folder into the clone's repository root. Allow the files above to be replaced and add the two new browser test files. Do not create a nested `PuffTracker-v1.2` folder.
+3. Review the changed-file list. Keep the existing remote, `main` branch ruleset, and Pages deployment settings.
+4. Commit as `Release Puff Tracker 1.2 iPhone interface and offline updates`.
+5. Choose **Push origin**. The repository's existing Pages deployment should publish from `main`.
+6. Open the repository's **Actions** tab and wait for the Pages deployment to finish successfully.
+7. On iPhone Safari, open `https://tyrantdevil.github.io/PuffTracker/` while online, then close all Puff Tracker Safari tabs and fully close the installed app. Reopen the Home Screen app and verify existing totals, events, pod history, budget, and settings. The v1.1 app has no update prompt, so this one-time close/reopen lets its waiting v3 worker take over. After v1.2 is active, later releases can use **Update ready → Refresh**.
 
-For each changed file, open it in the repository, select the pencil **Edit this file** action, replace its contents with the matching file from the extracted project, and commit. For a binary/asset replacement, use **Add file → Upload files**. Do not upload any personal `JUULTracker.json`, backup JSON, or CSV export.
+## Data and update behavior
 
-## Verify deployment
+- `puff-tracker-local` stays the database name and IndexedDB remains schema version 1. The release does not clear the database or replace it during an update.
+- The database recovery path also normalizes older valid snapshots before restoring them. This retains the additional recovery fix present on the current GitHub `main` branch.
+- Cache version changes to `puff-tracker-shell-v3`. The new app shell installs alongside the active one. For this first v1.1-to-v1.2 update, close old app clients so the waiting v3 worker can take over; the old v1.1 UI cannot display a Refresh prompt. The v1.2 app can show **Update ready** and activate later waiting workers after the owner taps **Refresh**.
+- An offline device keeps using its current cached release. It needs an online visit to download and install the update.
+- Existing legacy aggregate totals, event timestamps, pod records, expenses, and settings keep their current meanings. No historical event times are synthesized.
+- Browser checks use a new database named `puff-tracker-test-<random token>`. They do not open the regular tracker database. Offline behavior still needs the manual Airplane Mode check on an iPhone.
 
-1. Open the repository's **Actions** tab and wait for the Pages deployment to finish successfully.
-2. Open `https://tyrantdevil.github.io/PuffTracker/` in Safari.
-3. Close and reopen the installed Home Screen app while online. The service worker cache name is bumped to `puff-tracker-shell-v2`, which makes the browser install the updated app shell.
-4. Check that the old puff totals still appear.
+## Run checks
 
-## New monthly budget feature
+With Node.js 20 or later, run the dependency-free smoke suite:
 
-- Open **Settings** to set a monthly budget in INR.
-- Choose **Add expense** in the Monthly budget section to add an amount, category, date, and optional note.
-- Expenses and pod purchases recorded during pod replacement are both included in weekly and current-month totals.
-- Do not log the same pod purchase twice: the pod replacement form already records its cost when supplied.
-- Recent manual expense rows can be removed. The removal saves a local recovery snapshot first.
-- The monthly target is a preference; it is not a hard spending limit.
+```bash
+npm test
+```
 
-## Storage compatibility
-
-This release extends the existing IndexedDB state with optional `expenses` and `settings.monthlyBudgetPaise` fields. Existing version-1 local records and backups are accepted and normalized with an empty expense list and no monthly budget. Puff events, imported aggregate counts, pod history, and pod purchases are not intentionally reset or migrated into invented timestamps.
-
-The app remains local-first. GitHub Pages hosts the application code only; expense records and budgets remain in IndexedDB on the iPhone. Export JSON backups regularly.
+For browser integration checks, open `tests/browser-test.html` from the deployed HTTPS site or a `localhost` server. The page loads Puff Tracker in an isolated database and checks tap counting, queued taps, transaction rollback, aggregate import, and the installed offline shell cache.

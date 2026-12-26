@@ -1,4 +1,4 @@
-import { getState, listSnapshots } from './database.js';
+import { DB_NAME, getState, listSnapshots } from './database.js';
 import { recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent, addExpense, deleteExpense } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
 import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
@@ -10,6 +10,8 @@ let currentState = null;
 let pendingRestore = null;
 let pendingRestoreKind = null;
 let serialQueue = Promise.resolve();
+let serviceWorkerRegistration = null;
+let reloadAfterControllerChange = false;
 
 function enqueue(task) {
   serialQueue = serialQueue.then(task).catch(async error => {
@@ -28,6 +30,42 @@ async function refreshState() {
 
 function closeAllDialogs() {
   document.querySelectorAll('dialog[open]').forEach(dialog => closeDialog(dialog));
+}
+
+function updateConnectionStatus() {
+  const status = $('connectionStatus');
+  const offline = !navigator.onLine;
+  const testDatabase = DB_NAME.startsWith('puff-tracker-test-');
+  status.classList.toggle('is-offline', offline);
+  status.classList.toggle('is-test', testDatabase);
+  status.lastChild.textContent = testDatabase
+    ? (offline ? 'Test data · offline' : 'Isolated test data')
+    : (offline ? 'Offline · local data' : 'Local only');
+}
+
+function setActiveNavigation(id) {
+  document.querySelectorAll('[data-nav-target]').forEach(link => {
+    const active = link.dataset.navTarget === id;
+    link.classList.toggle('is-active', active);
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+}
+
+function bindNavigation() {
+  const links = [...document.querySelectorAll('[data-nav-target]')];
+  links.forEach(link => link.addEventListener('click', () => setActiveNavigation(link.dataset.navTarget)));
+  if (!('IntersectionObserver' in window)) return;
+
+  const observer = new IntersectionObserver(entries => {
+    const visible = entries.filter(entry => entry.isIntersecting)
+      .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+    if (visible) setActiveNavigation(visible.target.id);
+  }, { rootMargin: '-12% 0px -65% 0px', threshold: [0, 0.15, 0.4, 0.7] });
+  links.forEach(link => {
+    const section = document.getElementById(link.dataset.navTarget);
+    if (section) observer.observe(section);
+  });
 }
 
 function moneyToPaise(value) {
@@ -63,11 +101,16 @@ async function handleImportFile(file) {
 }
 
 function bindEvents() {
-  $('addPuffButton').addEventListener('click', () => enqueue(async () => {
-    currentState = await recordPuff();
-    renderApp(currentState);
-    toast('Puff entry saved on this device.');
-  }));
+  // Both the dashboard and the fixed tab-bar action go through one delegated listener.
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-record-puff]');
+    if (!button) return;
+    enqueue(async () => {
+      currentState = await recordPuff();
+      renderApp(currentState);
+      toast('Puff entry saved on this device.');
+    });
+  });
 
   $('undoButton').addEventListener('click', () => enqueue(async () => {
     if (!currentState?.events.length) return;
@@ -238,15 +281,40 @@ async function registerServiceWorker() {
   }
   if (!('serviceWorker' in navigator)) return;
   try {
-    await navigator.serviceWorker.register('./service-worker.js', { scope: './' });
+    serviceWorkerRegistration = await navigator.serviceWorker.register('./service-worker.js', { scope: './' });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloadAfterControllerChange) window.location.reload();
+    });
+    if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) showUpdateNotice();
+    serviceWorkerRegistration.addEventListener('updatefound', () => {
+      const installing = serviceWorkerRegistration.installing;
+      installing?.addEventListener('statechange', () => {
+        if (installing.state === 'installed' && navigator.serviceWorker.controller) showUpdateNotice();
+      });
+    });
   } catch (error) {
     console.warn('Offline app-shell registration failed:', error);
-    $('connectionStatus').lastChild.textContent = 'Online mode';
   }
+}
+
+function showUpdateNotice() {
+  if (serviceWorkerRegistration?.waiting) $('updateNotice').hidden = false;
+}
+
+function applyWaitingUpdate() {
+  const waiting = serviceWorkerRegistration?.waiting;
+  if (!waiting) return;
+  reloadAfterControllerChange = true;
+  waiting.postMessage({ type: 'SKIP_WAITING' });
 }
 
 async function boot() {
   bindEvents();
+  bindNavigation();
+  updateConnectionStatus();
+  window.addEventListener('online', updateConnectionStatus);
+  window.addEventListener('offline', updateConnectionStatus);
+  $('applyUpdateButton').addEventListener('click', applyWaitingUpdate);
   await refreshState();
   await registerServiceWorker();
   window.setInterval(async () => {

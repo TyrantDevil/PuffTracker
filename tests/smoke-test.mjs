@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { createDefaultState, validateAppState, localDateKey } from '../js/database.js';
-import { parseLegacyJSON } from '../js/migration.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../js/database.js';
+import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
 import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary } from '../js/statistics.js';
+
+assert.equal(DB_NAME, 'puff-tracker-local', 'Node tests use the production DB name only as a constant; they never open it.');
 
 const legacy = {
   date: '2026-12-26',
@@ -19,11 +22,16 @@ assert.equal(parsed.legacy.dailyTotals['2026-12-26'], 4);
 assert.equal(parsed.legacy.dailyTotals['2026-12-25'], 5);
 assert.equal(parsed.legacy.podHistory.length, 1);
 assert.equal('events' in parsed, false, 'legacy aggregates must not be converted into timestamped events');
+assert.equal((await validateBackupObject(legacy)).kind, 'legacy');
 
 const state = createDefaultState();
+const testToday = localDateKey();
+const testTimestamp = new Date().toISOString();
+const testDailyTotals = { ...parsed.legacy.dailyTotals, [testToday]: 4 };
+if (testToday !== '2026-12-25') testDailyTotals['2026-12-25'] = 5;
 state.legacy = {
   lifetimePuffs: parsed.legacy.lifetimePuffs,
-  dailyTotals: parsed.legacy.dailyTotals,
+  dailyTotals: testDailyTotals,
   podHistory: parsed.legacy.podHistory,
   podsUsed: parsed.legacy.podsUsed
 };
@@ -33,9 +41,9 @@ state.pods[0].id = 'pod-imported-current';
 state.activePodId = 'pod-imported-current';
 state.events.push({
   id: 'event-test-1',
-  timestamp: '2026-12-26T05:30:00.000Z',
-  createdAt: '2026-12-26T05:30:00.000Z',
-  localDate: '2026-12-26',
+  timestamp: testTimestamp,
+  createdAt: testTimestamp,
+  localDate: testToday,
   podId: state.activePodId
 });
 assert.equal(validateAppState(state), true);
@@ -45,9 +53,14 @@ assert.deepEqual(getCounts(state), { today: 5, lifetime: 121, currentPod: 13, po
 assert.equal(countPuffs(state, '2026-12-25'), 5);
 assert.equal(getCurrentPodPuffs(state), 13);
 assert.equal(getPeakHours(state).length, 1);
-assert.equal(getDailySeries(state, 7).length, 7);
-assert.equal(getDailySeries(state, 30).length, 30);
+assert.equal(getDailySeries(state, 7, new Date(2026, 11, 26)).length, 7);
+assert.equal(getDailySeries(state, 30, new Date(2026, 11, 26)).length, 30);
 assert.equal(localDateKey(new Date(2026, 11, 26)), '2026-12-26');
+
+const yearBoundary = getDailySeries(createDefaultState(), 3, new Date(2026, 0, 1));
+assert.deepEqual(yearBoundary.map(item => item.date), ['2025-12-30', '2025-12-31', '2026-01-01']);
+const leapDay = parseLegacyJSON({ date: '2028-02-29', daily_puffs: 2 });
+assert.equal(leapDay.legacy.dailyTotals['2028-02-29'], 2);
 
 // Older local states/backups remain valid and are normalized with budget defaults on read.
 const oldStateShape = createDefaultState();
@@ -59,18 +72,34 @@ const budgetState = createDefaultState();
 budgetState.settings.monthlyBudgetPaise = 150000; // ₹1,500
 budgetState.expenses.push({
   id: 'expense-test-1', category: 'Accessories', note: 'Example', amountPaise: 25000,
-  localDate: localDateKey(), occurredAt: new Date().toISOString()
+  localDate: '2026-12-26', occurredAt: '2026-12-26T12:00:00.000Z'
 });
 budgetState.podPurchases.push({
   id: 'purchase-test-1', podId: budgetState.activePodId, podNumber: 1, amountPaise: 30000,
-  localDate: localDateKey(), purchasedAt: new Date().toISOString()
+  localDate: '2026-12-25', purchasedAt: '2026-12-25T12:00:00.000Z'
+});
+budgetState.expenses.push({
+  id: 'expense-old-month', category: 'Other', note: '', amountPaise: 90000,
+  localDate: '2026-11-30', occurredAt: '2026-11-30T12:00:00.000Z'
 });
 assert.equal(validateAppState(budgetState), true);
-const spend = getSpendSummary(budgetState);
+const spend = getSpendSummary(budgetState, new Date(2026, 11, 26));
+assert.equal(spend.weeklyPaise, 55000);
 assert.equal(spend.monthlyPaise, 55000);
 assert.equal(spend.remainingPaise, 95000);
 assert.equal(spend.budgetPercent, 37);
 
 assert.throws(() => parseLegacyJSON({ date: '2026-02-30', daily_puffs: 0 }), /YYYY-MM-DD/);
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /whole number/);
-console.log('Puff Tracker smoke tests passed, including monthly budget and expense validation.');
+assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
+
+const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+assert.match(serviceWorker, /puff-tracker-shell-v3/, 'the static asset cache version must be bumped for this release');
+const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
+assert.ok(shellMatch, 'service worker must declare its app shell');
+const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
+for (const path of shellFiles) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `cached app-shell file exists: ${path}`);
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 'app shell must not load remote scripts or styles');
+
+console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, and app-shell integrity.');

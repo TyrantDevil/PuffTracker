@@ -1,4 +1,7 @@
-export const DB_NAME = 'puff-tracker-local';
+const testDatabaseToken = new URLSearchParams(globalThis.location?.search ?? '').get('testDb');
+export const DB_NAME = /^pt-[0-9a-f]{32}$/i.test(testDatabaseToken ?? '')
+  ? `puff-tracker-test-${testDatabaseToken}`
+  : 'puff-tracker-local';
 export const DB_VERSION = 1;
 const MAIN_KEY = 'main';
 const SNAPSHOT_LIMIT = 12;

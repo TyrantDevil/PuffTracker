@@ -1,4 +1,4 @@
-const CACHE_NAME = 'puff-tracker-shell-v2';
+const CACHE_NAME = 'puff-tracker-shell-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -23,8 +23,11 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.addAll(APP_SHELL);
-    await self.skipWaiting();
   })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', event => {
@@ -43,6 +46,8 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     if (request.mode === 'navigate') {
+      const cachedPage = await cache.match(request, { ignoreSearch: true }) || await cache.match('./index.html');
+      if (cachedPage) return cachedPage;
       try {
         const response = await fetch(request);
         if (response.ok) cache.put('./index.html', response.clone());
