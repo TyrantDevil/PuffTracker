@@ -484,7 +484,7 @@
           <button class="preset-chip" type="button" data-budget-preset="2000">₹2,000</button>
           <button class="preset-chip" type="button" data-budget-preset="3000">₹3,000</button>
         </div>
-        <label class="field-label" for="budgetPromptInput">Monthly budget <span>INR</span></label>
+        <label class="field-label" for="budgetPromptInput">Monthly budget <span>₹</span></label>
         <input id="budgetPromptInput" class="form-input" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 2000" required>
       </div>
       <div class="dialog-actions">
@@ -566,7 +566,7 @@
         <details id="settingsSectionPodBudget" class="settings-section">
           <summary class="settings-section-summary"><span class="settings-summary-title"><span aria-hidden="true">💰 </span>Pod cost &amp; budget</span></summary>
           <div class="settings-section-body">
-            <label class="field-label" for="defaultCostInput">Default cost per pod <span>INR · optional (used for Saved jar)</span></label>
+            <label class="field-label" for="defaultCostInput">Default cost per pod <span>₹ · optional (used for Saved jar)</span></label>
             <input id="defaultCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="e.g. 250">
             <div class="two-field-row">
               <div>
@@ -578,7 +578,7 @@
                 <input id="puffsPerPodInput" class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="200">
               </div>
             </div>
-            <label class="field-label" for="monthlyBudgetInput">Monthly spending budget <span>INR · optional · 0 disables</span></label>
+            <label class="field-label" for="monthlyBudgetInput">Monthly spending budget <span>₹ · optional · 0 disables</span></label>
             <input id="monthlyBudgetInput" class="form-input" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 2000">
           </div>
         </details>
@@ -624,7 +624,7 @@
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">📦 </span>POD MANAGEMENT</p><h2>Replace current pod?</h2></div><button class="dialog-close" type="button" data-close="podDialog" aria-label="Close">×</button></div>
       <div class="dialog-body">
         <p id="podDialogCopy" class="dialog-copy">The current pod will be archived with its recorded 💨 puff count. The new pod starts at zero.</p>
-        <label class="field-label" for="podCostInput">Cost of new pod <span>INR · leave blank if unknown</span></label>
+        <label class="field-label" for="podCostInput">Cost of new pod <span>₹ · leave blank if unknown</span></label>
         <input id="podCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Optional cost">
       </div>
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="podDialog">Cancel</button><button class="primary-button" type="submit">Confirm replacement</button></div>
@@ -636,7 +636,7 @@
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">💰 </span>MONTHLY BUDGET</p><h2 id="expenseDialogTitle">Add expense</h2></div><button class="dialog-close" type="button" data-close="expenseDialog" aria-label="Close">×</button></div>
       <div class="dialog-body">
         <input id="editExpenseId" type="hidden">
-        <label class="field-label" for="expenseAmountInput">Amount <span>INR</span></label>
+        <label class="field-label" for="expenseAmountInput">Amount <span>₹</span></label>
         <input id="expenseAmountInput" class="form-input" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 250" required>
         <label class="field-label" for="expenseCategoryInput">Category</label>
         <select id="expenseCategoryInput" class="form-input"><option value="Pod purchase">Pod purchase</option><option value="E-liquid">E-liquid</option><option value="Device">Device</option><option value="Accessories">Accessories</option><option value="Other">Other</option></select>
@@ -702,16 +702,10 @@
         <p class="dialog-copy">Steps your daily puff target linearly from your starting count down to 0 on your quit date.</p>
         <label class="field-label" for="planStartPuffsInput">Starting daily puffs</label>
         <input id="planStartPuffsInput" class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="e.g. 60" required>
-        <div class="two-field-row">
-          <div>
-            <label class="field-label" for="planStartDateInput">Start date</label>
-            <input id="planStartDateInput" class="form-input" type="date" required>
-          </div>
-          <div>
-            <label class="field-label" for="planQuitDateInput">Quit date</label>
-            <input id="planQuitDateInput" class="form-input" type="date" required>
-          </div>
-        </div>
+        <label class="field-label" for="planStartDateInput">Start date</label>
+        <input id="planStartDateInput" class="form-input" type="date" required>
+        <label class="field-label" for="planQuitDateInput">Quit date</label>
+        <input id="planQuitDateInput" class="form-input" type="date" required>
       </div>
       <div class="dialog-actions edit-actions">
         <button id="disableQuitPlanButton" class="danger-button" type="button">Remove plan</button>
