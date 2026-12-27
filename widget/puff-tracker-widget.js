@@ -187,9 +187,9 @@ function buildWidget(status, errorMessage = null) {
   }
 
   const count = Number(status?.todayPuffs ?? 0);
-  const limit = Number.isSafeInteger(status?.dailyLimit) && status.dailyLimit > 0 ? status.dailyLimit : null;
-  const ratio = limit ? count / limit : 0;
-  const accent = limit && count >= limit ? COLORS.coral : (limit && ratio >= 0.75 ? COLORS.gold : COLORS.mint);
+  const limit = Number.isSafeInteger(status?.dailyLimit) && status.dailyLimit >= 0 ? status.dailyLimit : null;
+  const ratio = limit === null ? 0 : (limit === 0 ? (count > 0 ? 1 : 0) : count / limit);
+  const accent = limit !== null && count >= limit && (limit > 0 || count > 0) ? COLORS.coral : (limit && ratio >= 0.75 ? COLORS.gold : COLORS.mint);
 
   const countRow = w.addStack();
   countRow.bottomAlignContent();

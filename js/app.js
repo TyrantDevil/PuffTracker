@@ -150,9 +150,14 @@ function updateConnectionStatus() {
   const testDatabase = DB_NAME.startsWith('puff-tracker-test-');
   status.classList.toggle('is-offline', offline);
   status.classList.toggle('is-test', testDatabase);
-  status.lastChild.textContent = testDatabase
-    ? (offline ? 'Test data · offline' : 'Isolated test data')
+  const fullLabel = testDatabase
+    ? (offline ? 'Offline · isolated test data' : 'Isolated test data')
     : (offline ? 'Offline · local data' : 'Local only');
+  status.setAttribute('aria-label', fullLabel);
+  status.title = fullLabel;
+  status.lastChild.textContent = testDatabase
+    ? (offline ? 'Offline · test' : 'Test data')
+    : (offline ? 'Offline' : 'Local only');
 }
 
 function maybePromptMonthlyBudget() {
@@ -623,6 +628,7 @@ function bindEvents() {
     if (!plan) return;
     currentState = await updateQuitPlan({ ...plan, paused: !plan.paused });
     applyRender(currentState);
+    scheduleSync();
     toast(currentState.settings.quitPlan.paused ? 'Quit plan paused.' : 'Quit plan resumed.');
   }));
   $('quitPlanForm').addEventListener('submit', event => {
@@ -636,6 +642,7 @@ function bindEvents() {
       currentState = await updateQuitPlan({ enabled: true, paused: false, startDailyPuffs, startDate, quitDate });
       closeDialog($('quitPlanDialog'));
       applyRender(currentState);
+      scheduleSync();
       toast('Step-down quit plan saved.');
     });
   });
@@ -643,6 +650,7 @@ function bindEvents() {
     currentState = await updateQuitPlan(null);
     closeDialog($('quitPlanDialog'));
     applyRender(currentState);
+    scheduleSync();
     toast('Step-down quit plan removed.');
   }));
 

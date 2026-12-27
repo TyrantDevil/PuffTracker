@@ -118,29 +118,36 @@ async function findActivePodIdAt(db, timestampISO) {
   return open ? open.id : null;
 }
 
-function formatStatusFromRows(dateKey, countRow, limitRow, activePod) {
+function formatStatusFromRows(dateKey, countRow, limitRow, sourceRow, legacyRow, activePod) {
   let dailyLimit = null;
   if (limitRow && limitRow.value !== null && limitRow.value !== '') {
     const parsed = Number(limitRow.value);
-    if (Number.isSafeInteger(parsed) && parsed > 0) dailyLimit = parsed;
+    if (Number.isSafeInteger(parsed) && parsed >= 0) dailyLimit = parsed;
   }
+  const legacyCount = legacyRow && legacyRow.value ? Math.max(0, Number(legacyRow.value) || 0) : 0;
+  const dailyLimitSource = sourceRow?.value || (dailyLimit !== null ? 'manual' : 'none');
   return {
     date: dateKey,
-    todayPuffs: Number(countRow?.count ?? 0),
+    todayPuffs: Number(countRow?.count ?? 0) + legacyCount,
     dailyLimit,
+    dailyLimitSource,
     dailyLimitUpdatedAt: limitRow?.updated_at ?? null,
     activePod: activePod ? { id: activePod.id, number: activePod.number } : null
   };
 }
 
 async function getDailyStatus(db, dateKey) {
-  // Single batched D1 round-trip instead of 3 sequential queries
-  const [countRes, limitRes, podRes] = await db.batch([
+  // Single batched D1 round-trip
+  const [countRes, limitRes, sourceRes, legacyRes, podRes] = await db.batch([
     db.prepare('SELECT COUNT(*) AS count FROM events WHERE local_date = ? AND deleted_at IS NULL').bind(dateKey),
     db.prepare('SELECT value, updated_at FROM settings WHERE key = ?').bind('daily_limit'),
+    db.prepare('SELECT value FROM settings WHERE key = ?').bind('daily_limit_source'),
+    db.prepare('SELECT value FROM settings WHERE key = ?').bind(`legacy_date:${dateKey}`),
     db.prepare('SELECT id, number, started_at FROM pods WHERE ended_at IS NULL ORDER BY number DESC LIMIT 1')
   ]);
-  return formatStatusFromRows(dateKey, countRes.results?.[0], limitRes.results?.[0], podRes.results?.[0]);
+  return formatStatusFromRows(
+    dateKey, countRes.results?.[0], limitRes.results?.[0], sourceRes.results?.[0], legacyRes.results?.[0], podRes.results?.[0]
+  );
 }
 
 async function upsertEvent(db, ev) {
@@ -225,7 +232,7 @@ export default {
         const source = body.source === 'widget' ? 'widget' : 'app';
         const explicitPodId = isValidId(body.podId) ? body.podId : null;
 
-        const [insertRes, countRes, limitRes, podRes] = await env.DB.batch([
+        const [insertRes, countRes, limitRes, sourceRes, legacyRes, podRes] = await env.DB.batch([
           env.DB.prepare(
             `INSERT OR IGNORE INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
              VALUES (
@@ -241,11 +248,15 @@ export default {
           ).bind(id, timestamp, nowISO, localDate, explicitPodId, timestamp, timestamp, mood, note, source, nowISO),
           env.DB.prepare('SELECT COUNT(*) AS count FROM events WHERE local_date = ? AND deleted_at IS NULL').bind(localDate),
           env.DB.prepare('SELECT value, updated_at FROM settings WHERE key = ?').bind('daily_limit'),
+          env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind('daily_limit_source'),
+          env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(`legacy_date:${localDate}`),
           env.DB.prepare('SELECT id, number, started_at FROM pods WHERE ended_at IS NULL ORDER BY number DESC LIMIT 1')
         ]);
 
         const duplicate = (insertRes.meta?.changes ?? 0) === 0;
-        const status = formatStatusFromRows(localDate, countRes.results?.[0], limitRes.results?.[0], podRes.results?.[0]);
+        const status = formatStatusFromRows(
+          localDate, countRes.results?.[0], limitRes.results?.[0], sourceRes.results?.[0], legacyRes.results?.[0], podRes.results?.[0]
+        );
         return jsonResponse(request, env, { ok: true, duplicate, eventId: id, ...status }, duplicate ? 200 : 201);
       }
 
@@ -337,23 +348,33 @@ export default {
           await upsertEvent(env.DB, ev);
         }
 
-        // 4. Merge daily limit if client sent a newer timestamp.
+        // 4. Store today's legacy aggregate count (if provided) so widget total matches app exactly.
+        const syncDateKey = isValidDateKey(body.localDate) ? body.localDate : localDateKeyForOffset(new Date(), Number(body.tzOffsetMinutes ?? 0));
+        if (Number.isSafeInteger(body.todayLegacyPuffs) && body.todayLegacyPuffs >= 0 && body.todayLegacyPuffs <= 1000000) {
+          await env.DB.prepare(
+            'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)'
+          ).bind(`legacy_date:${syncDateKey}`, String(body.todayLegacyPuffs), nowISO).run();
+        }
+
+        // 5. Merge effective daily limit (manual OR step-down plan) if client sent a newer or equal update.
         if (body.dailyLimit !== undefined && isValidIso(body.dailyLimitUpdatedAt)) {
           const validLimit = body.dailyLimit === null
             || (Number.isSafeInteger(body.dailyLimit) && body.dailyLimit >= 0 && body.dailyLimit <= 100000);
           if (validLimit) {
             const clientLimitUpdated = new Date(body.dailyLimitUpdatedAt).toISOString();
             const currentRow = await env.DB.prepare('SELECT updated_at FROM settings WHERE key = ?').bind('daily_limit').first();
-            if (!currentRow || Date.parse(clientLimitUpdated) > (Date.parse(currentRow.updated_at || '') || 0)) {
-              const serialized = body.dailyLimit === null || body.dailyLimit === 0 ? '' : String(body.dailyLimit);
-              await env.DB.prepare(
-                'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)'
-              ).bind('daily_limit', serialized, clientLimitUpdated).run();
+            if (!currentRow || Date.parse(clientLimitUpdated) >= (Date.parse(currentRow.updated_at || '') || 0)) {
+              const serialized = body.dailyLimit === null ? '' : String(body.dailyLimit);
+              const limitSource = body.dailyLimitSource === 'plan' || body.dailyLimitSource === 'manual' ? body.dailyLimitSource : (body.dailyLimit === null ? 'none' : 'manual');
+              await env.DB.batch([
+                env.DB.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').bind('daily_limit', serialized, clientLimitUpdated),
+                env.DB.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').bind('daily_limit_source', limitSource, clientLimitUpdated)
+              ]);
             }
           }
         }
 
-        // 5. Return authoritative events & daily limit back to client.
+        // 6. Return authoritative events & daily limit back to client.
         const allEvents = await env.DB.prepare(
           'SELECT id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at FROM events ORDER BY timestamp ASC'
         ).all();

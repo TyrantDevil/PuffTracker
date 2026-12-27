@@ -383,9 +383,11 @@ function renderBudget(state, spend) {
       : `${formatRupees(spend.monthlyPaise)} spent of ${formatRupees(budget)} this month`);
   $('budgetMeterPercent').textContent = percent === null ? '—' : `${percent}%`;
   const circumference = 2 * Math.PI * 42;
-  $('budgetMeterProgress').setAttribute('stroke-dasharray', String(circumference));
-  $('budgetMeterProgress').setAttribute('stroke-dashoffset', String(circumference * (1 - cappedPercent / 100)));
-  $('budgetMeterProgress').setAttribute('stroke', percent !== null && percent >= 100 ? '#FF7A7A' : (percent !== null && percent >= 80 ? '#FFC857' : '#7CF5C8'));
+  const meterEl = $('budgetMeterProgress');
+  meterEl.setAttribute('stroke-dasharray', String(circumference));
+  meterEl.setAttribute('stroke-dashoffset', String(circumference * (1 - cappedPercent / 100)));
+  meterEl.classList.toggle('is-over', percent !== null && percent >= 100);
+  meterEl.classList.toggle('is-near', percent !== null && percent >= 80 && percent < 100);
   $('monthlyBudgetProgressFill').style.width = `${cappedPercent}%`;
   $('monthlyBudgetProgress').setAttribute('aria-valuenow', String(cappedPercent));
   $('monthlyBudgetProgress').classList.toggle('over-budget', percent !== null && percent >= 100);

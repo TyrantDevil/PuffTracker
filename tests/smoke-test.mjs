@@ -4,7 +4,7 @@ import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../
 import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
 import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges } from '../js/features.js';
-import { normalizeSyncUrl, findActivePodIdForTimestamp, applyServerSync } from '../js/sync.js';
+import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 
 assert.equal(DB_NAME, 'puff-tracker-local', 'Node tests use the production DB name only as a constant; they never open it.');
 
@@ -207,7 +207,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v17/, 'the static asset cache version must be bumped for this release');
+assert.match(serviceWorker, /puff-tracker-shell-v21/, 'the static asset cache version must be bumped for this release');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -227,9 +227,14 @@ assert.match(html, /data-haptic-for="undoButton"/, 'Undo button must use a real-
 assert.match(html, /data-haptic-for="addExpenseButton"/, 'Add expense button must use a real-tap switch overlay');
 assert.match(html, /data-haptic-for="changePodButton"/, 'Pod button must use a real-tap switch overlay');
 
-// Verify >=16px input font-size rule in CSS so iOS never zooms on focus.
+// Verify >=16px input font-size rule and clipping fixes in CSS/HTML.
 const css = readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
 assert.match(css, /\.form-input\s*\{[^}]*font-size:\s*16px;/, 'form inputs must be at least 16px on iPhone');
+assert.doesNotMatch(css, /\.tap-ripple-host\s*\{[^}]*overflow\s*:\s*hidden/, 'tap-ripple-host must never set overflow: hidden (clips floating + button)');
+assert.match(css, /\.tap-ripple-layer\s*\{[^}]*overflow\s*:\s*hidden/, 'ripple must clip inside its own dedicated layer');
+assert.match(css, /\.dialog-close:focus-visible\s*\{[^}]*outline-offset:\s*-\d+px/, 'dialog close focus ring must render inside the button');
+assert.match(css, /\.icon-button\s*\{[^}]*flex:\s*0\s+0\s+40px/, 'settings gear button must stay a 40x40 square');
+assert.match(html, /<circle cx="12" cy="12" r="3"\/>/, 'settings gear icon must use a centered symmetric circle hub');
 
 // Sync helpers: HTTPS enforcement, active-pod-at-timestamp assignment, and tombstone handling.
 assert.equal(normalizeSyncUrl('https://my-worker.example.workers.dev/'), 'https://my-worker.example.workers.dev');
@@ -274,5 +279,26 @@ const resurrectAttempt = applyServerSync(syncState, {
 });
 assert.equal(resurrectAttempt.addedCount, 0);
 assert.equal(syncState.events.length, 1);
+
+// Step-down plan effective limit & todayLegacyPuffs must be included in sync payload,
+// and server plan echo must never overwrite manual settings.dailyLimit.
+const planSyncState = createDefaultState();
+planSyncState.settings.dailyLimit = 70;
+planSyncState.settings.quitPlan = {
+  enabled: true, paused: false, startDate: '2026-12-27', quitDate: '2027-01-27', startDailyPuffs: 100
+};
+planSyncState.legacy.dailyTotals['2026-12-27'] = 4;
+const payload = buildSyncPayload(planSyncState, new Date(2026, 11, 27, 12, 0));
+assert.equal(payload.dailyLimit, 100, 'active step-down plan target should sync to widget');
+assert.equal(payload.dailyLimitSource, 'plan');
+assert.equal(payload.todayLegacyPuffs, 4);
+applyServerSync(planSyncState, {
+  serverTime: '2026-12-27T12:00:00.000Z',
+  dailyLimit: 100,
+  dailyLimitSource: 'plan',
+  dailyLimitUpdatedAt: '2026-12-27T12:00:00.000Z',
+  events: []
+});
+assert.equal(planSyncState.settings.dailyLimit, 70, 'manual dailyLimit must remain preserved when plan is active');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, and app-shell integrity.');

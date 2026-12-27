@@ -127,25 +127,44 @@ export function playSoftClick(type = 'tap', enabled = true, playOnSilent = undef
 function spawnTapRipple(el, event) {
   if (!el || typeof window === 'undefined') return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  const rect = el.getBoundingClientRect();
+  // For the floating bottom-bar Record button, clip the ripple strictly inside
+  // the circular '+' icon so the button itself NEVER gets overflow: hidden.
+  const host = el.classList.contains('nav-record')
+    ? (el.querySelector('.nav-record-icon') || el)
+    : el;
+  const rect = host.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   const x = event && Number.isFinite(event.clientX) && event.clientX > 0 ? event.clientX - rect.left : rect.width / 2;
   const y = event && Number.isFinite(event.clientY) && event.clientY > 0 ? event.clientY - rect.top : rect.height / 2;
   const size = Math.max(rect.width, rect.height) * 1.55;
+
+  if (getComputedStyle(host).position === 'static') host.classList.add('tap-ripple-host');
+  let layer = host.querySelector(':scope > .tap-ripple-layer');
+  if (!layer) {
+    layer = document.createElement('span');
+    layer.className = 'tap-ripple-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    host.append(layer);
+  }
+
   const ripple = document.createElement('span');
   ripple.className = 'tap-ripple';
   ripple.style.width = `${size}px`;
   ripple.style.height = `${size}px`;
   ripple.style.left = `${x - size / 2}px`;
   ripple.style.top = `${y - size / 2}px`;
-  if (getComputedStyle(el).position === 'static') el.classList.add('tap-ripple-host');
-  el.append(ripple);
+  layer.append(ripple);
+
+  const cleanup = () => {
+    ripple.remove();
+    if (layer && layer.childElementCount === 0) layer.remove();
+  };
   const anim = ripple.animate([
     { transform: 'scale(0.14)', opacity: 0.62 },
     { transform: 'scale(1.42)', opacity: 0 }
   ], { duration: 480, easing: 'cubic-bezier(0.18, 0.82, 0.28, 1)', fill: 'forwards' });
-  anim.onfinish = () => ripple.remove();
-  anim.oncancel = () => ripple.remove();
+  anim.onfinish = cleanup;
+  anim.oncancel = cleanup;
 }
 
 function bindOverlay(wrap) {

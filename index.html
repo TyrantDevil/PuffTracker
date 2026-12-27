@@ -27,9 +27,9 @@
         </div>
       </div>
       <div class="top-actions">
-        <span id="connectionStatus" class="status-pill"><span class="status-dot"></span>On device</span>
+        <span id="connectionStatus" class="status-pill"><span class="status-dot"></span>Local only</span>
         <button id="settingsButton" class="icon-button" type="button" aria-label="Settings" title="Settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z"/><path d="m19.4 13.5 1.1.9-1.1 1.9-1.4-.5a7.7 7.7 0 0 1-1.3.8l-.2 1.5h-2.2l-.3-1.5a7.7 7.7 0 0 1-1.5 0l-.7 1.4-2-.8.2-1.5a7.5 7.5 0 0 1-1.1-1.1l-1.5.2-.8-2 1.3-.8a7.7 7.7 0 0 1 0-1.5l-1.3-.8.8-2 1.5.2a7.5 7.5 0 0 1 1.1-1.1l-.2-1.5 2-.8.7 1.4a7.7 7.7 0 0 1 1.5 0l.3-1.5h2.2l.2 1.5a7.7 7.7 0 0 1 1.3.8l1.4-.5 1.1 1.9-1.1.9a7.7 7.7 0 0 1 0 1.6Z"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         </button>
       </div>
     </header>
@@ -444,7 +444,7 @@
         </section>
       </div>
 
-      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">🔒</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.9.4</span></footer>
+      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">🔒</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.9.5</span></footer>
     </main>
   </div>
 
@@ -518,7 +518,7 @@
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">⚙️ </span>PREFERENCES</p><h2>Settings</h2></div><button class="dialog-close" type="button" data-close="settingsDialog" aria-label="Close">×</button></div>
       <div class="dialog-body">
         <details id="settingsSectionDaily" class="settings-section" open>
-          <summary class="settings-section-summary"><span aria-hidden="true">🎯 </span>Daily target &amp; feel</summary>
+          <summary class="settings-section-summary"><span class="settings-summary-title"><span aria-hidden="true">🎯 </span>Daily target &amp; feel</span></summary>
           <div class="settings-section-body">
             <label class="field-label" for="dailyLimitInput">Daily puff limit <span>puffs · 0 disables the ring target</span></label>
             <input id="dailyLimitInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="e.g. 40">
@@ -564,7 +564,7 @@
         </details>
 
         <details id="settingsSectionPodBudget" class="settings-section">
-          <summary class="settings-section-summary"><span aria-hidden="true">💰 </span>Pod cost &amp; budget</summary>
+          <summary class="settings-section-summary"><span class="settings-summary-title"><span aria-hidden="true">💰 </span>Pod cost &amp; budget</span></summary>
           <div class="settings-section-body">
             <label class="field-label" for="defaultCostInput">Default cost per pod <span>INR · optional (used for Saved jar)</span></label>
             <input id="defaultCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="e.g. 250">
@@ -584,7 +584,7 @@
         </details>
 
         <details id="settingsSectionNicotine" class="settings-section">
-          <summary class="settings-section-summary"><span aria-hidden="true">🧪 </span>Nicotine estimate</summary>
+          <summary class="settings-section-summary"><span class="settings-summary-title"><span aria-hidden="true">🧪 </span>Nicotine estimate</span></summary>
           <div class="settings-section-body">
             <div class="two-field-row">
               <div>
@@ -601,7 +601,7 @@
         </details>
 
         <details id="settingsSectionSync" class="settings-section">
-          <summary class="settings-section-summary"><span aria-hidden="true">☁️ </span>Home Screen widget sync</summary>
+          <summary class="settings-section-summary"><span class="settings-summary-title"><span aria-hidden="true">☁️ </span>Home Screen widget sync</span></summary>
           <div class="settings-section-body">
             <p class="form-help sync-privacy-note">Optional. Enabling sync copies your puff events, pod timeline, and daily limit to your own Cloudflare Worker + D1 server so the Scriptable widget can stay in sync. Leave blank to stay 100% on device.</p>
             <label class="field-label" for="syncUrlInput">Sync API URL <span>HTTPS only · optional</span></label>

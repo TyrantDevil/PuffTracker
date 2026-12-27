@@ -3,6 +3,7 @@
 // When sync URL or token is blank, Puff Tracker stays 100% local and never hits the network.
 
 import { localDateKey } from './database.js';
+import { getEffectiveDailyLimit } from './features.js';
 
 export function normalizeSyncUrl(raw) {
   const value = String(raw ?? '').trim();
@@ -53,14 +54,21 @@ export function findActivePodIdForTimestamp(pods, timestampISO, fallbackPodId = 
   return openPod?.id ?? fallbackPodId;
 }
 
-export function buildSyncPayload(state) {
-  const now = new Date();
+export function buildSyncPayload(state, now = new Date()) {
+  const effective = getEffectiveDailyLimit(state, now);
+  const todayKey = localDateKey(now);
+  const todayLegacyPuffs = Math.max(0, Number(state.legacy?.dailyTotals?.[todayKey] ?? 0) || 0);
+  const limitUpdatedAt = effective.source === 'plan'
+    ? (state.settings.dailyLimitUpdatedAt ?? state.updatedAt ?? now.toISOString())
+    : (state.settings.dailyLimitUpdatedAt ?? state.updatedAt ?? now.toISOString());
   return {
     clientTime: now.toISOString(),
     tzOffsetMinutes: now.getTimezoneOffset(),
-    localDate: localDateKey(now),
-    dailyLimit: state.settings.dailyLimit ?? null,
-    dailyLimitUpdatedAt: state.settings.dailyLimitUpdatedAt ?? state.updatedAt ?? now.toISOString(),
+    localDate: todayKey,
+    todayLegacyPuffs,
+    dailyLimit: effective.limit ?? null,
+    dailyLimitSource: effective.source,
+    dailyLimitUpdatedAt: limitUpdatedAt,
     activePodId: state.activePodId,
     pods: state.pods.map(pod => ({
       id: pod.id,
@@ -169,7 +177,10 @@ export function applyServerSync(draft, serverData) {
     .sort((a, b) => Date.parse(a.deletedAt) - Date.parse(b.deletedAt))
     .slice(-500);
 
-  if (serverData.dailyLimit !== undefined && serverData.dailyLimitUpdatedAt) {
+  // Never overwrite manual settings.dailyLimit with a computed step-down plan target echoed by the server.
+  const localEffective = getEffectiveDailyLimit(draft);
+  const serverLimitIsPlan = serverData.dailyLimitSource === 'plan';
+  if (localEffective.source !== 'plan' && !serverLimitIsPlan && serverData.dailyLimit !== undefined && serverData.dailyLimitUpdatedAt) {
     const serverLimitMs = Date.parse(serverData.dailyLimitUpdatedAt);
     const localLimitMs = draft.settings.dailyLimitUpdatedAt ? Date.parse(draft.settings.dailyLimitUpdatedAt) : 0;
     const validLimit = serverData.dailyLimit === null

@@ -233,6 +233,8 @@ export async function recordBudgetAlert(monthKey, levels) {
 export async function updateQuitPlan(quitPlan) {
   const result = await mutateState(state => {
     state.settings.quitPlan = quitPlan;
+    // Bump limit timestamp so the synced widget receives the updated effective target right away.
+    state.settings.dailyLimitUpdatedAt = new Date().toISOString();
     return true;
   });
   return result.state;
