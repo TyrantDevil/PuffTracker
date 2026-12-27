@@ -4,6 +4,7 @@ import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../
 import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
 import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges } from '../js/features.js';
+import { normalizeSyncUrl, findActivePodIdForTimestamp, applyServerSync } from '../js/sync.js';
 
 assert.equal(DB_NAME, 'puff-tracker-local', 'Node tests use the production DB name only as a constant; they never open it.');
 
@@ -206,21 +207,72 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v16/, 'the static asset cache version must be bumped for this release');
+assert.match(serviceWorker, /puff-tracker-shell-v17/, 'the static asset cache version must be bumped for this release');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
 assert.ok(shellFiles.includes('js/haptics.js'), 'haptics module must be cached in the app shell');
 assert.ok(shellFiles.includes('js/animations.js'), 'animations module must be cached in the app shell');
 assert.ok(shellFiles.includes('js/features.js'), 'features module must be cached in the app shell');
+assert.ok(shellFiles.includes('js/sync.js'), 'sync module must be cached in the app shell');
 for (const path of shellFiles) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `cached app-shell file exists: ${path}`);
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 'app shell must not load remote scripts or styles');
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
+assert.match(html, /maximum-scale=1,user-scalable=no/, 'viewport must prevent accidental pinch/tap zoom on iPhone');
+assert.match(html, /connect-src 'self' https:\/\/\*\.workers\.dev/, 'CSP connect-src must permit Cloudflare Worker sync origin');
 assert.match(html, /data-haptic-for="addPuffButton"/, 'Record button must use a real-tap switch overlay');
 assert.match(html, /data-haptic-for="quickAddPuffButton"/, 'Quick Record button must use a real-tap switch overlay');
 assert.match(html, /data-haptic-for="undoButton"/, 'Undo button must use a real-tap switch overlay');
 assert.match(html, /data-haptic-for="addExpenseButton"/, 'Add expense button must use a real-tap switch overlay');
 assert.match(html, /data-haptic-for="changePodButton"/, 'Pod button must use a real-tap switch overlay');
 
-console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, and app-shell integrity.');
+// Verify >=16px input font-size rule in CSS so iOS never zooms on focus.
+const css = readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
+assert.match(css, /\.form-input\s*\{[^}]*font-size:\s*16px;/, 'form inputs must be at least 16px on iPhone');
+
+// Sync helpers: HTTPS enforcement, active-pod-at-timestamp assignment, and tombstone handling.
+assert.equal(normalizeSyncUrl('https://my-worker.example.workers.dev/'), 'https://my-worker.example.workers.dev');
+assert.equal(normalizeSyncUrl(''), '');
+assert.throws(() => normalizeSyncUrl('http://insecure.example.com'), /HTTPS/);
+
+const podTimeline = [
+  { id: 'pod-1', number: 1, basePuffs: 0, startedAt: '2026-12-01T00:00:00.000Z', endedAt: '2026-12-10T12:00:00.000Z', finalPuffs: 50 },
+  { id: 'pod-2', number: 2, basePuffs: 0, startedAt: '2026-12-10T12:00:00.000Z', endedAt: null, finalPuffs: null }
+];
+assert.equal(findActivePodIdForTimestamp(podTimeline, '2026-12-05T10:00:00.000Z'), 'pod-1');
+assert.equal(findActivePodIdForTimestamp(podTimeline, '2026-12-11T10:00:00.000Z'), 'pod-2');
+
+const syncState = createDefaultState();
+syncState.pods = podTimeline;
+syncState.activePodId = 'pod-2';
+syncState.settings.playOnSilent = true;
+assert.equal(validateAppState(syncState), true);
+const mergeResult = applyServerSync(syncState, {
+  serverTime: '2026-12-27T10:00:00.000Z',
+  dailyLimit: 35,
+  dailyLimitUpdatedAt: '2026-12-27T09:59:00.000Z',
+  events: [
+    { id: 'widget-1', timestamp: '2026-12-05T10:00:00.000Z', createdAt: '2026-12-05T10:00:00.000Z', localDate: '2026-12-05', podId: null, updatedAt: '2026-12-05T10:00:00.000Z' },
+    { id: 'widget-2', timestamp: '2026-12-12T10:00:00.000Z', createdAt: '2026-12-12T10:00:00.000Z', localDate: '2026-12-12', podId: null, updatedAt: '2026-12-12T10:00:00.000Z' }
+  ]
+});
+assert.equal(mergeResult.addedCount, 2);
+assert.equal(syncState.events.find(e => e.id === 'widget-1').podId, 'pod-1');
+assert.equal(syncState.events.find(e => e.id === 'widget-2').podId, 'pod-2');
+assert.equal(syncState.settings.dailyLimit, 35);
+const deleteResult = applyServerSync(syncState, {
+  serverTime: '2026-12-27T10:01:00.000Z',
+  events: [{ id: 'widget-1', deletedAt: '2026-12-27T10:00:30.000Z', updatedAt: '2026-12-27T10:00:30.000Z' }]
+});
+assert.equal(deleteResult.removedCount, 1);
+assert.equal(syncState.events.length, 1);
+// Re-sending the old event must NOT resurrect it after deletion.
+const resurrectAttempt = applyServerSync(syncState, {
+  serverTime: '2026-12-27T10:02:00.000Z',
+  events: [{ id: 'widget-1', timestamp: '2026-12-05T10:00:00.000Z', createdAt: '2026-12-05T10:00:00.000Z', localDate: '2026-12-05', podId: 'pod-1', updatedAt: '2026-12-05T10:00:00.000Z' }]
+});
+assert.equal(resurrectAttempt.addedCount, 0);
+assert.equal(syncState.events.length, 1);
+
+console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, and app-shell integrity.');

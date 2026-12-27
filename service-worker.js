@@ -1,4 +1,4 @@
-const CACHE_NAME = 'puff-tracker-shell-v16';
+const CACHE_NAME = 'puff-tracker-shell-v17';
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const APP_SHELL = [
   './js/haptics.js',
   './js/animations.js',
   './js/features.js',
+  './js/sync.js',
   './js/ui.js',
   './assets/icon.svg',
   './assets/icon-180.png',

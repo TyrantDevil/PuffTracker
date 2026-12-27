@@ -268,22 +268,22 @@ export function squishButton(buttonEl) {
   if (!buttonEl || prefersReducedMotion() || typeof buttonEl.animate !== 'function') return;
   buttonEl.animate([
     { transform: 'scale(1)' },
-    { transform: 'scale(0.89)', offset: 0.32 },
-    { transform: 'scale(1.04)', offset: 0.7 },
+    { transform: 'scale(0.85)', offset: 0.30 },
+    { transform: 'scale(1.055)', offset: 0.70 },
     { transform: 'scale(1)' }
-  ], { duration: 280, easing: 'cubic-bezier(0.2, 0.85, 0.3, 1)' });
+  ], { duration: 290, easing: 'cubic-bezier(0.18, 0.86, 0.28, 1)' });
 }
 
 export function quickShake(el) {
   if (!el || prefersReducedMotion() || typeof el.animate !== 'function') return;
   el.animate([
     { transform: 'translateX(0px)' },
-    { transform: 'translateX(-4px)', offset: 0.18 },
-    { transform: 'translateX(4px)', offset: 0.38 },
-    { transform: 'translateX(-3px)', offset: 0.6 },
-    { transform: 'translateX(2px)', offset: 0.8 },
+    { transform: 'translateX(-6.5px)', offset: 0.16 },
+    { transform: 'translateX(6.5px)', offset: 0.34 },
+    { transform: 'translateX(-4.5px)', offset: 0.56 },
+    { transform: 'translateX(3px)', offset: 0.78 },
     { transform: 'translateX(0px)' }
-  ], { duration: 300, easing: 'ease-out' });
+  ], { duration: 310, easing: 'ease-out' });
 }
 
 export function launchConfetti(originEl = null) {

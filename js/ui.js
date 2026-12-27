@@ -705,12 +705,36 @@ export function syncSettingsInputs(state) {
   syncLimitPresets(state.settings.dailyLimit ?? 0);
   $('hapticsEnabledInput').checked = state.settings.hapticsEnabled !== false;
   $('soundEnabledInput').checked = state.settings.soundEnabled !== false;
+  $('playOnSilentInput').checked = Boolean(state.settings.playOnSilent);
   $('defaultCostInput').value = state.settings.defaultPodCostPaise === null ? '' : (state.settings.defaultPodCostPaise / 100).toFixed(2);
   $('usualDailyPuffsInput').value = state.settings.usualDailyPuffs ?? '';
   $('puffsPerPodInput').value = state.settings.puffsPerPod ?? 200;
   $('podNicotineMgInput').value = state.settings.podNicotineMg ?? '';
   $('podVolumeMlInput').value = state.settings.podVolumeMl ?? 0.7;
   $('monthlyBudgetInput').value = state.settings.monthlyBudgetPaise == null ? '' : (state.settings.monthlyBudgetPaise / 100).toFixed(2);
+  $('syncUrlInput').value = state.settings.syncUrl ?? '';
+  $('syncTokenInput').value = state.settings.syncToken ?? '';
+  updateSyncStatusLabel(state);
+}
+
+export function updateSyncStatusLabel(state, overrideText = null) {
+  const label = $('syncStatusText');
+  if (!label) return;
+  if (overrideText) {
+    label.textContent = overrideText;
+    return;
+  }
+  const hasConfig = Boolean(String(state?.settings?.syncUrl ?? '').trim() && String(state?.settings?.syncToken ?? '').trim());
+  if (!hasConfig) {
+    label.textContent = 'Sync disabled · local only';
+    return;
+  }
+  if (!navigator.onLine) {
+    label.textContent = 'Offline · queued to sync later';
+    return;
+  }
+  const last = state?.meta?.lastSyncedAt;
+  label.textContent = last ? `Last synced ${new Date(last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Ready · tap Sync now';
 }
 
 export function renderApp(state) {

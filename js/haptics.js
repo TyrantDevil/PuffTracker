@@ -19,6 +19,48 @@ const PATTERNS = {
 
 let autoSwitchCounter = 0;
 let audioCtx = null;
+let audioCompressor = null;
+let audioMasterGain = null;
+let playOnSilentEnabled = false;
+
+export function applyAudioSession(playOnSilent = false) {
+  playOnSilentEnabled = Boolean(playOnSilent);
+  if (typeof navigator === 'undefined' || !('audioSession' in navigator) || !navigator.audioSession) return false;
+  try {
+    const nextType = playOnSilentEnabled ? 'playback' : 'ambient';
+    if (navigator.audioSession.type !== nextType) {
+      navigator.audioSession.type = nextType;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function setPlayOnSilent(enabled = false) {
+  return applyAudioSession(enabled);
+}
+
+function getAudioOutput() {
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtor) return null;
+  if (!audioCtx) {
+    audioCtx = new AudioCtor();
+    audioCompressor = audioCtx.createDynamicsCompressor();
+    audioCompressor.threshold.setValueAtTime(-8, audioCtx.currentTime);
+    audioCompressor.knee.setValueAtTime(6, audioCtx.currentTime);
+    audioCompressor.ratio.setValueAtTime(14, audioCtx.currentTime);
+    audioCompressor.attack.setValueAtTime(0.0015, audioCtx.currentTime);
+    audioCompressor.release.setValueAtTime(0.06, audioCtx.currentTime);
+
+    audioMasterGain = audioCtx.createGain();
+    audioMasterGain.gain.setValueAtTime(0.98, audioCtx.currentTime);
+
+    audioCompressor.connect(audioMasterGain);
+    audioMasterGain.connect(audioCtx.destination);
+  }
+  return { ctx: audioCtx, dest: audioCompressor };
+}
 
 function detectIOSWebKit() {
   if (typeof navigator === 'undefined') return false;
@@ -32,28 +74,51 @@ export function isHapticsSupported() {
   return typeof navigator.vibrate === 'function' || detectIOSWebKit();
 }
 
-export function playSoftClick(type = 'tap', enabled = true) {
+export function playSoftClick(type = 'tap', enabled = true, playOnSilent = undefined) {
   if (!enabled || typeof window === 'undefined') return;
-  const AudioCtor = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtor) return;
+  if (playOnSilent !== undefined) applyAudioSession(playOnSilent);
+  else if (playOnSilentEnabled) applyAudioSession(true);
   try {
-    if (!audioCtx) audioCtx = new AudioCtor();
-    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    const freqMap = { tap: 520, light: 560, puff: 420, medium: 360, undo: 300, limit: 660, alert: 480, success: 740, error: 220 };
-    const startFreq = freqMap[type] ?? 520;
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(startFreq * 0.62, now + 0.032);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(type === 'puff' || type === 'limit' ? 0.055 : 0.035, now + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.045);
+    const output = getAudioOutput();
+    if (!output) return;
+    const { ctx, dest } = output;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const now = ctx.currentTime;
+
+    const isStrong = type === 'puff' || type === 'limit' || type === 'medium' || type === 'alert' || type === 'error';
+    const bodyPeak = isStrong ? 0.96 : 0.82;
+    const speakerPeak = isStrong ? 0.86 : 0.68;
+
+    // Layer 1: Low-mid thump body near full scale (protected by DynamicsCompressorNode)
+    const bodyOsc = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    const freqMap = { tap: 540, light: 600, puff: 440, medium: 380, undo: 310, limit: 720, alert: 520, success: 780, error: 240 };
+    const startFreq = freqMap[type] ?? 540;
+    bodyOsc.type = isStrong ? 'triangle' : 'sine';
+    bodyOsc.frequency.setValueAtTime(startFreq, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(startFreq * 0.52, now + 0.036);
+    bodyGain.gain.setValueAtTime(0.0001, now);
+    bodyGain.gain.linearRampToValueAtTime(bodyPeak, now + 0.0025);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(dest);
+    bodyOsc.start(now);
+    bodyOsc.stop(now + 0.048);
+
+    // Layer 2: Short 2-3 kHz transient that tiny iPhone speakers carry loudly
+    const hiOsc = ctx.createOscillator();
+    const hiGain = ctx.createGain();
+    const hiStart = type === 'limit' || type === 'success' ? 2850 : (type === 'undo' || type === 'error' ? 2150 : 2550);
+    hiOsc.type = 'sine';
+    hiOsc.frequency.setValueAtTime(hiStart, now);
+    hiOsc.frequency.exponentialRampToValueAtTime(hiStart * 0.72, now + 0.019);
+    hiGain.gain.setValueAtTime(0.0001, now);
+    hiGain.gain.linearRampToValueAtTime(speakerPeak, now + 0.0018);
+    hiGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+    hiOsc.connect(hiGain);
+    hiGain.connect(dest);
+    hiOsc.start(now);
+    hiOsc.stop(now + 0.028);
   } catch {
     // Audio playback is optional and may be blocked before first gesture.
   }
@@ -66,7 +131,7 @@ function spawnTapRipple(el, event) {
   if (!rect.width || !rect.height) return;
   const x = event && Number.isFinite(event.clientX) && event.clientX > 0 ? event.clientX - rect.left : rect.width / 2;
   const y = event && Number.isFinite(event.clientY) && event.clientY > 0 ? event.clientY - rect.top : rect.height / 2;
-  const size = Math.max(rect.width, rect.height) * 1.15;
+  const size = Math.max(rect.width, rect.height) * 1.55;
   const ripple = document.createElement('span');
   ripple.className = 'tap-ripple';
   ripple.style.width = `${size}px`;
@@ -76,9 +141,9 @@ function spawnTapRipple(el, event) {
   if (getComputedStyle(el).position === 'static') el.classList.add('tap-ripple-host');
   el.append(ripple);
   const anim = ripple.animate([
-    { transform: 'scale(0.18)', opacity: 0.42 },
-    { transform: 'scale(1.1)', opacity: 0 }
-  ], { duration: 420, easing: 'cubic-bezier(0.2, 0.8, 0.28, 1)', fill: 'forwards' });
+    { transform: 'scale(0.14)', opacity: 0.62 },
+    { transform: 'scale(1.42)', opacity: 0 }
+  ], { duration: 480, easing: 'cubic-bezier(0.18, 0.82, 0.28, 1)', fill: 'forwards' });
   anim.onfinish = () => ripple.remove();
   anim.oncancel = () => ripple.remove();
 }
@@ -220,9 +285,9 @@ export function syncHapticOverlays(enabled = true) {
   });
 }
 
-export function triggerHaptic(type = 'light', enabled = true, { soundEnabled = false, rippleEl = null, event = null } = {}) {
+export function triggerHaptic(type = 'light', enabled = true, { soundEnabled = false, playOnSilent = undefined, rippleEl = null, event = null } = {}) {
   if (rippleEl) spawnTapRipple(rippleEl, event);
-  if (soundEnabled) playSoftClick(type, true);
+  if (soundEnabled) playSoftClick(type, true, playOnSilent);
   if (!enabled) return false;
   if (typeof navigator === 'undefined') return false;
   if (typeof navigator.vibrate !== 'function') return false;

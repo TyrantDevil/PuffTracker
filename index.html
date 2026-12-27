@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#1B1530">
   <meta name="description" content="Private, offline-first personal usage tracker stored on this device.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Puff Tracker">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.workers.dev; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Puff Tracker</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
@@ -444,7 +444,7 @@
         </section>
       </div>
 
-      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">🔒</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.9.2</span></footer>
+      <footer class="app-footer"><span class="footer-lock" aria-hidden="true">🔒</span><span>Private by design · No account · No analytics</span><span id="appVersion">Puff Tracker 1.9.4</span></footer>
     </main>
   </div>
 
@@ -472,19 +472,21 @@
 
   <!-- Focused Monthly Budget Prompt (first Spend visit or new month) -->
   <dialog id="budgetPromptDialog" class="app-dialog" aria-label="Set monthly budget">
-    <form id="budgetPromptForm" method="dialog">
+    <form id="budgetPromptForm" class="dialog-form" method="dialog">
       <div class="dialog-heading">
         <div><p class="eyebrow"><span aria-hidden="true">💰 </span>MONTHLY BUDGET</p><h2 id="budgetPromptTitle">Set your monthly budget</h2></div>
         <button class="dialog-close" type="button" data-close="budgetPromptDialog" aria-label="Close">×</button>
       </div>
-      <p id="budgetPromptCopy" class="dialog-copy">Choose a target for this month so your Money jar fills accurately and alerts you at 50%, 80%, and 100%.</p>
-      <div class="budget-chips" role="group" aria-label="Quick monthly budget options">
-        <button class="preset-chip" type="button" data-budget-preset="1000">₹1,000</button>
-        <button class="preset-chip" type="button" data-budget-preset="2000">₹2,000</button>
-        <button class="preset-chip" type="button" data-budget-preset="3000">₹3,000</button>
+      <div class="dialog-body">
+        <p id="budgetPromptCopy" class="dialog-copy">Choose a target for this month so your Money jar fills accurately and alerts you at 50%, 80%, and 100%.</p>
+        <div class="budget-chips" role="group" aria-label="Quick monthly budget options">
+          <button class="preset-chip" type="button" data-budget-preset="1000">₹1,000</button>
+          <button class="preset-chip" type="button" data-budget-preset="2000">₹2,000</button>
+          <button class="preset-chip" type="button" data-budget-preset="3000">₹3,000</button>
+        </div>
+        <label class="field-label" for="budgetPromptInput">Monthly budget <span>INR</span></label>
+        <input id="budgetPromptInput" class="form-input" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 2000" required>
       </div>
-      <label class="field-label" for="budgetPromptInput">Monthly budget <span>INR</span></label>
-      <input id="budgetPromptInput" class="form-input" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 2000" required>
       <div class="dialog-actions">
         <button id="budgetPromptKeepBtn" class="secondary-button" type="button" hidden>Keep current</button>
         <button id="budgetPromptSkipBtn" class="secondary-button" type="button" data-close="budgetPromptDialog">Skip for now</button>
@@ -511,114 +513,164 @@
     <div id="allEventsList" class="fullscreen-events-list"></div>
   </dialog>
 
-  <dialog id="settingsDialog" class="app-dialog">
-    <form id="settingsForm" method="dialog">
+  <dialog id="settingsDialog" class="app-dialog app-dialog-settings">
+    <form id="settingsForm" class="dialog-form" method="dialog">
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">⚙️ </span>PREFERENCES</p><h2>Settings</h2></div><button class="dialog-close" type="button" data-close="settingsDialog" aria-label="Close">×</button></div>
-      <label class="field-label" for="dailyLimitInput">Daily puff limit <span>puffs · 0 disables the ring target</span></label>
-      <input id="dailyLimitInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="e.g. 40">
-      <div class="preset-chips" role="group" aria-label="Quick daily limit presets">
-        <button class="preset-chip" type="button" data-limit-preset="0">Off</button>
-        <button class="preset-chip" type="button" data-limit-preset="20">20</button>
-        <button class="preset-chip" type="button" data-limit-preset="40">40</button>
-        <button class="preset-chip" type="button" data-limit-preset="60">60</button>
-        <button class="preset-chip" type="button" data-limit-preset="100">100</button>
-        <button class="preset-chip" type="button" data-limit-preset="150">150</button>
+      <div class="dialog-body">
+        <details id="settingsSectionDaily" class="settings-section" open>
+          <summary class="settings-section-summary"><span aria-hidden="true">🎯 </span>Daily target &amp; feel</summary>
+          <div class="settings-section-body">
+            <label class="field-label" for="dailyLimitInput">Daily puff limit <span>puffs · 0 disables the ring target</span></label>
+            <input id="dailyLimitInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="e.g. 40">
+            <div class="preset-chips" role="group" aria-label="Quick daily limit presets">
+              <button class="preset-chip" type="button" data-limit-preset="0">Off</button>
+              <button class="preset-chip" type="button" data-limit-preset="20">20</button>
+              <button class="preset-chip" type="button" data-limit-preset="40">40</button>
+              <button class="preset-chip" type="button" data-limit-preset="60">60</button>
+              <button class="preset-chip" type="button" data-limit-preset="100">100</button>
+              <button class="preset-chip" type="button" data-limit-preset="150">150</button>
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <label for="hapticsEnabledInput"><span aria-hidden="true">📳 </span>Haptic feedback</label>
+                <span id="hapticsSupportNote">Real-tap switch feedback on every control.</span>
+              </div>
+              <label class="switch-control" aria-label="Toggle haptic feedback">
+                <input id="hapticsEnabledInput" type="checkbox" checked>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </label>
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <label for="soundEnabledInput"><span aria-hidden="true">🔊 </span>Click sound (max)</label>
+                <span>Loud speaker-tuned tick synthesized locally.</span>
+              </div>
+              <label class="switch-control" aria-label="Toggle click sound">
+                <input id="soundEnabledInput" type="checkbox" checked>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </label>
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <label for="playOnSilentInput"><span aria-hidden="true">🔕 </span>Play on silent</label>
+                <span>Uses playback audio session so clicks sound in Silent mode (may pause music).</span>
+              </div>
+              <label class="switch-control" aria-label="Toggle play click sound on silent">
+                <input id="playOnSilentInput" type="checkbox">
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <details id="settingsSectionPodBudget" class="settings-section">
+          <summary class="settings-section-summary"><span aria-hidden="true">💰 </span>Pod cost &amp; budget</summary>
+          <div class="settings-section-body">
+            <label class="field-label" for="defaultCostInput">Default cost per pod <span>INR · optional (used for Saved jar)</span></label>
+            <input id="defaultCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="e.g. 250">
+            <div class="two-field-row">
+              <div>
+                <label class="field-label" for="usualDailyPuffsInput">Usual daily puffs <span>for Saved jar</span></label>
+                <input id="usualDailyPuffsInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="e.g. 60">
+              </div>
+              <div>
+                <label class="field-label" for="puffsPerPodInput">Puffs per pod <span>default 200</span></label>
+                <input id="puffsPerPodInput" class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="200">
+              </div>
+            </div>
+            <label class="field-label" for="monthlyBudgetInput">Monthly spending budget <span>INR · optional · 0 disables</span></label>
+            <input id="monthlyBudgetInput" class="form-input" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 2000">
+          </div>
+        </details>
+
+        <details id="settingsSectionNicotine" class="settings-section">
+          <summary class="settings-section-summary"><span aria-hidden="true">🧪 </span>Nicotine estimate</summary>
+          <div class="settings-section-body">
+            <div class="two-field-row">
+              <div>
+                <label class="field-label" for="podNicotineMgInput">Pod nicotine (mg/mL) <span>rough guess only</span></label>
+                <input id="podNicotineMgInput" class="form-input" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="e.g. 18 or 50">
+              </div>
+              <div>
+                <label class="field-label" for="podVolumeMlInput">Pod volume (mL) <span>default 0.7 mL</span></label>
+                <input id="podVolumeMlInput" class="form-input" type="number" min="0.1" max="30" step="0.1" inputmode="decimal" placeholder="0.7">
+              </div>
+            </div>
+            <p class="form-help">Nicotine numbers are only a rough guess based on pod strength and puffs per pod — actual intake varies widely and is not a medical measurement.</p>
+          </div>
+        </details>
+
+        <details id="settingsSectionSync" class="settings-section">
+          <summary class="settings-section-summary"><span aria-hidden="true">☁️ </span>Home Screen widget sync</summary>
+          <div class="settings-section-body">
+            <p class="form-help sync-privacy-note">Optional. Enabling sync copies your puff events, pod timeline, and daily limit to your own Cloudflare Worker + D1 server so the Scriptable widget can stay in sync. Leave blank to stay 100% on device.</p>
+            <label class="field-label" for="syncUrlInput">Sync API URL <span>HTTPS only · optional</span></label>
+            <input id="syncUrlInput" class="form-input" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://your-worker.workers.dev">
+            <label class="field-label" for="syncTokenInput">Secret sync token <span>stored locally on this device only</span></label>
+            <input id="syncTokenInput" class="form-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Bearer token">
+            <div class="sync-status-row">
+              <span id="syncStatusText" class="sync-status-text">Sync disabled · local only</span>
+              <button id="syncNowButton" class="event-action" type="button">Sync now</button>
+            </div>
+          </div>
+        </details>
       </div>
-      <div class="toggle-row">
-        <div class="toggle-copy">
-          <label for="hapticsEnabledInput"><span aria-hidden="true">📳 </span>Haptic feedback</label>
-          <span id="hapticsSupportNote">Real-tap switch feedback on every control.</span>
-        </div>
-        <label class="switch-control" aria-label="Toggle haptic feedback">
-          <input id="hapticsEnabledInput" type="checkbox" checked>
-          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-        </label>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-copy">
-          <label for="soundEnabledInput"><span aria-hidden="true">🔊 </span>Soft click sound</label>
-          <span>Subtle tactile audio tick synthesized locally on device.</span>
-        </div>
-        <label class="switch-control" aria-label="Toggle soft click sound">
-          <input id="soundEnabledInput" type="checkbox" checked>
-          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-        </label>
-      </div>
-      <label class="field-label" for="defaultCostInput">Default cost per pod <span>INR · optional (used for Saved jar)</span></label>
-      <input id="defaultCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="e.g. 250">
-      <div class="two-field-row">
-        <div>
-          <label class="field-label" for="usualDailyPuffsInput">Usual daily puffs <span>for Saved jar</span></label>
-          <input id="usualDailyPuffsInput" class="form-input" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="e.g. 60">
-        </div>
-        <div>
-          <label class="field-label" for="puffsPerPodInput">Puffs per pod <span>default 200</span></label>
-          <input id="puffsPerPodInput" class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="200">
-        </div>
-      </div>
-      <label class="field-label" for="monthlyBudgetInput">Monthly spending budget <span>INR · optional · 0 disables</span></label>
-      <input id="monthlyBudgetInput" class="form-input" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 2000">
-      <div class="two-field-row">
-        <div>
-          <label class="field-label" for="podNicotineMgInput">Pod nicotine (mg/mL) <span>rough guess only</span></label>
-          <input id="podNicotineMgInput" class="form-input" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="e.g. 18 or 50">
-        </div>
-        <div>
-          <label class="field-label" for="podVolumeMlInput">Pod volume (mL) <span>default 0.7 mL</span></label>
-          <input id="podVolumeMlInput" class="form-input" type="number" min="0.1" max="30" step="0.1" inputmode="decimal" placeholder="0.7">
-        </div>
-      </div>
-      <p class="form-help">Nicotine numbers are only a rough guess based on pod strength and puffs per pod — actual intake varies widely and is not a medical measurement.</p>
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="settingsDialog">Cancel</button><button class="primary-button" type="submit">Save settings</button></div>
     </form>
   </dialog>
 
   <dialog id="podDialog" class="app-dialog">
-    <form id="podForm" method="dialog">
+    <form id="podForm" class="dialog-form" method="dialog">
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">📦 </span>POD MANAGEMENT</p><h2>Replace current pod?</h2></div><button class="dialog-close" type="button" data-close="podDialog" aria-label="Close">×</button></div>
-      <p id="podDialogCopy" class="dialog-copy">The current pod will be archived with its recorded 💨 puff count. The new pod starts at zero.</p>
-      <label class="field-label" for="podCostInput">Cost of new pod <span>INR · leave blank if unknown</span></label>
-      <input id="podCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Optional cost">
+      <div class="dialog-body">
+        <p id="podDialogCopy" class="dialog-copy">The current pod will be archived with its recorded 💨 puff count. The new pod starts at zero.</p>
+        <label class="field-label" for="podCostInput">Cost of new pod <span>INR · leave blank if unknown</span></label>
+        <input id="podCostInput" class="form-input" type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="Optional cost">
+      </div>
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="podDialog">Cancel</button><button class="primary-button" type="submit">Confirm replacement</button></div>
     </form>
   </dialog>
 
   <dialog id="expenseDialog" class="app-dialog">
-    <form id="expenseForm" method="dialog">
+    <form id="expenseForm" class="dialog-form" method="dialog">
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">💰 </span>MONTHLY BUDGET</p><h2 id="expenseDialogTitle">Add expense</h2></div><button class="dialog-close" type="button" data-close="expenseDialog" aria-label="Close">×</button></div>
-      <input id="editExpenseId" type="hidden">
-      <label class="field-label" for="expenseAmountInput">Amount <span>INR</span></label>
-      <input id="expenseAmountInput" class="form-input" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 250" required>
-      <label class="field-label" for="expenseCategoryInput">Category</label>
-      <select id="expenseCategoryInput" class="form-input"><option value="Pod purchase">Pod purchase</option><option value="E-liquid">E-liquid</option><option value="Device">Device</option><option value="Accessories">Accessories</option><option value="Other">Other</option></select>
-      <label class="field-label" for="expenseDateInput">Expense date</label>
-      <input id="expenseDateInput" class="form-input" type="date" required>
-      <label class="field-label" for="expenseNoteInput">Note <span>Optional · 180 characters</span></label>
-      <input id="expenseNoteInput" class="form-input" type="text" maxlength="180" placeholder="Add a short note">
-      <p class="form-help">Pod costs entered when you replace a pod are already included in spending and the Money jar.</p>
+      <div class="dialog-body">
+        <input id="editExpenseId" type="hidden">
+        <label class="field-label" for="expenseAmountInput">Amount <span>INR</span></label>
+        <input id="expenseAmountInput" class="form-input" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 250" required>
+        <label class="field-label" for="expenseCategoryInput">Category</label>
+        <select id="expenseCategoryInput" class="form-input"><option value="Pod purchase">Pod purchase</option><option value="E-liquid">E-liquid</option><option value="Device">Device</option><option value="Accessories">Accessories</option><option value="Other">Other</option></select>
+        <label class="field-label" for="expenseDateInput">Expense date</label>
+        <input id="expenseDateInput" class="form-input" type="date" required>
+        <label class="field-label" for="expenseNoteInput">Note <span>Optional · 180 characters</span></label>
+        <input id="expenseNoteInput" class="form-input" type="text" maxlength="180" placeholder="Add a short note">
+        <p class="form-help">Pod costs entered when you replace a pod are already included in spending and the Money jar.</p>
+      </div>
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="expenseDialog">Cancel</button><button id="expenseSubmitBtn" class="primary-button" type="submit">Save expense</button></div>
     </form>
   </dialog>
 
   <dialog id="editDialog" class="app-dialog">
-    <form id="editForm" method="dialog">
+    <form id="editForm" class="dialog-form" method="dialog">
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">📝 </span>PUFF ENTRY</p><h2>Edit entry</h2></div><button class="dialog-close" type="button" data-close="editDialog" aria-label="Close">×</button></div>
-      <input id="editEventId" type="hidden">
-      <label class="field-label" for="editTimestampInput">Recorded date and time</label>
-      <input id="editTimestampInput" class="form-input" type="datetime-local" required>
-      <label class="field-label" for="editMoodSelect">Mood / trigger tag <span>optional</span></label>
-      <select id="editMoodSelect" class="form-input">
-        <option value="">No tag</option>
-        <option value="Stress">Stress</option>
-        <option value="Bored">Bored</option>
-        <option value="Social">Social</option>
-        <option value="Habit">Habit</option>
-        <option value="After meal">After meal</option>
-        <option value="Driving">Driving</option>
-        <option value="Other">Other</option>
-      </select>
-      <label class="field-label" for="editNoteInput">Note <span>optional · max 180 characters</span></label>
-      <input id="editNoteInput" class="form-input" type="text" maxlength="180" placeholder="Add a short note">
+      <div class="dialog-body">
+        <input id="editEventId" type="hidden">
+        <label class="field-label" for="editTimestampInput">Recorded date and time</label>
+        <input id="editTimestampInput" class="form-input" type="datetime-local" required>
+        <label class="field-label" for="editMoodSelect">Mood / trigger tag <span>optional</span></label>
+        <select id="editMoodSelect" class="form-input">
+          <option value="">No tag</option>
+          <option value="Stress">Stress</option>
+          <option value="Bored">Bored</option>
+          <option value="Social">Social</option>
+          <option value="Habit">Habit</option>
+          <option value="After meal">After meal</option>
+          <option value="Driving">Driving</option>
+          <option value="Other">Other</option>
+        </select>
+        <label class="field-label" for="editNoteInput">Note <span>optional · max 180 characters</span></label>
+        <input id="editNoteInput" class="form-input" type="text" maxlength="180" placeholder="Add a short note">
+      </div>
       <div class="dialog-actions edit-actions"><button id="deleteEventButton" class="danger-button" type="button">Delete entry</button><button class="primary-button" type="submit">Save entry</button></div>
     </form>
   </dialog>
@@ -628,11 +680,13 @@
       <div><p class="eyebrow"><span aria-hidden="true">🫁 </span>CRAVING SOS</p><h2>60s Breathing Reset</h2></div>
       <button class="dialog-close" type="button" data-close="sosDialog" aria-label="Close">×</button>
     </div>
-    <p class="dialog-copy sos-copy">Cravings usually peak and fade within a few minutes. Follow the calm breathing circle.</p>
-    <div class="sos-stage">
-      <div id="sosCircle" class="sos-circle">
-        <strong id="sosSeconds" class="rounded-num">60</strong>
-        <span id="sosPhase">Ready</span>
+    <div class="dialog-body">
+      <p class="dialog-copy sos-copy">Cravings usually peak and fade within a few minutes. Follow the calm breathing circle.</p>
+      <div class="sos-stage">
+        <div id="sosCircle" class="sos-circle">
+          <strong id="sosSeconds" class="rounded-num">60</strong>
+          <span id="sosPhase">Ready</span>
+        </div>
       </div>
     </div>
     <div class="dialog-actions">
@@ -642,19 +696,21 @@
   </dialog>
 
   <dialog id="quitPlanDialog" class="app-dialog" aria-label="Step-down quit plan">
-    <form id="quitPlanForm" method="dialog">
+    <form id="quitPlanForm" class="dialog-form" method="dialog">
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">🎯 </span>STEP-DOWN PLAN</p><h2>Set quit plan</h2></div><button class="dialog-close" type="button" data-close="quitPlanDialog" aria-label="Close">×</button></div>
-      <p class="dialog-copy">Steps your daily puff target linearly from your starting count down to 0 on your quit date.</p>
-      <label class="field-label" for="planStartPuffsInput">Starting daily puffs</label>
-      <input id="planStartPuffsInput" class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="e.g. 60" required>
-      <div class="two-field-row">
-        <div>
-          <label class="field-label" for="planStartDateInput">Start date</label>
-          <input id="planStartDateInput" class="form-input" type="date" required>
-        </div>
-        <div>
-          <label class="field-label" for="planQuitDateInput">Quit date</label>
-          <input id="planQuitDateInput" class="form-input" type="date" required>
+      <div class="dialog-body">
+        <p class="dialog-copy">Steps your daily puff target linearly from your starting count down to 0 on your quit date.</p>
+        <label class="field-label" for="planStartPuffsInput">Starting daily puffs</label>
+        <input id="planStartPuffsInput" class="form-input" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="e.g. 60" required>
+        <div class="two-field-row">
+          <div>
+            <label class="field-label" for="planStartDateInput">Start date</label>
+            <input id="planStartDateInput" class="form-input" type="date" required>
+          </div>
+          <div>
+            <label class="field-label" for="planQuitDateInput">Quit date</label>
+            <input id="planQuitDateInput" class="form-input" type="date" required>
+          </div>
         </div>
       </div>
       <div class="dialog-actions edit-actions">
@@ -669,15 +725,19 @@
       <div><p class="eyebrow"><span aria-hidden="true">🕒 </span>DAY BREAKDOWN</p><h2 id="dayDetailTitle">—</h2></div>
       <button class="dialog-close" type="button" data-close="dayDetailDialog" aria-label="Close">×</button>
     </div>
-    <p id="dayDetailSummary" class="dialog-copy">—</p>
-    <div id="dayHourlyChart" class="chart-container chart-container-hourly"></div>
-    <p id="dayLegacyNote" class="form-help" hidden>This day includes older imported aggregate totals without individual timestamps.</p>
+    <div class="dialog-body">
+      <p id="dayDetailSummary" class="dialog-copy">—</p>
+      <div id="dayHourlyChart" class="chart-container chart-container-hourly"></div>
+      <p id="dayLegacyNote" class="form-help" hidden>This day includes older imported aggregate totals without individual timestamps.</p>
+    </div>
   </dialog>
 
   <dialog id="confirmDialog" class="app-dialog">
-    <form id="confirmForm" method="dialog">
+    <form id="confirmForm" class="dialog-form" method="dialog">
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">♻️ </span>RESTORE BACKUP</p><h2>Replace local data?</h2></div><button class="dialog-close" type="button" data-close="confirmDialog" aria-label="Close">×</button></div>
-      <p id="confirmMessage" class="dialog-copy">Your current data will be saved to a recovery snapshot before this restore.</p>
+      <div class="dialog-body">
+        <p id="confirmMessage" class="dialog-copy">Your current data will be saved to a recovery snapshot before this restore.</p>
+      </div>
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="confirmDialog">Cancel</button><button id="confirmActionButton" class="primary-button" type="submit">Continue</button></div>
     </form>
   </dialog>

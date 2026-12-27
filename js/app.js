@@ -1,4 +1,4 @@
-import { DB_NAME, getState, listSnapshots, localDateKey } from './database.js';
+import { DB_NAME, getState, listSnapshots, localDateKey, mutateState } from './database.js';
 import {
   recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent,
   addExpense, editExpense, deleteExpense, updateQuitPlan, markBadgesUnlocked,
@@ -8,13 +8,14 @@ import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, reco
 import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
 import {
   $, toast, renderApp, fillPodCost, openEditEntry, openEditExpense, resetExpenseFormForAdd,
-  syncLimitPresets, syncSettingsInputs, triggerRingPulse, popRingEmoji, flashActionFeedback,
+  syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, flashActionFeedback,
   setTrendMode, renderDayDetail, renderMonthExpensesModal
 } from './ui.js';
 import { getCounts, formatRupees, localInputToISO } from './statistics.js';
 import { getEffectiveDailyLimit } from './features.js';
-import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, triggerHaptic } from './haptics.js';
+import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import { animateScreenEnter, squishButton, quickShake, launchConfetti } from './animations.js';
+import { isSyncConfigured, runSync } from './sync.js';
 
 const SCREEN_ORDER = ['today', 'trends', 'spend', 'history'];
 let activeScreenId = 'today';
@@ -30,6 +31,7 @@ let activeMonthModalKey = null;
 let sosTimerId = null;
 let sosSecondsLeft = 60;
 let sosRunning = false;
+let syncDebounceTimer = null;
 
 function enqueue(task) {
   serialQueue = serialQueue.then(task).catch(async error => {
@@ -51,7 +53,7 @@ function applyRender(state) {
     const highest = Math.max(...result.newAlertLevels);
     toast(highest >= 100 ? '🚨 Monthly budget reached!' : `⚠️ You reached ${highest}% of your monthly budget.`, highest >= 100);
     quickShake($('moneyJarCard'));
-    triggerHaptic('alert', hapticsOn(), { soundEnabled: soundOn() });
+    triggerHaptic('alert', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn() });
     recordBudgetAlert(result.monthKey, result.newAlertLevels).then(updated => {
       if (updated) currentState = updated;
     }).catch(() => {});
@@ -60,6 +62,7 @@ function applyRender(state) {
 
 async function refreshState() {
   currentState = await getState();
+  setPlayOnSilent(playOnSilentOn());
   applyRender(currentState);
   return currentState;
 }
@@ -70,6 +73,75 @@ function hapticsOn() {
 
 function soundOn() {
   return currentState?.settings?.soundEnabled !== false;
+}
+
+function playOnSilentOn() {
+  return Boolean(currentState?.settings?.playOnSilent);
+}
+
+async function performSync({ notify = false } = {}) {
+  if (!currentState || !isSyncConfigured(currentState)) {
+    updateSyncStatusLabel(currentState);
+    return null;
+  }
+  updateSyncStatusLabel(currentState, 'Syncing…');
+  const result = await runSync({ getState, mutateState });
+  if (result.ok) {
+    currentState = result.state;
+    applyRender(currentState);
+    updateSyncStatusLabel(currentState);
+    const changes = result.addedCount + result.removedCount + result.updatedCount;
+    if (notify) {
+      toast(changes > 0 || result.limitUpdated
+        ? `☁️ Synced (+${result.addedCount} / -${result.removedCount}).`
+        : '☁️ Already up to date.');
+    } else if (result.addedCount > 0) {
+      toast(`☁️ +${result.addedCount} widget ${result.addedCount === 1 ? 'puff' : 'puffs'} synced.`);
+    }
+  } else if (result.offline) {
+    updateSyncStatusLabel(currentState, 'Offline · queued to sync later');
+    if (notify) toast(result.error || 'Offline. Will sync later.', true);
+  } else if (!result.skipped) {
+    updateSyncStatusLabel(currentState, result.error || 'Sync failed');
+    if (notify) toast(result.error || 'Sync failed.', true);
+  }
+  return result;
+}
+
+function scheduleSync() {
+  if (!currentState || !isSyncConfigured(currentState)) return;
+  window.clearTimeout(syncDebounceTimer);
+  syncDebounceTimer = window.setTimeout(() => {
+    performSync({ notify: false }).catch(() => {});
+  }, 800);
+}
+
+function bindViewportAndZoomGuards() {
+  // Block iOS Safari pinch gestures so PWA behaves like a native Home Screen app.
+  const blockGesture = event => event.preventDefault();
+  document.addEventListener('gesturestart', blockGesture, { passive: false });
+  document.addEventListener('gesturechange', blockGesture, { passive: false });
+  document.addEventListener('gestureend', blockGesture, { passive: false });
+
+  // Track visualViewport so pinned Cancel/Save dialog footers remain visible above the keyboard.
+  const root = document.documentElement;
+  const updateViewportVars = () => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const height = Math.round(vv.height);
+    const offsetTop = Math.round(vv.offsetTop);
+    root.style.setProperty('--vv-height', `${height}px`);
+    root.style.setProperty('--vv-offset-top', `${offsetTop}px`);
+    const keyboardLikelyOpen = window.innerHeight - vv.height > 120;
+    root.toggleAttribute('data-keyboard-open', keyboardLikelyOpen);
+  };
+  updateViewportVars();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', updateViewportVars);
+    window.visualViewport.addEventListener('scroll', updateViewportVars);
+  }
+  window.addEventListener('resize', updateViewportVars);
+  window.addEventListener('orientationchange', () => window.setTimeout(updateViewportVars, 180));
 }
 
 function updateConnectionStatus() {
@@ -179,8 +251,12 @@ function syncSettingsForm() {
   syncSettingsInputs(currentState);
 }
 
-function openSettings({ focusLimit = false, focusUsual = false } = {}) {
+function openSettings({ focusLimit = false, focusUsual = false, openSync = false } = {}) {
   syncSettingsForm();
+  $('settingsSectionDaily').open = focusLimit || (!focusUsual && !openSync);
+  $('settingsSectionPodBudget').open = focusUsual;
+  $('settingsSectionNicotine').open = false;
+  $('settingsSectionSync').open = openSync;
   showDialog($('settingsDialog'));
   enhanceHapticControls($('settingsDialog'));
   if (focusLimit) {
@@ -260,9 +336,10 @@ function bindEvents() {
       const projectedToday = currentState ? getCounts(currentState).today + 1 : 1;
       const hitLimit = Boolean(limit !== null && limit > 0 && projectedToday === limit);
       const overLimit = Boolean(limit !== null && projectedToday > limit);
-      triggerHaptic(hitLimit || overLimit ? 'limit' : 'puff', hapticsOn(), { soundEnabled: soundOn(), rippleEl: recordButton, event });
+      triggerHaptic(hitLimit || overLimit ? 'limit' : 'puff', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn(), rippleEl: recordButton, event });
       squishButton(recordButton);
       quickShake($('dailyRingWrap'));
+      quickShake(document.querySelector('.app-shell'));
       triggerRingPulse();
       const poppedEmoji = popRingEmoji();
       if (hitLimit) launchConfetti($('dailyRingWrap'));
@@ -273,6 +350,7 @@ function bindEvents() {
         lastRecordedEventId = latest?.id ?? null;
         $('tagLastPuffButton').hidden = !lastRecordedEventId;
         applyRender(currentState);
+        scheduleSync();
         const updatedToday = getCounts(currentState).today;
         if (limit !== null && limit > 0 && updatedToday === limit) {
           flashActionFeedback(`${poppedEmoji ?? ''} Daily limit of ${limit.toLocaleString()} reached`.trim());
@@ -291,24 +369,25 @@ function bindEvents() {
     squishButton(control);
     const sound = control.closest('#settingsForm') ? $('soundEnabledInput').checked : soundOn();
     const haptic = control.closest('#settingsForm') ? $('hapticsEnabledInput').checked : hapticsOn();
+    const silent = control.closest('#settingsForm') ? $('playOnSilentInput').checked : playOnSilentOn();
     if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.hasAttribute('data-delete-expense') || control.hasAttribute('data-delete-event')) {
-      triggerHaptic('undo', haptic, { soundEnabled: sound });
+      triggerHaptic('undo', haptic, { soundEnabled: sound, playOnSilent: silent });
       quickShake(control);
       return;
     }
     if (control.hasAttribute('data-limit-preset') || control.hasAttribute('data-budget-preset')) {
-      triggerHaptic('light', haptic, { soundEnabled: sound });
+      triggerHaptic('light', haptic, { soundEnabled: sound, playOnSilent: silent });
       return;
     }
     if (control.type === 'submit') {
-      triggerHaptic(control.closest('#settingsForm') ? 'success' : 'medium', haptic, { soundEnabled: sound });
+      triggerHaptic(control.closest('#settingsForm') ? 'success' : 'medium', haptic, { soundEnabled: sound, playOnSilent: silent });
       return;
     }
     if (control.classList.contains('primary-button') || control.classList.contains('small-primary')) {
-      triggerHaptic('medium', haptic, { soundEnabled: sound });
+      triggerHaptic('medium', haptic, { soundEnabled: sound, playOnSilent: silent });
       return;
     }
-    triggerHaptic('tap', haptic, { soundEnabled: sound });
+    triggerHaptic('tap', haptic, { soundEnabled: sound, playOnSilent: silent });
   });
 
   $('undoButton').addEventListener('click', () => {
@@ -318,6 +397,7 @@ function bindEvents() {
       const result = await undoLastPuff();
       currentState = result.state;
       applyRender(currentState);
+      scheduleSync();
       toast(result.removed ? 'Last puff entry undone.' : 'There are no timestamped puff entries to undo.');
     });
   });
@@ -336,6 +416,7 @@ function bindEvents() {
       currentState = result.state;
       closeDialog($('podDialog'));
       applyRender(currentState);
+      scheduleSync();
       toast(`📦 Pod ${result.newPodNumber} started. Pod ${result.oldPodNumber} archived at ${result.finalPuffs} 💨 puffs.`);
     });
   });
@@ -400,10 +481,17 @@ function bindEvents() {
   $('hapticsEnabledInput').addEventListener('change', event => {
     const enabled = event.target.checked;
     syncHapticOverlays(enabled);
-    if (enabled) triggerHaptic('light', true, { soundEnabled: $('soundEnabledInput').checked });
+    if (enabled) triggerHaptic('light', true, { soundEnabled: $('soundEnabledInput').checked, playOnSilent: $('playOnSilentInput').checked });
   });
   $('soundEnabledInput').addEventListener('change', event => {
-    if (event.target.checked) triggerHaptic('light', $('hapticsEnabledInput').checked, { soundEnabled: true });
+    if (event.target.checked) triggerHaptic('light', $('hapticsEnabledInput').checked, { soundEnabled: true, playOnSilent: $('playOnSilentInput').checked });
+  });
+  $('playOnSilentInput').addEventListener('change', event => {
+    setPlayOnSilent(event.target.checked);
+    if ($('soundEnabledInput').checked) triggerHaptic('light', $('hapticsEnabledInput').checked, { soundEnabled: true, playOnSilent: event.target.checked });
+  });
+  $('syncNowButton').addEventListener('click', () => {
+    performSync({ notify: true }).catch(() => {});
   });
 
   $('addExpenseButton').addEventListener('click', () => {
@@ -477,6 +565,7 @@ function bindEvents() {
     event.preventDefault();
     const hapticsEnabled = $('hapticsEnabledInput').checked;
     const soundEnabled = $('soundEnabledInput').checked;
+    const playOnSilent = $('playOnSilentInput').checked;
     enqueue(async () => {
       currentState = await saveSettingsFromForm({
         dailyLimit: $('dailyLimitInput').value.trim(),
@@ -487,11 +576,16 @@ function bindEvents() {
         podNicotineMg: $('podNicotineMgInput').value.trim(),
         podVolumeMl: $('podVolumeMlInput').value.trim(),
         hapticsEnabled,
-        soundEnabled
+        soundEnabled,
+        playOnSilent,
+        syncUrl: $('syncUrlInput').value.trim(),
+        syncToken: $('syncTokenInput').value.trim()
       });
+      setPlayOnSilent(playOnSilent);
       closeDialog($('settingsDialog'));
       applyRender(currentState);
       toast('Settings saved.');
+      if (isSyncConfigured(currentState)) performSync({ notify: false }).catch(() => {});
     });
   });
 
@@ -564,7 +658,7 @@ function bindEvents() {
     renderDayDetail(currentState, dateKey);
     showDialog($('dayDetailDialog'));
     enhanceHapticControls($('dayDetailDialog'));
-    triggerHaptic('light', hapticsOn(), { soundEnabled: soundOn() });
+    triggerHaptic('light', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn() });
   };
   $('chart7').addEventListener('click', handleBarTap);
   $('chart7').addEventListener('keydown', event => {
@@ -590,6 +684,7 @@ function bindEvents() {
         if (!window.confirm('Delete this timestamped puff entry? The daily and lifetime counts will be recalculated.')) return;
         currentState = await deletePuffEvent(delBtn.dataset.deleteEvent);
         applyRender(currentState);
+        scheduleSync();
         toast('Puff entry deleted.');
       });
     }
@@ -607,6 +702,7 @@ function bindEvents() {
       currentState = await editPuffEvent(eventId, timestamp, { mood, note });
       closeDialog($('editDialog'));
       applyRender(currentState);
+      scheduleSync();
       toast('Puff entry updated.');
     });
   });
@@ -617,6 +713,7 @@ function bindEvents() {
     currentState = await deletePuffEvent(eventId);
     closeDialog($('editDialog'));
     applyRender(currentState);
+    scheduleSync();
     toast('Puff entry deleted.');
   }));
 
@@ -712,6 +809,7 @@ function applyWaitingUpdate() {
 }
 
 async function boot() {
+  bindViewportAndZoomGuards();
   bindEvents();
   bindNavigation();
   initHaptics();
@@ -720,18 +818,27 @@ async function boot() {
     hapticsNote.textContent = 'Real-tap switch haptics on iPhone (iOS 17.4+) and vibration on Android.';
   }
   updateConnectionStatus();
-  window.addEventListener('online', updateConnectionStatus);
-  window.addEventListener('offline', updateConnectionStatus);
+  window.addEventListener('online', () => {
+    updateConnectionStatus();
+    performSync({ notify: false }).catch(() => {});
+  });
+  window.addEventListener('offline', () => {
+    updateConnectionStatus();
+    updateSyncStatusLabel(currentState);
+  });
   $('applyUpdateButton').addEventListener('click', applyWaitingUpdate);
   await refreshState();
   await registerServiceWorker();
+  performSync({ notify: false }).catch(() => {});
   window.setInterval(async () => {
     try { await refreshState(); } catch (error) { console.error(error); }
   }, 30000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refreshState().catch(error => toast(error.message, true));
+    if (!document.hidden) {
+      refreshState().then(() => performSync({ notify: false })).catch(error => toast(error.message, true));
+    }
   });
-  window.addEventListener('focus', () => refreshState().catch(() => {}));
+  window.addEventListener('focus', () => refreshState().then(() => performSync({ notify: false })).catch(() => {}));
 }
 
 boot().catch(error => {

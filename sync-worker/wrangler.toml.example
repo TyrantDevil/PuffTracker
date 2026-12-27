@@ -1,0 +1,17 @@
+name = "puff-tracker-sync"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+# Copy this file to wrangler.toml (which should stay untracked if you add personal IDs).
+# Replace <YOUR_D1_DATABASE_ID> with the ID printed by:
+#   npx wrangler d1 create puff-tracker-db
+
+[[d1_databases]]
+binding = "DB"
+database_name = "puff-tracker-db"
+database_id = "<YOUR_D1_DATABASE_ID>"
+
+[vars]
+ALLOWED_ORIGIN = "https://tyrantdevil.github.io"
+# Never commit SYNC_TOKEN here! Set it via:
+#   npx wrangler secret put SYNC_TOKEN

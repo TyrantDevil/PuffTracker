@@ -43,6 +43,7 @@ export function createDefaultState() {
     expenses: [],
     settings: {
       dailyLimit: null,
+      dailyLimitUpdatedAt: null,
       defaultPodCostPaise: null,
       monthlyBudgetPaise: null,
       usualDailyPuffs: null,
@@ -51,7 +52,10 @@ export function createDefaultState() {
       podVolumeMl: 0.7,
       quitPlan: null,
       hapticsEnabled: true,
-      soundEnabled: true
+      soundEnabled: true,
+      playOnSilent: false,
+      syncUrl: '',
+      syncToken: ''
     },
     meta: {
       lastBackupAt: null,
@@ -60,7 +64,9 @@ export function createDefaultState() {
       unlockedBadges: [],
       budgetConfirmedMonth: null,
       budgetAlertedMonth: null,
-      budgetAlertedLevels: []
+      budgetAlertedLevels: [],
+      lastSyncedAt: null,
+      deletedEvents: []
     }
   };
 }
@@ -75,6 +81,7 @@ function normalizeStateShape(input) {
   if (!state.settings || typeof state.settings !== 'object') state.settings = {};
   if (!Object.hasOwn(state.settings, 'monthlyBudgetPaise')) state.settings.monthlyBudgetPaise = null;
   if (!Object.hasOwn(state.settings, 'dailyLimit')) state.settings.dailyLimit = null;
+  if (!Object.hasOwn(state.settings, 'dailyLimitUpdatedAt')) state.settings.dailyLimitUpdatedAt = null;
   if (!Object.hasOwn(state.settings, 'defaultPodCostPaise')) state.settings.defaultPodCostPaise = null;
   if (!Object.hasOwn(state.settings, 'usualDailyPuffs')) state.settings.usualDailyPuffs = null;
   if (!Object.hasOwn(state.settings, 'puffsPerPod') || !Number.isSafeInteger(state.settings.puffsPerPod) || state.settings.puffsPerPod < 1) state.settings.puffsPerPod = 200;
@@ -83,11 +90,16 @@ function normalizeStateShape(input) {
   if (!Object.hasOwn(state.settings, 'quitPlan')) state.settings.quitPlan = null;
   if (!Object.hasOwn(state.settings, 'hapticsEnabled')) state.settings.hapticsEnabled = true;
   if (!Object.hasOwn(state.settings, 'soundEnabled')) state.settings.soundEnabled = true;
-  if (!state.meta || typeof state.meta !== 'object') state.meta = { lastBackupAt: null, importFingerprints: [], migrationVersion: 1, unlockedBadges: [], budgetConfirmedMonth: null, budgetAlertedMonth: null, budgetAlertedLevels: [] };
+  if (!Object.hasOwn(state.settings, 'playOnSilent')) state.settings.playOnSilent = false;
+  if (!Object.hasOwn(state.settings, 'syncUrl') || typeof state.settings.syncUrl !== 'string') state.settings.syncUrl = '';
+  if (!Object.hasOwn(state.settings, 'syncToken') || typeof state.settings.syncToken !== 'string') state.settings.syncToken = '';
+  if (!state.meta || typeof state.meta !== 'object') state.meta = { lastBackupAt: null, importFingerprints: [], migrationVersion: 1, unlockedBadges: [], budgetConfirmedMonth: null, budgetAlertedMonth: null, budgetAlertedLevels: [], lastSyncedAt: null, deletedEvents: [] };
   if (!Array.isArray(state.meta.unlockedBadges)) state.meta.unlockedBadges = [];
   if (!Object.hasOwn(state.meta, 'budgetConfirmedMonth')) state.meta.budgetConfirmedMonth = null;
   if (!Object.hasOwn(state.meta, 'budgetAlertedMonth')) state.meta.budgetAlertedMonth = null;
   if (!Array.isArray(state.meta.budgetAlertedLevels)) state.meta.budgetAlertedLevels = [];
+  if (!Object.hasOwn(state.meta, 'lastSyncedAt')) state.meta.lastSyncedAt = null;
+  if (!Array.isArray(state.meta.deletedEvents)) state.meta.deletedEvents = [];
   return state;
 }
 
@@ -125,6 +137,12 @@ export function validateAppState(state) {
   if (state.meta.unlockedBadges !== undefined && (!Array.isArray(state.meta.unlockedBadges) || !state.meta.unlockedBadges.every(item => typeof item === 'string'))) return false;
   if (state.settings.hapticsEnabled !== undefined && typeof state.settings.hapticsEnabled !== 'boolean') return false;
   if (state.settings.soundEnabled !== undefined && typeof state.settings.soundEnabled !== 'boolean') return false;
+  if (state.settings.playOnSilent !== undefined && typeof state.settings.playOnSilent !== 'boolean') return false;
+  if (state.settings.dailyLimitUpdatedAt !== undefined && state.settings.dailyLimitUpdatedAt !== null && !Number.isFinite(Date.parse(state.settings.dailyLimitUpdatedAt))) return false;
+  if (state.settings.syncUrl !== undefined && (typeof state.settings.syncUrl !== 'string' || state.settings.syncUrl.length > 300)) return false;
+  if (state.settings.syncToken !== undefined && (typeof state.settings.syncToken !== 'string' || state.settings.syncToken.length > 256)) return false;
+  if (state.meta.lastSyncedAt !== undefined && state.meta.lastSyncedAt !== null && !Number.isFinite(Date.parse(state.meta.lastSyncedAt))) return false;
+  if (state.meta.deletedEvents !== undefined && (!Array.isArray(state.meta.deletedEvents) || state.meta.deletedEvents.length > 2000 || !state.meta.deletedEvents.every(item => item && typeof item.id === 'string' && Number.isFinite(Date.parse(item.deletedAt))))) return false;
   if (state.meta.budgetConfirmedMonth !== undefined && state.meta.budgetConfirmedMonth !== null && typeof state.meta.budgetConfirmedMonth !== 'string') return false;
   if (state.meta.budgetAlertedMonth !== undefined && state.meta.budgetAlertedMonth !== null && typeof state.meta.budgetAlertedMonth !== 'string') return false;
   if (state.meta.budgetAlertedLevels !== undefined && (!Array.isArray(state.meta.budgetAlertedLevels) || !state.meta.budgetAlertedLevels.every(item => Number.isSafeInteger(item)))) return false;
@@ -140,6 +158,7 @@ export function validateAppState(state) {
     if (!isValidDateKey(event.localDate)) return false;
     if (event.mood !== undefined && event.mood !== null && (typeof event.mood !== 'string' || event.mood.length > 24)) return false;
     if (event.note !== undefined && event.note !== null && (typeof event.note !== 'string' || event.note.length > 180)) return false;
+    if (event.updatedAt !== undefined && event.updatedAt !== null && !Number.isFinite(Date.parse(event.updatedAt))) return false;
   }
   const podIds = new Set();
   for (const pod of state.pods) {

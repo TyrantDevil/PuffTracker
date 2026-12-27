@@ -1,11 +1,24 @@
 import { getState, localDateKey, makeId, mutateState, saveSnapshot } from './database.js';
 import { getActivePod, getCurrentPodPuffs } from './statistics.js';
 
+function recordDeletedEvent(state, id) {
+  if (!id) return;
+  if (!Array.isArray(state.meta.deletedEvents)) state.meta.deletedEvents = [];
+  const deletedAt = new Date().toISOString();
+  state.meta.deletedEvents = state.meta.deletedEvents.filter(item => item.id !== id);
+  state.meta.deletedEvents.push({ id, deletedAt });
+  if (state.meta.deletedEvents.length > 500) {
+    state.meta.deletedEvents = state.meta.deletedEvents.slice(-500);
+  }
+}
+
 export async function recordPuff() {
+  const nowISO = new Date().toISOString();
   const event = {
     id: makeId('puff'),
-    timestamp: new Date().toISOString(),
-    createdAt: new Date().toISOString(),
+    timestamp: nowISO,
+    createdAt: nowISO,
+    updatedAt: nowISO,
     localDate: localDateKey(),
     podId: null
   };
@@ -26,6 +39,7 @@ export async function undoLastPuff() {
     if (!state.events.length) return { removed: null };
     const latest = state.events.reduce((best, event) => !best || Date.parse(event.createdAt) > Date.parse(best.createdAt) ? event : best, null);
     state.events = state.events.filter(event => event.id !== latest.id);
+    recordDeletedEvent(state, latest.id);
     return { removed: latest.id };
   });
   return { state: result.state, removed: result.output.removed };
@@ -40,6 +54,7 @@ export async function editPuffEvent(eventId, timestampISO, { mood = undefined, n
     if (Number.isNaN(parsed.getTime())) throw new Error('Choose a valid date and time.');
     event.timestamp = parsed.toISOString();
     event.localDate = localDateKey(parsed);
+    event.updatedAt = new Date().toISOString();
     if (mood !== undefined) {
       const cleaned = typeof mood === 'string' ? mood.trim().slice(0, 24) : '';
       if (cleaned) event.mood = cleaned;
@@ -61,6 +76,7 @@ export async function deletePuffEvent(eventId) {
     const previousLength = state.events.length;
     state.events = state.events.filter(item => item.id !== eventId);
     if (state.events.length === previousLength) throw new Error('This puff entry no longer exists.');
+    recordDeletedEvent(state, eventId);
     return true;
   });
   return result.state;
@@ -158,8 +174,11 @@ export async function deleteExpense(expenseId) {
   return result.state;
 }
 
-export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyBudgetPaise, usualDailyPuffs = null, puffsPerPod = 200, podNicotineMg = null, podVolumeMl = 0.7, hapticsEnabled = true, soundEnabled = true }) {
+export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyBudgetPaise, usualDailyPuffs = null, puffsPerPod = 200, podNicotineMg = null, podVolumeMl = 0.7, hapticsEnabled = true, soundEnabled = true, playOnSilent = false, syncUrl = undefined, syncToken = undefined }) {
   const result = await mutateState(state => {
+    if (state.settings.dailyLimit !== dailyLimit) {
+      state.settings.dailyLimitUpdatedAt = new Date().toISOString();
+    }
     state.settings.dailyLimit = dailyLimit;
     state.settings.defaultPodCostPaise = defaultPodCostPaise;
     state.settings.monthlyBudgetPaise = monthlyBudgetPaise;
@@ -169,6 +188,9 @@ export async function updateSettings({ dailyLimit, defaultPodCostPaise, monthlyB
     state.settings.podVolumeMl = podVolumeMl;
     state.settings.hapticsEnabled = Boolean(hapticsEnabled);
     state.settings.soundEnabled = Boolean(soundEnabled);
+    state.settings.playOnSilent = Boolean(playOnSilent);
+    if (syncUrl !== undefined) state.settings.syncUrl = syncUrl;
+    if (syncToken !== undefined) state.settings.syncToken = syncToken;
     return true;
   });
   return result.state;

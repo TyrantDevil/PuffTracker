@@ -1,0 +1,380 @@
+// Puff Tracker optional sync API (Cloudflare Worker + D1)
+// Security:
+// - HTTPS enforced (localhost allowed for dev)
+// - CORS locked to env.ALLOWED_ORIGIN (e.g. https://tyrantdevil.github.io)
+// - Constant-time Bearer token auth using env.SYNC_TOKEN secret
+// - Per-IP rate limiting backed by D1
+// - Strict input validation & body size cap (256 KB)
+// - Idempotent puff logging by unique event ID (retries never double count)
+// - Widget puffs are automatically assigned to the pod active at that timestamp
+
+const MAX_BODY_BYTES = 256 * 1024;
+const MAX_EVENTS_PER_SYNC = 2500;
+const MAX_PODS_PER_SYNC = 200;
+const MAX_TOMBSTONES_PER_SYNC = 1000;
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_READ = 120;
+const RATE_LIMIT_WRITE = 60;
+
+function corsHeaders(request, env) {
+  const allowed = (env.ALLOWED_ORIGIN || 'https://tyrantdevil.github.io').replace(/\/+$/, '');
+  const origin = request.headers.get('Origin') || '';
+  const headers = {
+    'Vary': 'Origin',
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store'
+  };
+  if (origin === allowed) {
+    headers['Access-Control-Allow-Origin'] = allowed;
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, DELETE, OPTIONS';
+    headers['Access-Control-Allow-Headers'] = 'Authorization, Content-Type';
+    headers['Access-Control-Max-Age'] = '86400';
+  }
+  return headers;
+}
+
+function jsonResponse(request, env, body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...corsHeaders(request, env)
+    }
+  });
+}
+
+function constantTimeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i += 1) diff |= ab[i] ^ bb[i];
+  return diff === 0;
+}
+
+function isValidId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9._:-]{1,120}$/.test(id);
+}
+
+function isValidIso(value) {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function isValidDateKey(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function localDateKeyForOffset(date, tzOffsetMinutes = 0) {
+  const offset = Number.isFinite(tzOffsetMinutes) ? Math.max(-840, Math.min(840, tzOffsetMinutes)) : 0;
+  const shifted = new Date(date.getTime() - offset * 60000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+async function checkRateLimit(env, request, isWrite) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const bucket = `${isWrite ? 'w' : 'r'}:${ip}`;
+  const now = Date.now();
+  const limit = isWrite ? RATE_LIMIT_WRITE : RATE_LIMIT_READ;
+
+  const existing = await env.DB.prepare('SELECT count, window_start FROM rate_limits WHERE bucket = ?').bind(bucket).first();
+  if (!existing || (now - existing.window_start) >= RATE_WINDOW_MS) {
+    await env.DB.prepare(
+      'INSERT OR REPLACE INTO rate_limits (bucket, count, window_start) VALUES (?, 1, ?)'
+    ).bind(bucket, now).run();
+    return true;
+  }
+  if (existing.count >= limit) return false;
+  await env.DB.prepare('UPDATE rate_limits SET count = count + 1 WHERE bucket = ?').bind(bucket).run();
+  return true;
+}
+
+async function readJsonBody(request) {
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_BYTES) throw new Error('Request body exceeds 256 KB limit.');
+  if (!raw.trim()) return {};
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('JSON object body required.');
+  return parsed;
+}
+
+async function findActivePodIdAt(db, timestampISO) {
+  const { results } = await db.prepare('SELECT id, number, started_at, ended_at FROM pods ORDER BY number ASC').all();
+  if (!results || !results.length) return null;
+  const ts = Date.parse(timestampISO);
+  if (Number.isFinite(ts)) {
+    for (const pod of results) {
+      const start = pod.started_at ? Date.parse(pod.started_at) : -Infinity;
+      const end = pod.ended_at ? Date.parse(pod.ended_at) : Infinity;
+      if (ts >= start && ts < end) return pod.id;
+    }
+    const firstStart = results[0].started_at ? Date.parse(results[0].started_at) : -Infinity;
+    if (ts < firstStart) return results[0].id;
+  }
+  const open = results.find(p => !p.ended_at) || results[results.length - 1];
+  return open ? open.id : null;
+}
+
+async function getDailyStatus(db, dateKey) {
+  const countRow = await db.prepare(
+    'SELECT COUNT(*) AS count FROM events WHERE local_date = ? AND deleted_at IS NULL'
+  ).bind(dateKey).first();
+  const limitRow = await db.prepare(
+    'SELECT value, updated_at FROM settings WHERE key = ?'
+  ).bind('daily_limit').first();
+  const activePod = await db.prepare(
+    'SELECT id, number, started_at FROM pods WHERE ended_at IS NULL ORDER BY number DESC LIMIT 1'
+  ).first();
+
+  let dailyLimit = null;
+  if (limitRow && limitRow.value !== null && limitRow.value !== '') {
+    const parsed = Number(limitRow.value);
+    if (Number.isSafeInteger(parsed) && parsed > 0) dailyLimit = parsed;
+  }
+
+  return {
+    date: dateKey,
+    todayPuffs: Number(countRow?.count ?? 0),
+    dailyLimit,
+    dailyLimitUpdatedAt: limitRow?.updated_at ?? null,
+    activePod: activePod ? { id: activePod.id, number: activePod.number } : null
+  };
+}
+
+async function upsertEvent(db, ev) {
+  const existing = await db.prepare('SELECT id, updated_at, deleted_at, pod_id FROM events WHERE id = ?').bind(ev.id).first();
+  if (!existing) {
+    await db.prepare(
+      `INSERT INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      ev.id, ev.timestamp, ev.createdAt, ev.localDate, ev.podId,
+      ev.mood, ev.note, ev.source, ev.deletedAt, ev.updatedAt
+    ).run();
+    return;
+  }
+  const existingMs = Date.parse(existing.updated_at || '') || 0;
+  const incomingMs = Date.parse(ev.updatedAt || '') || 0;
+  if (incomingMs > existingMs) {
+    const resolvedPodId = ev.podId || existing.pod_id || await findActivePodIdAt(db, ev.timestamp);
+    await db.prepare(
+      `UPDATE events
+       SET timestamp = ?, local_date = ?, pod_id = ?, mood = ?, note = ?, deleted_at = ?, updated_at = ?
+       WHERE id = ?`
+    ).bind(
+      ev.timestamp, ev.localDate, resolvedPodId, ev.mood, ev.note, ev.deletedAt, ev.updatedAt, ev.id
+    ).run();
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const isLocal = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+    if (url.protocol !== 'https:' && !isLocal) {
+      return jsonResponse(request, env, { ok: false, error: 'HTTPS is required.' }, 400);
+    }
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+    }
+
+    if (!env.SYNC_TOKEN || env.SYNC_TOKEN.length < 16) {
+      return jsonResponse(request, env, { ok: false, error: 'Server SYNC_TOKEN secret is not configured.' }, 500);
+    }
+
+    const authHeader = request.headers.get('Authorization') || '';
+    const supplied = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!constantTimeEqual(supplied, env.SYNC_TOKEN)) {
+      return jsonResponse(request, env, { ok: false, error: 'Unauthorized.' }, 401);
+    }
+
+    const isWrite = request.method !== 'GET';
+    const allowed = await checkRateLimit(env, request, isWrite);
+    if (!allowed) {
+      return jsonResponse(request, env, { ok: false, error: 'Rate limit exceeded. Try again shortly.' }, 429);
+    }
+
+    try {
+      // GET /status?date=YYYY-MM-DD&tz=-330
+      if (request.method === 'GET' && url.pathname === '/status') {
+        const tzParam = Number(url.searchParams.get('tz') ?? 0);
+        const requestedDate = url.searchParams.get('date');
+        const dateKey = isValidDateKey(requestedDate)
+          ? requestedDate
+          : localDateKeyForOffset(new Date(), tzParam);
+        const status = await getDailyStatus(env.DB, dateKey);
+        return jsonResponse(request, env, { ok: true, serverTime: new Date().toISOString(), ...status });
+      }
+
+      // POST /puff — idempotent by unique id; assigns widget puffs to the pod active at timestamp
+      if (request.method === 'POST' && url.pathname === '/puff') {
+        const body = await readJsonBody(request);
+        const id = isValidId(body.id) ? body.id : null;
+        if (!id) return jsonResponse(request, env, { ok: false, error: 'Valid unique event id is required.' }, 400);
+
+        const now = new Date();
+        const timestamp = isValidIso(body.timestamp) ? new Date(body.timestamp).toISOString() : now.toISOString();
+        const tzOffsetMinutes = Number(body.tzOffsetMinutes ?? 0);
+        const localDate = isValidDateKey(body.localDate) ? body.localDate : localDateKeyForOffset(new Date(timestamp), tzOffsetMinutes);
+        const mood = typeof body.mood === 'string' && body.mood.trim() ? body.mood.trim().slice(0, 24) : null;
+        const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 180) : null;
+        const source = body.source === 'widget' ? 'widget' : 'app';
+
+        const existing = await env.DB.prepare('SELECT id, deleted_at, pod_id FROM events WHERE id = ?').bind(id).first();
+        if (existing) {
+          const status = await getDailyStatus(env.DB, localDate);
+          return jsonResponse(request, env, { ok: true, duplicate: true, eventId: id, ...status });
+        }
+
+        const podId = isValidId(body.podId) ? body.podId : await findActivePodIdAt(env.DB, timestamp);
+        await env.DB.prepare(
+          `INSERT INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+        ).bind(id, timestamp, now.toISOString(), localDate, podId, mood, note, source, now.toISOString()).run();
+
+        const status = await getDailyStatus(env.DB, localDate);
+        return jsonResponse(request, env, { ok: true, duplicate: false, eventId: id, podId, ...status }, 201);
+      }
+
+      // POST /undo — soft-deletes the most recent active event
+      if (request.method === 'POST' && url.pathname === '/undo') {
+        const body = await readJsonBody(request);
+        const tzOffsetMinutes = Number(body.tzOffsetMinutes ?? 0);
+        const dateKey = isValidDateKey(body.localDate) ? body.localDate : localDateKeyForOffset(new Date(), tzOffsetMinutes);
+        const latest = await env.DB.prepare(
+          'SELECT id FROM events WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 1'
+        ).first();
+        if (latest) {
+          const nowISO = new Date().toISOString();
+          await env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ? WHERE id = ?')
+            .bind(nowISO, nowISO, latest.id).run();
+        }
+        const status = await getDailyStatus(env.DB, dateKey);
+        return jsonResponse(request, env, { ok: true, removedId: latest?.id ?? null, ...status });
+      }
+
+      // DELETE /event/:id — tombstone soft-delete so syncs never resurrect it
+      if (request.method === 'DELETE' && url.pathname.startsWith('/event/')) {
+        const eventId = decodeURIComponent(url.pathname.slice('/event/'.length));
+        if (!isValidId(eventId)) return jsonResponse(request, env, { ok: false, error: 'Invalid event id.' }, 400);
+        const nowISO = new Date().toISOString();
+        await env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ? WHERE id = ?')
+          .bind(nowISO, nowISO, eventId).run();
+        return jsonResponse(request, env, { ok: true, removedId: eventId, deletedAt: nowISO });
+      }
+
+      // POST /sync — bidirectional merge of events, tombstones, pods & daily limit
+      if (request.method === 'POST' && url.pathname === '/sync') {
+        const body = await readJsonBody(request);
+        const nowISO = new Date().toISOString();
+
+        // 1. Upsert pods first so widget events without pod_id can resolve the right pod.
+        const pods = Array.isArray(body.pods) ? body.pods.slice(0, MAX_PODS_PER_SYNC) : [];
+        for (const pod of pods) {
+          if (!pod || !isValidId(pod.id) || !Number.isSafeInteger(pod.number) || pod.number < 1) continue;
+          const basePuffs = Number.isSafeInteger(pod.basePuffs) && pod.basePuffs >= 0 ? pod.basePuffs : 0;
+          const startedAt = isValidIso(pod.startedAt) ? new Date(pod.startedAt).toISOString() : null;
+          const endedAt = isValidIso(pod.endedAt) ? new Date(pod.endedAt).toISOString() : null;
+          const finalPuffs = Number.isSafeInteger(pod.finalPuffs) && pod.finalPuffs >= 0 ? pod.finalPuffs : null;
+          const updatedAt = isValidIso(pod.updatedAt) ? new Date(pod.updatedAt).toISOString() : nowISO;
+          const existing = await env.DB.prepare('SELECT updated_at FROM pods WHERE id = ?').bind(pod.id).first();
+          if (!existing || Date.parse(updatedAt) >= Date.parse(existing.updated_at || '')) {
+            await env.DB.prepare(
+              `INSERT OR REPLACE INTO pods (id, number, base_puffs, started_at, ended_at, final_puffs, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`
+            ).bind(pod.id, pod.number, basePuffs, startedAt, endedAt, finalPuffs, updatedAt).run();
+          }
+        }
+
+        // 2. Apply incoming deletions (tombstones).
+        const deletedEvents = Array.isArray(body.deletedEvents) ? body.deletedEvents.slice(-MAX_TOMBSTONES_PER_SYNC) : [];
+        for (const del of deletedEvents) {
+          if (!del || !isValidId(del.id) || !isValidIso(del.deletedAt)) continue;
+          const deletedAt = new Date(del.deletedAt).toISOString();
+          const existing = await env.DB.prepare('SELECT updated_at FROM events WHERE id = ?').bind(del.id).first();
+          if (existing) {
+            if (Date.parse(deletedAt) >= (Date.parse(existing.updated_at || '') || 0)) {
+              await env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ? WHERE id = ?')
+                .bind(deletedAt, deletedAt, del.id).run();
+            }
+          } else {
+            await env.DB.prepare(
+              `INSERT INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
+               VALUES (?, ?, ?, ?, NULL, NULL, NULL, 'tombstone', ?, ?)`
+            ).bind(del.id, deletedAt, deletedAt, deletedAt.slice(0, 10), deletedAt, deletedAt).run();
+          }
+        }
+
+        // 3. Upsert incoming active events.
+        const incomingEvents = Array.isArray(body.events) ? body.events.slice(-MAX_EVENTS_PER_SYNC) : [];
+        for (const rawEv of incomingEvents) {
+          if (!rawEv || !isValidId(rawEv.id) || !isValidIso(rawEv.timestamp) || !isValidDateKey(rawEv.localDate)) continue;
+          const ev = {
+            id: rawEv.id,
+            timestamp: new Date(rawEv.timestamp).toISOString(),
+            createdAt: isValidIso(rawEv.createdAt) ? new Date(rawEv.createdAt).toISOString() : new Date(rawEv.timestamp).toISOString(),
+            localDate: rawEv.localDate,
+            podId: isValidId(rawEv.podId) ? rawEv.podId : await findActivePodIdAt(env.DB, rawEv.timestamp),
+            mood: typeof rawEv.mood === 'string' && rawEv.mood.trim() ? rawEv.mood.trim().slice(0, 24) : null,
+            note: typeof rawEv.note === 'string' && rawEv.note.trim() ? rawEv.note.trim().slice(0, 180) : null,
+            source: 'app',
+            deletedAt: null,
+            updatedAt: isValidIso(rawEv.updatedAt) ? new Date(rawEv.updatedAt).toISOString() : nowISO
+          };
+          await upsertEvent(env.DB, ev);
+        }
+
+        // 4. Merge daily limit if client sent a newer timestamp.
+        if (body.dailyLimit !== undefined && isValidIso(body.dailyLimitUpdatedAt)) {
+          const validLimit = body.dailyLimit === null
+            || (Number.isSafeInteger(body.dailyLimit) && body.dailyLimit >= 0 && body.dailyLimit <= 100000);
+          if (validLimit) {
+            const clientLimitUpdated = new Date(body.dailyLimitUpdatedAt).toISOString();
+            const currentRow = await env.DB.prepare('SELECT updated_at FROM settings WHERE key = ?').bind('daily_limit').first();
+            if (!currentRow || Date.parse(clientLimitUpdated) > (Date.parse(currentRow.updated_at || '') || 0)) {
+              const serialized = body.dailyLimit === null || body.dailyLimit === 0 ? '' : String(body.dailyLimit);
+              await env.DB.prepare(
+                'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)'
+              ).bind('daily_limit', serialized, clientLimitUpdated).run();
+            }
+          }
+        }
+
+        // 5. Return authoritative events & daily limit back to client.
+        const allEvents = await env.DB.prepare(
+          'SELECT id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at FROM events ORDER BY timestamp ASC'
+        ).all();
+        const tzOffsetMinutes = Number(body.tzOffsetMinutes ?? 0);
+        const dateKey = isValidDateKey(body.localDate) ? body.localDate : localDateKeyForOffset(new Date(), tzOffsetMinutes);
+        const status = await getDailyStatus(env.DB, dateKey);
+
+        return jsonResponse(request, env, {
+          ok: true,
+          serverTime: nowISO,
+          ...status,
+          events: (allEvents.results || []).map(row => ({
+            id: row.id,
+            timestamp: row.timestamp,
+            createdAt: row.created_at,
+            localDate: row.local_date,
+            podId: row.pod_id,
+            mood: row.mood,
+            note: row.note,
+            source: row.source,
+            deletedAt: row.deleted_at,
+            updatedAt: row.updated_at
+          }))
+        });
+      }
+
+      return jsonResponse(request, env, { ok: false, error: 'Not found.' }, 404);
+    } catch (error) {
+      return jsonResponse(request, env, { ok: false, error: error?.message || 'Internal error.' }, 400);
+    }
+  }
+};

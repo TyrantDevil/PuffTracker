@@ -1,4 +1,5 @@
 import { updateSettings } from './puff-engine.js';
+import { normalizeSyncUrl } from './sync.js';
 
 export function showDialog(dialog) {
   if (typeof dialog.showModal === 'function') dialog.showModal();
@@ -20,6 +21,9 @@ export async function saveSettingsFromForm(formValues) {
   const podVolumeMl = formValues.podVolumeMl === undefined || formValues.podVolumeMl === '' ? 0.7 : Number(formValues.podVolumeMl);
   const hapticsEnabled = formValues.hapticsEnabled !== false;
   const soundEnabled = formValues.soundEnabled !== false;
+  const playOnSilent = Boolean(formValues.playOnSilent);
+  const syncUrl = formValues.syncUrl !== undefined ? normalizeSyncUrl(formValues.syncUrl) : undefined;
+  const syncToken = formValues.syncToken !== undefined ? String(formValues.syncToken).trim().slice(0, 256) : undefined;
   if (dailyLimit !== null && (!Number.isSafeInteger(dailyLimit) || dailyLimit < 0 || dailyLimit > 100000)) throw new Error('Daily limit must be a whole number from 0 to 100,000.');
   if (defaultCost !== null && (!Number.isSafeInteger(defaultCost) || defaultCost < 0 || defaultCost > 10000000)) throw new Error('Default pod cost must be between ₹0 and ₹100,000.');
   if (monthlyBudget !== null && (!Number.isSafeInteger(monthlyBudget) || monthlyBudget < 0 || monthlyBudget > 100000000)) throw new Error('Monthly budget must be between ₹0 and ₹1,000,000.');
@@ -36,6 +40,9 @@ export async function saveSettingsFromForm(formValues) {
     podNicotineMg: podNicotineMg === 0 ? null : podNicotineMg,
     podVolumeMl,
     hapticsEnabled,
-    soundEnabled
+    soundEnabled,
+    playOnSilent,
+    syncUrl,
+    syncToken
   });
 }
