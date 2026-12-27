@@ -14,6 +14,7 @@
 
 const KEY_URL = 'puff_tracker_api_url';
 const KEY_TOKEN = 'puff_tracker_token';
+const KEY_CACHE = 'puff_tracker_status_cache';
 
 const COLORS = {
   bg: new Color('#1B1530'),
@@ -72,13 +73,46 @@ async function apiRequest(path, { method = 'GET', body = null } = {}) {
   const token = Keychain.get(KEY_TOKEN);
   const req = new Request(`${baseUrl}${path}`);
   req.method = method;
-  req.timeoutInterval = 8;
+  req.timeoutInterval = 6;
   req.headers = {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json'
   };
   if (body !== null) req.body = JSON.stringify(body);
-  return req.loadJSON();
+  const raw = await req.loadString();
+  const status = req.response?.statusCode ?? 0;
+  let data = null;
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch {
+    throw new Error(`HTTP ${status}: non-JSON reply (check Worker code & DB binding)`);
+  }
+  if (status >= 400 || data?.ok === false) {
+    throw new Error(`HTTP ${status}: ${data?.error || 'Request failed'}`);
+  }
+  return data;
+}
+
+function saveStatusCache(status) {
+  if (!status || typeof status !== 'object') return;
+  try {
+    Keychain.set(KEY_CACHE, JSON.stringify({
+      date: status.date || makeLocalDateKey(),
+      todayPuffs: Number(status.todayPuffs ?? 0),
+      dailyLimit: status.dailyLimit ?? null
+    }));
+  } catch { /* optional cache */ }
+}
+
+function loadStatusCache() {
+  try {
+    if (!Keychain.contains(KEY_CACHE)) return null;
+    const parsed = JSON.parse(Keychain.get(KEY_CACHE));
+    if (!parsed || parsed.date !== makeLocalDateKey()) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 async function fetchStatus() {
@@ -160,12 +194,16 @@ function buildWidget(status, errorMessage = null) {
   const countRow = w.addStack();
   countRow.bottomAlignContent();
   const bigNum = countRow.addText(String(count));
-  bigNum.font = Font.boldRoundedSystemFont(34);
+  bigNum.font = typeof Font.boldRoundedSystemFont === 'function'
+    ? Font.boldRoundedSystemFont(34)
+    : Font.boldSystemFont(34);
   bigNum.textColor = accent;
   if (limit !== null) {
     countRow.addSpacer(4);
     const limitLabel = countRow.addText(`/ ${limit}`);
-    limitLabel.font = Font.semiboldRoundedSystemFont(15);
+    limitLabel.font = typeof Font.semiboldRoundedSystemFont === 'function'
+      ? Font.semiboldRoundedSystemFont(15)
+      : Font.semiboldSystemFont(15);
     limitLabel.textColor = COLORS.muted;
   }
 
@@ -197,8 +235,10 @@ function buildWidget(status, errorMessage = null) {
     // Unique event ID baked into the action id guarantees retries never double count.
     const nextEventId = `widget-${makeUuid()}`;
     const btn = actionStack.addButton('+1 Puff', { id: `add_puff:${nextEventId}` });
-    btn.font = Font.heavySystemFont(12);
-    btn.textColor = COLORS.darkInk;
+    try {
+      if (btn && 'font' in btn) btn.font = Font.heavySystemFont(12);
+      if (btn && 'textColor' in btn) btn.textColor = COLORS.darkInk;
+    } catch { /* Scriptable styles native buttons differently across versions */ }
   } else {
     // Fallback for Scriptable < 1.8: tapping opens Scriptable with parameter.
     const btnText = actionStack.addText('+1 Puff');
@@ -226,21 +266,33 @@ async function main() {
   const isAddFromQuery = queryAction === 'add_puff' || args.widgetParameter === 'add_puff';
   const eventId = isAddFromButton ? widgetActionId.slice('add_puff:'.length) : null;
 
+  let status = null;
+  let errorMsg = null;
   try {
-    let status;
     if (isAddFromButton || isAddFromQuery) {
       status = await logOnePuff(eventId);
     } else {
       status = await fetchStatus();
     }
-    const widget = buildWidget(status);
-    if (config.runsInWidget) Script.setWidget(widget);
-    else await widget.presentSmall();
+    saveStatusCache(status);
   } catch (err) {
-    const widget = buildWidget(null, 'Offline / Sync error');
-    if (config.runsInWidget) Script.setWidget(widget);
-    else await widget.presentSmall();
+    errorMsg = String(err?.message || err || 'Offline / Sync error').slice(0, 120);
+    console.error(`Puff Tracker widget error: ${errorMsg}`);
+    // Clear bad credentials only if the user ran inside Scriptable and got 401
+    if (config.runsInApp && errorMsg.includes('HTTP 401')) {
+      Keychain.remove(KEY_TOKEN);
+    } else {
+      // Keep last known today count on screen instead of blanking out on a slow/flaky signal
+      const cached = loadStatusCache();
+      if (cached) {
+        status = cached;
+        errorMsg = null;
+      }
+    }
   }
+  const widget = buildWidget(status, errorMsg);
+  if (config.runsInWidget) Script.setWidget(widget);
+  else await widget.presentSmall();
   Script.complete();
 }
 

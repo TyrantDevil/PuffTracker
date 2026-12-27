@@ -81,16 +81,15 @@ async function checkRateLimit(env, request, isWrite) {
   const now = Date.now();
   const limit = isWrite ? RATE_LIMIT_WRITE : RATE_LIMIT_READ;
 
-  const existing = await env.DB.prepare('SELECT count, window_start FROM rate_limits WHERE bucket = ?').bind(bucket).first();
-  if (!existing || (now - existing.window_start) >= RATE_WINDOW_MS) {
-    await env.DB.prepare(
-      'INSERT OR REPLACE INTO rate_limits (bucket, count, window_start) VALUES (?, 1, ?)'
-    ).bind(bucket, now).run();
-    return true;
-  }
-  if (existing.count >= limit) return false;
-  await env.DB.prepare('UPDATE rate_limits SET count = count + 1 WHERE bucket = ?').bind(bucket).run();
-  return true;
+  // Single atomic upsert (1 D1 round-trip instead of 2)
+  const row = await env.DB.prepare(
+    `INSERT INTO rate_limits (bucket, count, window_start) VALUES (?, 1, ?)
+     ON CONFLICT(bucket) DO UPDATE SET
+       count = CASE WHEN (? - rate_limits.window_start) >= ? THEN 1 ELSE rate_limits.count + 1 END,
+       window_start = CASE WHEN (? - rate_limits.window_start) >= ? THEN ? ELSE rate_limits.window_start END
+     RETURNING count`
+  ).bind(bucket, now, now, RATE_WINDOW_MS, now, RATE_WINDOW_MS, now).first();
+  return Number(row?.count ?? 1) <= limit;
 }
 
 async function readJsonBody(request) {
@@ -119,23 +118,12 @@ async function findActivePodIdAt(db, timestampISO) {
   return open ? open.id : null;
 }
 
-async function getDailyStatus(db, dateKey) {
-  const countRow = await db.prepare(
-    'SELECT COUNT(*) AS count FROM events WHERE local_date = ? AND deleted_at IS NULL'
-  ).bind(dateKey).first();
-  const limitRow = await db.prepare(
-    'SELECT value, updated_at FROM settings WHERE key = ?'
-  ).bind('daily_limit').first();
-  const activePod = await db.prepare(
-    'SELECT id, number, started_at FROM pods WHERE ended_at IS NULL ORDER BY number DESC LIMIT 1'
-  ).first();
-
+function formatStatusFromRows(dateKey, countRow, limitRow, activePod) {
   let dailyLimit = null;
   if (limitRow && limitRow.value !== null && limitRow.value !== '') {
     const parsed = Number(limitRow.value);
     if (Number.isSafeInteger(parsed) && parsed > 0) dailyLimit = parsed;
   }
-
   return {
     date: dateKey,
     todayPuffs: Number(countRow?.count ?? 0),
@@ -143,6 +131,16 @@ async function getDailyStatus(db, dateKey) {
     dailyLimitUpdatedAt: limitRow?.updated_at ?? null,
     activePod: activePod ? { id: activePod.id, number: activePod.number } : null
   };
+}
+
+async function getDailyStatus(db, dateKey) {
+  // Single batched D1 round-trip instead of 3 sequential queries
+  const [countRes, limitRes, podRes] = await db.batch([
+    db.prepare('SELECT COUNT(*) AS count FROM events WHERE local_date = ? AND deleted_at IS NULL').bind(dateKey),
+    db.prepare('SELECT value, updated_at FROM settings WHERE key = ?').bind('daily_limit'),
+    db.prepare('SELECT id, number, started_at FROM pods WHERE ended_at IS NULL ORDER BY number DESC LIMIT 1')
+  ]);
+  return formatStatusFromRows(dateKey, countRes.results?.[0], limitRes.results?.[0], podRes.results?.[0]);
 }
 
 async function upsertEvent(db, ev) {
@@ -211,34 +209,44 @@ export default {
         return jsonResponse(request, env, { ok: true, serverTime: new Date().toISOString(), ...status });
       }
 
-      // POST /puff — idempotent by unique id; assigns widget puffs to the pod active at timestamp
+      // POST /puff — fast idempotent insert + batched status in 1 D1 round-trip
       if (request.method === 'POST' && url.pathname === '/puff') {
         const body = await readJsonBody(request);
         const id = isValidId(body.id) ? body.id : null;
         if (!id) return jsonResponse(request, env, { ok: false, error: 'Valid unique event id is required.' }, 400);
 
         const now = new Date();
-        const timestamp = isValidIso(body.timestamp) ? new Date(body.timestamp).toISOString() : now.toISOString();
+        const nowISO = now.toISOString();
+        const timestamp = isValidIso(body.timestamp) ? new Date(body.timestamp).toISOString() : nowISO;
         const tzOffsetMinutes = Number(body.tzOffsetMinutes ?? 0);
         const localDate = isValidDateKey(body.localDate) ? body.localDate : localDateKeyForOffset(new Date(timestamp), tzOffsetMinutes);
         const mood = typeof body.mood === 'string' && body.mood.trim() ? body.mood.trim().slice(0, 24) : null;
         const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 180) : null;
         const source = body.source === 'widget' ? 'widget' : 'app';
+        const explicitPodId = isValidId(body.podId) ? body.podId : null;
 
-        const existing = await env.DB.prepare('SELECT id, deleted_at, pod_id FROM events WHERE id = ?').bind(id).first();
-        if (existing) {
-          const status = await getDailyStatus(env.DB, localDate);
-          return jsonResponse(request, env, { ok: true, duplicate: true, eventId: id, ...status });
-        }
+        const [insertRes, countRes, limitRes, podRes] = await env.DB.batch([
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
+             VALUES (
+               ?, ?, ?, ?,
+               COALESCE(
+                 ?,
+                 (SELECT id FROM pods WHERE (started_at IS NULL OR started_at <= ?) AND (ended_at IS NULL OR ended_at > ?) ORDER BY number ASC LIMIT 1),
+                 (SELECT id FROM pods WHERE ended_at IS NULL ORDER BY number DESC LIMIT 1),
+                 (SELECT id FROM pods ORDER BY number DESC LIMIT 1)
+               ),
+               ?, ?, ?, NULL, ?
+             )`
+          ).bind(id, timestamp, nowISO, localDate, explicitPodId, timestamp, timestamp, mood, note, source, nowISO),
+          env.DB.prepare('SELECT COUNT(*) AS count FROM events WHERE local_date = ? AND deleted_at IS NULL').bind(localDate),
+          env.DB.prepare('SELECT value, updated_at FROM settings WHERE key = ?').bind('daily_limit'),
+          env.DB.prepare('SELECT id, number, started_at FROM pods WHERE ended_at IS NULL ORDER BY number DESC LIMIT 1')
+        ]);
 
-        const podId = isValidId(body.podId) ? body.podId : await findActivePodIdAt(env.DB, timestamp);
-        await env.DB.prepare(
-          `INSERT INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
-        ).bind(id, timestamp, now.toISOString(), localDate, podId, mood, note, source, now.toISOString()).run();
-
-        const status = await getDailyStatus(env.DB, localDate);
-        return jsonResponse(request, env, { ok: true, duplicate: false, eventId: id, podId, ...status }, 201);
+        const duplicate = (insertRes.meta?.changes ?? 0) === 0;
+        const status = formatStatusFromRows(localDate, countRes.results?.[0], limitRes.results?.[0], podRes.results?.[0]);
+        return jsonResponse(request, env, { ok: true, duplicate, eventId: id, ...status }, duplicate ? 200 : 201);
       }
 
       // POST /undo — soft-deletes the most recent active event
