@@ -4,6 +4,15 @@ import { normalizeSyncUrl } from './sync.js';
 export function showDialog(dialog) {
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else dialog.setAttribute('open', '');
+  // Guard against iOS Safari shifting scrollable ancestors when auto-focusing inside a modal.
+  const resetScroll = () => {
+    dialog.scrollLeft = 0;
+    dialog.querySelectorAll('.dialog-form, .dialog-card, .dialog-body').forEach(el => {
+      el.scrollLeft = 0;
+    });
+  };
+  resetScroll();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resetScroll);
 }
 
 export function closeDialog(dialog) {

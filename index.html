@@ -475,7 +475,7 @@
     <form id="budgetPromptForm" class="dialog-form" method="dialog">
       <div class="dialog-heading">
         <div><p class="eyebrow"><span aria-hidden="true">💰 </span>MONTHLY BUDGET</p><h2 id="budgetPromptTitle">Set your monthly budget</h2></div>
-        <button class="dialog-close" type="button" data-close="budgetPromptDialog" aria-label="Close">×</button>
+        <button class="dialog-close" type="button" data-close="budgetPromptDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="dialog-body">
         <p id="budgetPromptCopy" class="dialog-copy">Choose a target for this month so your Money jar fills accurately and alerts you at 50%, 80%, and 100%.</p>
@@ -497,25 +497,29 @@
 
   <!-- Month Expenses Drill-down Modal -->
   <dialog id="monthExpensesDialog" class="app-dialog fullscreen-dialog" aria-label="Month expenses">
-    <div class="dialog-heading">
-      <div><p class="eyebrow"><span aria-hidden="true">📅 </span>MONTHLY BREAKDOWN</p><h2 id="monthExpensesTitle">—</h2></div>
-      <button class="dialog-close" type="button" data-close="monthExpensesDialog" aria-label="Close">×</button>
+    <div class="dialog-card">
+      <div class="dialog-heading">
+        <div><p class="eyebrow"><span aria-hidden="true">📅 </span>MONTHLY BREAKDOWN</p><h2 id="monthExpensesTitle">—</h2></div>
+        <button class="dialog-close" type="button" data-close="monthExpensesDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <p id="monthExpensesSummary" class="dialog-copy">—</p>
+      <div id="monthExpensesList" class="fullscreen-events-list"></div>
     </div>
-    <p id="monthExpensesSummary" class="dialog-copy">—</p>
-    <div id="monthExpensesList" class="fullscreen-events-list"></div>
   </dialog>
 
   <dialog id="allEventsDialog" class="app-dialog fullscreen-dialog" aria-label="All puff entries">
-    <div class="dialog-heading">
-      <div><p class="eyebrow"><span aria-hidden="true">📝 </span>FULL HISTORY</p><h2 id="allEventsTitle">All puff entries</h2></div>
-      <button class="dialog-close" type="button" data-close="allEventsDialog" aria-label="Close">×</button>
+    <div class="dialog-card">
+      <div class="dialog-heading">
+        <div><p class="eyebrow"><span aria-hidden="true">📝 </span>FULL HISTORY</p><h2 id="allEventsTitle">All puff entries</h2></div>
+        <button class="dialog-close" type="button" data-close="allEventsDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div id="allEventsList" class="fullscreen-events-list"></div>
     </div>
-    <div id="allEventsList" class="fullscreen-events-list"></div>
   </dialog>
 
   <dialog id="settingsDialog" class="app-dialog app-dialog-settings">
     <form id="settingsForm" class="dialog-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">⚙️ </span>PREFERENCES</p><h2>Settings</h2></div><button class="dialog-close" type="button" data-close="settingsDialog" aria-label="Close">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">⚙️ </span>PREFERENCES</p><h2>Settings</h2></div><button class="dialog-close" type="button" data-close="settingsDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <div class="dialog-body">
         <details id="settingsSectionDaily" class="settings-section" open>
           <summary class="settings-section-summary"><span class="settings-summary-title"><span aria-hidden="true">🎯 </span>Daily target &amp; feel</span></summary>
@@ -621,7 +625,7 @@
 
   <dialog id="podDialog" class="app-dialog">
     <form id="podForm" class="dialog-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">📦 </span>POD MANAGEMENT</p><h2>Replace current pod?</h2></div><button class="dialog-close" type="button" data-close="podDialog" aria-label="Close">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">📦 </span>POD MANAGEMENT</p><h2>Replace current pod?</h2></div><button class="dialog-close" type="button" data-close="podDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <div class="dialog-body">
         <p id="podDialogCopy" class="dialog-copy">The current pod will be archived with its recorded 💨 puff count. The new pod starts at zero.</p>
         <label class="field-label" for="podCostInput">Cost of new pod <span>₹ · leave blank if unknown</span></label>
@@ -633,7 +637,7 @@
 
   <dialog id="expenseDialog" class="app-dialog">
     <form id="expenseForm" class="dialog-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">💰 </span>MONTHLY BUDGET</p><h2 id="expenseDialogTitle">Add expense</h2></div><button class="dialog-close" type="button" data-close="expenseDialog" aria-label="Close">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">💰 </span>MONTHLY BUDGET</p><h2 id="expenseDialogTitle">Add expense</h2></div><button class="dialog-close" type="button" data-close="expenseDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <div class="dialog-body">
         <input id="editExpenseId" type="hidden">
         <label class="field-label" for="expenseAmountInput">Amount <span>₹</span></label>
@@ -652,7 +656,7 @@
 
   <dialog id="editDialog" class="app-dialog">
     <form id="editForm" class="dialog-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">📝 </span>PUFF ENTRY</p><h2>Edit entry</h2></div><button class="dialog-close" type="button" data-close="editDialog" aria-label="Close">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">📝 </span>PUFF ENTRY</p><h2>Edit entry</h2></div><button class="dialog-close" type="button" data-close="editDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <div class="dialog-body">
         <input id="editEventId" type="hidden">
         <label class="field-label" for="editTimestampInput">Recorded date and time</label>
@@ -676,28 +680,30 @@
   </dialog>
 
   <dialog id="sosDialog" class="app-dialog sos-dialog" aria-label="Craving SOS breathing timer">
-    <div class="dialog-heading">
-      <div><p class="eyebrow"><span aria-hidden="true">🫁 </span>CRAVING SOS</p><h2>60s Breathing Reset</h2></div>
-      <button class="dialog-close" type="button" data-close="sosDialog" aria-label="Close">×</button>
-    </div>
-    <div class="dialog-body">
-      <p class="dialog-copy sos-copy">Cravings usually peak and fade within a few minutes. Follow the calm breathing circle.</p>
-      <div class="sos-stage">
-        <div id="sosCircle" class="sos-circle">
-          <strong id="sosSeconds" class="rounded-num">60</strong>
-          <span id="sosPhase">Ready</span>
+    <div class="dialog-card">
+      <div class="dialog-heading">
+        <div><p class="eyebrow"><span aria-hidden="true">🫁 </span>CRAVING SOS</p><h2>60s Breathing Reset</h2></div>
+        <button class="dialog-close" type="button" data-close="sosDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="dialog-body">
+        <p class="dialog-copy sos-copy">Cravings usually peak and fade within a few minutes. Follow the calm breathing circle.</p>
+        <div class="sos-stage">
+          <div id="sosCircle" class="sos-circle">
+            <strong id="sosSeconds" class="rounded-num">60</strong>
+            <span id="sosPhase">Ready</span>
+          </div>
         </div>
       </div>
-    </div>
-    <div class="dialog-actions">
-      <button id="sosToggleButton" class="primary-button" type="button">Start timer</button>
-      <button id="sosRestartButton" class="secondary-button" type="button">Restart</button>
+      <div class="dialog-actions">
+        <button id="sosToggleButton" class="primary-button" type="button">Start timer</button>
+        <button id="sosRestartButton" class="secondary-button" type="button">Restart</button>
+      </div>
     </div>
   </dialog>
 
   <dialog id="quitPlanDialog" class="app-dialog" aria-label="Step-down quit plan">
     <form id="quitPlanForm" class="dialog-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">🎯 </span>STEP-DOWN PLAN</p><h2>Set quit plan</h2></div><button class="dialog-close" type="button" data-close="quitPlanDialog" aria-label="Close">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">🎯 </span>STEP-DOWN PLAN</p><h2>Set quit plan</h2></div><button class="dialog-close" type="button" data-close="quitPlanDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <div class="dialog-body">
         <p class="dialog-copy">Steps your daily puff target linearly from your starting count down to 0 on your quit date.</p>
         <label class="field-label" for="planStartPuffsInput">Starting daily puffs</label>
@@ -715,20 +721,22 @@
   </dialog>
 
   <dialog id="dayDetailDialog" class="app-dialog" aria-label="Day hourly breakdown">
-    <div class="dialog-heading">
-      <div><p class="eyebrow"><span aria-hidden="true">🕒 </span>DAY BREAKDOWN</p><h2 id="dayDetailTitle">—</h2></div>
-      <button class="dialog-close" type="button" data-close="dayDetailDialog" aria-label="Close">×</button>
-    </div>
-    <div class="dialog-body">
-      <p id="dayDetailSummary" class="dialog-copy">—</p>
-      <div id="dayHourlyChart" class="chart-container chart-container-hourly"></div>
-      <p id="dayLegacyNote" class="form-help" hidden>This day includes older imported aggregate totals without individual timestamps.</p>
+    <div class="dialog-card">
+      <div class="dialog-heading">
+        <div><p class="eyebrow"><span aria-hidden="true">🕒 </span>DAY BREAKDOWN</p><h2 id="dayDetailTitle">—</h2></div>
+        <button class="dialog-close" type="button" data-close="dayDetailDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="dialog-body">
+        <p id="dayDetailSummary" class="dialog-copy">—</p>
+        <div id="dayHourlyChart" class="chart-container chart-container-hourly"></div>
+        <p id="dayLegacyNote" class="form-help" hidden>This day includes older imported aggregate totals without individual timestamps.</p>
+      </div>
     </div>
   </dialog>
 
   <dialog id="confirmDialog" class="app-dialog">
     <form id="confirmForm" class="dialog-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">♻️ </span>RESTORE BACKUP</p><h2>Replace local data?</h2></div><button class="dialog-close" type="button" data-close="confirmDialog" aria-label="Close">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">♻️ </span>RESTORE BACKUP</p><h2>Replace local data?</h2></div><button class="dialog-close" type="button" data-close="confirmDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <div class="dialog-body">
         <p id="confirmMessage" class="dialog-copy">Your current data will be saved to a recovery snapshot before this restore.</p>
       </div>

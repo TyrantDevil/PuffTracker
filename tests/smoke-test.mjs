@@ -207,7 +207,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v24/, 'the static asset cache version must be bumped for this release');
+assert.match(serviceWorker, /puff-tracker-shell-v26/, 'the static asset cache version must be bumped for this release');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -233,11 +233,13 @@ assert.match(css, /\.form-input\s*\{[^}]*font-size:\s*16px;/, 'form inputs must 
 assert.doesNotMatch(css, /\.tap-ripple-host\s*\{[^}]*overflow\s*:\s*hidden/, 'tap-ripple-host must never set overflow: hidden (clips floating + button)');
 assert.match(css, /\.tap-ripple-layer\s*\{[^}]*overflow\s*:\s*hidden/, 'ripple must clip inside its own dedicated layer');
 assert.match(css, /\.dialog-close:focus-visible\s*\{[^}]*outline-offset:\s*-\d+px/, 'dialog close focus ring must render inside the button');
+assert.match(html, /class="dialog-close"[^>]*><svg viewBox="0 0 24 24"/, 'dialog close buttons must use centered inline SVG cross');
 assert.match(css, /\.icon-button\s*\{[^}]*flex:\s*0\s+0\s+40px/, 'settings gear button must stay a 40x40 square');
 assert.match(html, /<circle cx="12" cy="12" r="3"\/>/, 'settings gear icon must use a centered symmetric circle hub');
 assert.doesNotMatch(html, />\s*INR\b|\bINR\s*·/, 'user-facing labels must use ₹ symbol instead of INR');
 assert.match(css, /input\[type="date"\]\.form-input/, 'iOS date inputs must be normalized to prevent horizontal overflow');
-assert.match(css, /\.dialog-body\s*\{[^}]*overflow-x:\s*hidden/, 'dialog body must prevent horizontal scroll');
+assert.match(css, /\.dialog-body\s*\{[^}]*overflow-x:\s*(?:hidden|clip)/, 'dialog body must prevent horizontal scroll');
+assert.match(css, /\.dialog-form,\s*\.dialog-card\s*\{[^}]*overflow:\s*clip/, 'dialog inner card must use overflow: clip to stop iOS scrollLeft shift');
 
 // Sync helpers: HTTPS enforcement, active-pod-at-timestamp assignment, and tombstone handling.
 assert.equal(normalizeSyncUrl('https://my-worker.example.workers.dev/'), 'https://my-worker.example.workers.dev');
