@@ -33,7 +33,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - **Puff entries** showing the latest 3 with a **Maximize (`All`)** button for full-screen edit and delete.
 - JSON backup and restore, CSV export, local recovery snapshots, and a 7-day backup reminder.
 
-### iPhone 13 Pro Max feel, haptics & sound
+### iPhone Pro Max feel, haptics & sound
 - **No accidental zoom**: all inputs and selects are at least `16px`, viewport blocks pinch/double-tap zoom (`maximum-scale=1,user-scalable=no`, `touch-action: pan-x pan-y`), and `gesturestart` is cancelled.
 - **Safe-area, keyboard-aware dialogs**: every dialog respects `100dvh` minus top/bottom safe areas, **Settings** is grouped into compact collapsible sections (**Daily target & feel**, **Pod cost & budget**, **Nicotine estimate**, **Home Screen widget sync**), and **Cancel / Save** stay pinned above the software keyboard via `visualViewport`.
 - **Native real-tap haptics**: transparent `<label>` + hidden `<input type="checkbox" switch>` overlays on tappable controls so your genuine tap triggers iOS Taptic feedback without double-firing.
@@ -84,7 +84,7 @@ Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.githu
 3. Launch Puff Tracker from the Home Screen icon.
 4. Optionally import an existing `JUULTracker.json`, then export a Puff Tracker JSON backup to Files.
 
-## iPhone 13 Pro Max checklist
+## iPhone Pro Max checklist
 
 - [ ] Confirm footer shows **`Puff Tracker 1.9.4`**.
 - [ ] Pinch and double-tap → screen does not zoom.
