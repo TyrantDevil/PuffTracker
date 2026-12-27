@@ -8,10 +8,11 @@
 // - Idempotent puff logging by unique event ID (retries never double count)
 // - Widget puffs are automatically assigned to the pod active at that timestamp
 
-const MAX_BODY_BYTES = 256 * 1024;
-const MAX_EVENTS_PER_SYNC = 2500;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const MAX_EVENTS_PER_SYNC = 5000;
 const MAX_PODS_PER_SYNC = 200;
 const MAX_TOMBSTONES_PER_SYNC = 1000;
+const D1_BATCH_SIZE = 400;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_READ = 120;
 const RATE_LIMIT_WRITE = 60;
@@ -94,28 +95,33 @@ async function checkRateLimit(env, request, isWrite) {
 
 async function readJsonBody(request) {
   const raw = await request.text();
-  if (raw.length > MAX_BODY_BYTES) throw new Error('Request body exceeds 256 KB limit.');
+  if (raw.length > MAX_BODY_BYTES) throw new Error('Request body exceeds 2 MB limit.');
   if (!raw.trim()) return {};
   const parsed = JSON.parse(raw);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('JSON object body required.');
   return parsed;
 }
 
-async function findActivePodIdAt(db, timestampISO) {
-  const { results } = await db.prepare('SELECT id, number, started_at, ended_at FROM pods ORDER BY number ASC').all();
-  if (!results || !results.length) return null;
+function findActivePodIdFromList(podsList, timestampISO) {
+  if (!podsList || !podsList.length) return null;
   const ts = Date.parse(timestampISO);
   if (Number.isFinite(ts)) {
-    for (const pod of results) {
+    for (const pod of podsList) {
       const start = pod.started_at ? Date.parse(pod.started_at) : -Infinity;
       const end = pod.ended_at ? Date.parse(pod.ended_at) : Infinity;
       if (ts >= start && ts < end) return pod.id;
     }
-    const firstStart = results[0].started_at ? Date.parse(results[0].started_at) : -Infinity;
-    if (ts < firstStart) return results[0].id;
+    const firstStart = podsList[0].started_at ? Date.parse(podsList[0].started_at) : -Infinity;
+    if (ts < firstStart) return podsList[0].id;
   }
-  const open = results.find(p => !p.ended_at) || results[results.length - 1];
+  const open = podsList.find(p => !p.ended_at) || podsList[podsList.length - 1];
   return open ? open.id : null;
+}
+
+async function runBatchedWrites(db, stmts) {
+  for (let i = 0; i < stmts.length; i += D1_BATCH_SIZE) {
+    await db.batch(stmts.slice(i, i + D1_BATCH_SIZE));
+  }
 }
 
 function formatStatusFromRows(dateKey, countRow, limitRow, sourceRow, legacyRow, activePod) {
@@ -148,32 +154,6 @@ async function getDailyStatus(db, dateKey) {
   return formatStatusFromRows(
     dateKey, countRes.results?.[0], limitRes.results?.[0], sourceRes.results?.[0], legacyRes.results?.[0], podRes.results?.[0]
   );
-}
-
-async function upsertEvent(db, ev) {
-  const existing = await db.prepare('SELECT id, updated_at, deleted_at, pod_id FROM events WHERE id = ?').bind(ev.id).first();
-  if (!existing) {
-    await db.prepare(
-      `INSERT INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      ev.id, ev.timestamp, ev.createdAt, ev.localDate, ev.podId,
-      ev.mood, ev.note, ev.source, ev.deletedAt, ev.updatedAt
-    ).run();
-    return;
-  }
-  const existingMs = Date.parse(existing.updated_at || '') || 0;
-  const incomingMs = Date.parse(ev.updatedAt || '') || 0;
-  if (incomingMs > existingMs) {
-    const resolvedPodId = ev.podId || existing.pod_id || await findActivePodIdAt(db, ev.timestamp);
-    await db.prepare(
-      `UPDATE events
-       SET timestamp = ?, local_date = ?, pod_id = ?, mood = ?, note = ?, deleted_at = ?, updated_at = ?
-       WHERE id = ?`
-    ).bind(
-      ev.timestamp, ev.localDate, resolvedPodId, ev.mood, ev.note, ev.deletedAt, ev.updatedAt, ev.id
-    ).run();
-  }
 }
 
 export default {
@@ -287,73 +267,117 @@ export default {
         return jsonResponse(request, env, { ok: true, removedId: eventId, deletedAt: nowISO });
       }
 
-      // POST /sync — bidirectional merge of events, tombstones, pods & daily limit
+      // POST /sync — fully batched merge (stays far below Cloudflare Free's 50 D1 query limit!)
       if (request.method === 'POST' && url.pathname === '/sync') {
         const body = await readJsonBody(request);
         const nowISO = new Date().toISOString();
+        const tzOffsetMinutes = Number(body.tzOffsetMinutes ?? 0);
+        const syncDateKey = isValidDateKey(body.localDate) ? body.localDate : localDateKeyForOffset(new Date(), tzOffsetMinutes);
 
-        // 1. Upsert pods first so widget events without pod_id can resolve the right pod.
-        const pods = Array.isArray(body.pods) ? body.pods.slice(0, MAX_PODS_PER_SYNC) : [];
-        for (const pod of pods) {
+        // Single batched read of current DB state (counts as 1 D1 query total)
+        const [podsRes, eventsRes, settingsRes] = await env.DB.batch([
+          env.DB.prepare('SELECT id, number, base_puffs, started_at, ended_at, final_puffs, updated_at FROM pods ORDER BY number ASC'),
+          env.DB.prepare('SELECT id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at FROM events'),
+          env.DB.prepare('SELECT key, value, updated_at FROM settings WHERE key IN (?, ?, ?)').bind('daily_limit', 'daily_limit_source', `legacy_date:${syncDateKey}`)
+        ]);
+
+        const podMap = new Map((podsRes.results || []).map(p => [p.id, { ...p }]));
+        const eventMap = new Map((eventsRes.results || []).map(e => [e.id, { ...e }]));
+        const settingMap = new Map((settingsRes.results || []).map(s => [s.key, { ...s }]));
+        const writeStmts = [];
+
+        // 1. Merge pods in memory first so widget events without pod_id resolve accurately.
+        const incomingPods = Array.isArray(body.pods) ? body.pods.slice(0, MAX_PODS_PER_SYNC) : [];
+        for (const pod of incomingPods) {
           if (!pod || !isValidId(pod.id) || !Number.isSafeInteger(pod.number) || pod.number < 1) continue;
           const basePuffs = Number.isSafeInteger(pod.basePuffs) && pod.basePuffs >= 0 ? pod.basePuffs : 0;
           const startedAt = isValidIso(pod.startedAt) ? new Date(pod.startedAt).toISOString() : null;
           const endedAt = isValidIso(pod.endedAt) ? new Date(pod.endedAt).toISOString() : null;
           const finalPuffs = Number.isSafeInteger(pod.finalPuffs) && pod.finalPuffs >= 0 ? pod.finalPuffs : null;
           const updatedAt = isValidIso(pod.updatedAt) ? new Date(pod.updatedAt).toISOString() : nowISO;
-          const existing = await env.DB.prepare('SELECT updated_at FROM pods WHERE id = ?').bind(pod.id).first();
-          if (!existing || Date.parse(updatedAt) >= Date.parse(existing.updated_at || '')) {
-            await env.DB.prepare(
+          const existing = podMap.get(pod.id);
+          const changed = !existing
+            || existing.number !== pod.number
+            || existing.base_puffs !== basePuffs
+            || (existing.started_at || null) !== startedAt
+            || (existing.ended_at || null) !== endedAt
+            || (existing.final_puffs ?? null) !== finalPuffs;
+          if (changed && (!existing || Date.parse(updatedAt) >= (Date.parse(existing.updated_at || '') || 0))) {
+            const nextPod = { id: pod.id, number: pod.number, base_puffs: basePuffs, started_at: startedAt, ended_at: endedAt, final_puffs: finalPuffs, updated_at: updatedAt };
+            podMap.set(pod.id, nextPod);
+            writeStmts.push(env.DB.prepare(
               `INSERT OR REPLACE INTO pods (id, number, base_puffs, started_at, ended_at, final_puffs, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?)`
-            ).bind(pod.id, pod.number, basePuffs, startedAt, endedAt, finalPuffs, updatedAt).run();
+            ).bind(nextPod.id, nextPod.number, nextPod.base_puffs, nextPod.started_at, nextPod.ended_at, nextPod.final_puffs, nextPod.updated_at));
           }
         }
+        const sortedPods = [...podMap.values()].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
 
-        // 2. Apply incoming deletions (tombstones).
+        // 2. Apply incoming deletions (tombstones) in memory.
         const deletedEvents = Array.isArray(body.deletedEvents) ? body.deletedEvents.slice(-MAX_TOMBSTONES_PER_SYNC) : [];
         for (const del of deletedEvents) {
           if (!del || !isValidId(del.id) || !isValidIso(del.deletedAt)) continue;
           const deletedAt = new Date(del.deletedAt).toISOString();
-          const existing = await env.DB.prepare('SELECT updated_at FROM events WHERE id = ?').bind(del.id).first();
+          const delMs = Date.parse(deletedAt) || 0;
+          const existing = eventMap.get(del.id);
           if (existing) {
-            if (Date.parse(deletedAt) >= (Date.parse(existing.updated_at || '') || 0)) {
-              await env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ? WHERE id = ?')
-                .bind(deletedAt, deletedAt, del.id).run();
+            const existingMs = Date.parse(existing.updated_at || existing.deleted_at || '') || 0;
+            if (!existing.deleted_at || delMs > existingMs) {
+              if (delMs >= existingMs) {
+                existing.deleted_at = deletedAt;
+                existing.updated_at = deletedAt;
+                writeStmts.push(env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ? WHERE id = ?').bind(deletedAt, deletedAt, del.id));
+              }
             }
           } else {
-            await env.DB.prepare(
-              `INSERT INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
+            const tomb = { id: del.id, timestamp: deletedAt, created_at: deletedAt, local_date: deletedAt.slice(0, 10), pod_id: null, mood: null, note: null, source: 'tombstone', deleted_at: deletedAt, updated_at: deletedAt };
+            eventMap.set(del.id, tomb);
+            writeStmts.push(env.DB.prepare(
+              `INSERT OR REPLACE INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
                VALUES (?, ?, ?, ?, NULL, NULL, NULL, 'tombstone', ?, ?)`
-            ).bind(del.id, deletedAt, deletedAt, deletedAt.slice(0, 10), deletedAt, deletedAt).run();
+            ).bind(tomb.id, tomb.timestamp, tomb.created_at, tomb.local_date, tomb.deleted_at, tomb.updated_at));
           }
         }
 
-        // 3. Upsert incoming active events.
+        // 3. Merge incoming active events in memory (tombstones win on equal/newer timestamps).
         const incomingEvents = Array.isArray(body.events) ? body.events.slice(-MAX_EVENTS_PER_SYNC) : [];
         for (const rawEv of incomingEvents) {
           if (!rawEv || !isValidId(rawEv.id) || !isValidIso(rawEv.timestamp) || !isValidDateKey(rawEv.localDate)) continue;
-          const ev = {
-            id: rawEv.id,
-            timestamp: new Date(rawEv.timestamp).toISOString(),
-            createdAt: isValidIso(rawEv.createdAt) ? new Date(rawEv.createdAt).toISOString() : new Date(rawEv.timestamp).toISOString(),
-            localDate: rawEv.localDate,
-            podId: isValidId(rawEv.podId) ? rawEv.podId : await findActivePodIdAt(env.DB, rawEv.timestamp),
-            mood: typeof rawEv.mood === 'string' && rawEv.mood.trim() ? rawEv.mood.trim().slice(0, 24) : null,
-            note: typeof rawEv.note === 'string' && rawEv.note.trim() ? rawEv.note.trim().slice(0, 180) : null,
-            source: 'app',
-            deletedAt: null,
-            updatedAt: isValidIso(rawEv.updatedAt) ? new Date(rawEv.updatedAt).toISOString() : nowISO
-          };
-          await upsertEvent(env.DB, ev);
+          const timestamp = new Date(rawEv.timestamp).toISOString();
+          const createdAt = isValidIso(rawEv.createdAt) ? new Date(rawEv.createdAt).toISOString() : timestamp;
+          const updatedAt = isValidIso(rawEv.updatedAt) ? new Date(rawEv.updatedAt).toISOString() : nowISO;
+          const incomingMs = Date.parse(updatedAt) || 0;
+          const mood = typeof rawEv.mood === 'string' && rawEv.mood.trim() ? rawEv.mood.trim().slice(0, 24) : null;
+          const note = typeof rawEv.note === 'string' && rawEv.note.trim() ? rawEv.note.trim().slice(0, 180) : null;
+          const existing = eventMap.get(rawEv.id);
+          if (!existing) {
+            const podId = isValidId(rawEv.podId) ? rawEv.podId : findActivePodIdFromList(sortedPods, timestamp);
+            const nextEv = { id: rawEv.id, timestamp, created_at: createdAt, local_date: rawEv.localDate, pod_id: podId, mood, note, source: 'app', deleted_at: null, updated_at: updatedAt };
+            eventMap.set(rawEv.id, nextEv);
+            writeStmts.push(env.DB.prepare(
+              `INSERT OR REPLACE INTO events (id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'app', NULL, ?)`
+            ).bind(nextEv.id, nextEv.timestamp, nextEv.created_at, nextEv.local_date, nextEv.pod_id, nextEv.mood, nextEv.note, nextEv.updated_at));
+          } else {
+            const existingMs = Date.parse(existing.updated_at || existing.deleted_at || '') || 0;
+            if (incomingMs > existingMs) {
+              const podId = isValidId(rawEv.podId) ? rawEv.podId : (existing.pod_id || findActivePodIdFromList(sortedPods, timestamp));
+              Object.assign(existing, { timestamp, local_date: rawEv.localDate, pod_id: podId, mood, note, deleted_at: null, updated_at: updatedAt });
+              writeStmts.push(env.DB.prepare(
+                `UPDATE events SET timestamp = ?, local_date = ?, pod_id = ?, mood = ?, note = ?, deleted_at = NULL, updated_at = ? WHERE id = ?`
+              ).bind(existing.timestamp, existing.local_date, existing.pod_id, existing.mood, existing.note, existing.updated_at, existing.id));
+            }
+          }
         }
 
-        // 4. Store today's legacy aggregate count (if provided) so widget total matches app exactly.
-        const syncDateKey = isValidDateKey(body.localDate) ? body.localDate : localDateKeyForOffset(new Date(), Number(body.tzOffsetMinutes ?? 0));
+        // 4. Store today's legacy aggregate count (if changed) so widget total matches app exactly.
+        const legacyKey = `legacy_date:${syncDateKey}`;
         if (Number.isSafeInteger(body.todayLegacyPuffs) && body.todayLegacyPuffs >= 0 && body.todayLegacyPuffs <= 1000000) {
-          await env.DB.prepare(
-            'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)'
-          ).bind(`legacy_date:${syncDateKey}`, String(body.todayLegacyPuffs), nowISO).run();
+          const nextLegacy = String(body.todayLegacyPuffs);
+          if (settingMap.get(legacyKey)?.value !== nextLegacy) {
+            settingMap.set(legacyKey, { key: legacyKey, value: nextLegacy, updated_at: nowISO });
+            writeStmts.push(env.DB.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').bind(legacyKey, nextLegacy, nowISO));
+          }
         }
 
         // 5. Merge effective daily limit (manual OR step-down plan) if client sent a newer or equal update.
@@ -362,31 +386,45 @@ export default {
             || (Number.isSafeInteger(body.dailyLimit) && body.dailyLimit >= 0 && body.dailyLimit <= 100000);
           if (validLimit) {
             const clientLimitUpdated = new Date(body.dailyLimitUpdatedAt).toISOString();
-            const currentRow = await env.DB.prepare('SELECT updated_at FROM settings WHERE key = ?').bind('daily_limit').first();
+            const currentRow = settingMap.get('daily_limit');
             if (!currentRow || Date.parse(clientLimitUpdated) >= (Date.parse(currentRow.updated_at || '') || 0)) {
               const serialized = body.dailyLimit === null ? '' : String(body.dailyLimit);
               const limitSource = body.dailyLimitSource === 'plan' || body.dailyLimitSource === 'manual' ? body.dailyLimitSource : (body.dailyLimit === null ? 'none' : 'manual');
-              await env.DB.batch([
-                env.DB.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').bind('daily_limit', serialized, clientLimitUpdated),
-                env.DB.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').bind('daily_limit_source', limitSource, clientLimitUpdated)
-              ]);
+              if (currentRow?.value !== serialized || settingMap.get('daily_limit_source')?.value !== limitSource) {
+                settingMap.set('daily_limit', { key: 'daily_limit', value: serialized, updated_at: clientLimitUpdated });
+                settingMap.set('daily_limit_source', { key: 'daily_limit_source', value: limitSource, updated_at: clientLimitUpdated });
+                writeStmts.push(
+                  env.DB.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').bind('daily_limit', serialized, clientLimitUpdated),
+                  env.DB.prepare('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').bind('daily_limit_source', limitSource, clientLimitUpdated)
+                );
+              }
             }
           }
         }
 
-        // 6. Return authoritative events & daily limit back to client.
-        const allEvents = await env.DB.prepare(
-          'SELECT id, timestamp, created_at, local_date, pod_id, mood, note, source, deleted_at, updated_at FROM events ORDER BY timestamp ASC'
-        ).all();
-        const tzOffsetMinutes = Number(body.tzOffsetMinutes ?? 0);
-        const dateKey = isValidDateKey(body.localDate) ? body.localDate : localDateKeyForOffset(new Date(), tzOffsetMinutes);
-        const status = await getDailyStatus(env.DB, dateKey);
+        // 6. Execute ALL writes in batched D1 call(s) (1 query per 400 statements).
+        if (writeStmts.length) {
+          await runBatchedWrites(env.DB, writeStmts);
+        }
+
+        // 7. Compute authoritative response straight from in-memory merged maps (0 extra D1 queries!).
+        const mergedEvents = [...eventMap.values()].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+        const activeTodayCount = mergedEvents.filter(e => !e.deleted_at && e.local_date === syncDateKey).length;
+        const openPod = [...sortedPods].reverse().find(p => !p.ended_at) || null;
+        const status = formatStatusFromRows(
+          syncDateKey,
+          { count: activeTodayCount },
+          settingMap.get('daily_limit'),
+          settingMap.get('daily_limit_source'),
+          settingMap.get(legacyKey),
+          openPod
+        );
 
         return jsonResponse(request, env, {
           ok: true,
           serverTime: nowISO,
           ...status,
-          events: (allEvents.results || []).map(row => ({
+          events: mergedEvents.map(row => ({
             id: row.id,
             timestamp: row.timestamp,
             createdAt: row.created_at,

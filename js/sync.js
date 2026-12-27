@@ -79,16 +79,19 @@ export function buildSyncPayload(state, now = new Date()) {
       finalPuffs: pod.finalPuffs ?? null,
       updatedAt: pod.updatedAt ?? pod.endedAt ?? pod.startedAt ?? state.updatedAt ?? now.toISOString()
     })),
-    events: state.events.map(ev => ({
-      id: ev.id,
-      timestamp: ev.timestamp,
-      createdAt: ev.createdAt,
-      localDate: ev.localDate,
-      podId: ev.podId,
-      mood: ev.mood ?? null,
-      note: ev.note ?? null,
-      updatedAt: ev.updatedAt ?? ev.createdAt ?? ev.timestamp
-    })),
+    events: state.events.map(ev => {
+      const compact = {
+        id: ev.id,
+        timestamp: ev.timestamp,
+        createdAt: ev.createdAt,
+        localDate: ev.localDate,
+        podId: ev.podId,
+        updatedAt: ev.updatedAt ?? ev.createdAt ?? ev.timestamp
+      };
+      if (ev.mood) compact.mood = ev.mood;
+      if (ev.note) compact.note = ev.note;
+      return compact;
+    }),
     deletedEvents: (state.meta?.deletedEvents ?? []).slice(-500)
   };
 }
@@ -233,7 +236,16 @@ export async function runSync({ getState, mutateState, fetchImpl = globalThis.fe
       });
       if (!response.ok) {
         const text = await response.text().catch(() => '');
-        return { ok: false, status: response.status, error: response.status === 401 ? 'Invalid sync token (401).' : (text || `Sync failed (${response.status}).`) };
+        let serverMsg = text;
+        try {
+          const parsed = text ? JSON.parse(text) : null;
+          if (parsed?.error) serverMsg = parsed.error;
+        } catch { /* plain text error */ }
+        return {
+          ok: false,
+          status: response.status,
+          error: response.status === 401 ? 'Invalid sync token (401).' : (serverMsg || `Sync failed (${response.status}).`)
+        };
       }
       const data = await response.json();
       const result = await mutateState(draft => applyServerSync(draft, data));
