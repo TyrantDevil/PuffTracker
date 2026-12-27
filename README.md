@@ -84,7 +84,7 @@ Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.githu
 3. Launch Puff Tracker from the Home Screen icon.
 4. Optionally import an existing `JUULTracker.json`, then export a Puff Tracker JSON backup to Files.
 
-## iPhone 13 Pro Max checklist
+## iPhone Pro Max checklist
 
 - [ ] Confirm footer shows **`Puff Tracker 1.9.4`**.
 - [ ] Pinch and double-tap → screen does not zoom.
