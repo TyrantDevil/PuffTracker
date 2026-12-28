@@ -52,8 +52,8 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 
 1. Deploy your private Cloudflare Worker + D1 API using [sync-worker/SETUP.md](./sync-worker/SETUP.md).
 2. In **Puff Tracker → Settings → Home Screen widget sync**, enter your deployed HTTPS Worker URL and `SYNC_TOKEN`, tap **Save settings**, and tap **Sync now**.
-3. Copy [widget/puff-tracker-widget.js](./widget/puff-tracker-widget.js) into **Scriptable (1.8+, iOS 17+)** on your iPhone, run it once inside Scriptable to save your URL and token into **Keychain**, then add a Small Scriptable widget to your Home Screen and set **When Interacting → Run Script**.
-4. Widget `+1` taps use unique event IDs so retries never double count, work without opening any app, and are assigned to the pod active at that timestamp when synced back to Puff Tracker.
+3. Copy [widget/puff-tracker-widget.js](./widget/puff-tracker-widget.js) into **Scriptable (1.8+, iOS 17+)** on your iPhone, run it once inside Scriptable to save your URL and token into **Keychain**, then add a Small (or Medium) Scriptable widget to your Home Screen and set **When Interacting → Run Script**.
+4. The widget renders a responsive **3-state progress ring** (mint on track, gold near limit, coral at/over limit with edge glow) across SE/mini, 6.1", and Pro Max sizes (plus a Medium split dashboard), shows the Concept 4 emblem and live/offline sync dot, queues offline `+1` taps with automatic retry, and deduplicates by unique event ID so retries never double count.
 5. *(Optional CSP hardening)* Replace `https://*.workers.dev` in `index.html` with your exact Worker origin once deployed.
 
 ## Run checks
@@ -64,7 +64,7 @@ No packages need to be installed. With Node.js 20 or later, run the smoke tests 
 npm test
 ```
 
-The smoke tests validate legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, viewport/zoom/CSP rules, `16px` input sizing, sync URL enforcement, active-pod-at-timestamp assignment, tombstone deletes, and the `APP_SHELL` cache list.
+The smoke tests validate legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, viewport/zoom/CSP rules, `16px` input sizing, sync URL enforcement, active-pod-at-timestamp assignment, tombstone deletes, and the `APP_SHELL` cache list. The widget test suite (`tests/widget-test.mjs`) validates Scriptable invariants, 3-state ring logic, responsive iPhone sizing, offline queue retries, duplicate replay guards, day rollover, and `400`/`401` handling.
 
 To run the browser suite against real IndexedDB (in an isolated `puff-tracker-test-*` database that never touches your real data), open `tests/browser-test.html` over HTTPS or `localhost`.
 
