@@ -100,19 +100,19 @@ function getLayoutMetrics(screenWidth = getScreenWidth(), family = 'small') {
   if (screenWidth <= 375) {
     // SE (2nd/3rd), 12/13 mini (~141-148pt small, ~292-316pt medium)
     return isMedium
-      ? { family: 'medium', width: 292, height: 141, pad: 11, emblem: 16, headerFont: 9.5, ringSize: 104, ringStroke: 9.2, btnH: 30, btnFont: 12, dot: 6, tileRadius: 10, tileLabelFont: 8.5, tileValFont: 18, tileGap: 7, colGap: 12, cornerGlow: 22 }
-      : { family: 'small', width: 141, height: 141, pad: 10, emblem: 15, headerFont: 9.5, ringSize: 73, ringStroke: 6.8, btnH: 28, btnFont: 11.5, dot: 6, cornerGlow: 22 };
+      ? { family: 'medium', width: 292, height: 141, pad: 11, emblem: 16, headerFont: 9.5, ringSize: 104, ringStroke: 9.2, btnH: 34, btnFont: 12, dot: 6, tileRadius: 10, tileLabelFont: 8.5, tileValFont: 18, tileGap: 7, colGap: 12, cornerGlow: 22 }
+      : { family: 'small', width: 141, height: 141, pad: 9, emblem: 15, headerFont: 9.5, ringSize: 68, ringStroke: 6.4, btnH: 34, btnFont: 11.5, dot: 6, cornerGlow: 22 };
   }
   if (screenWidth < 420) {
     // 6.1" iPhones (12/13/14/15/16/Pro) (~155-158pt small, ~329-338pt medium)
     return isMedium
-      ? { family: 'medium', width: 329, height: 155, pad: 12, emblem: 17, headerFont: 10, ringSize: 114, ringStroke: 10, btnH: 32, btnFont: 12.5, dot: 6.5, tileRadius: 11, tileLabelFont: 9, tileValFont: 20, tileGap: 8, colGap: 14, cornerGlow: 24 }
-      : { family: 'small', width: 155, height: 155, pad: 11, emblem: 16, headerFont: 10, ringSize: 82, ringStroke: 7.6, btnH: 29, btnFont: 12, dot: 6.5, cornerGlow: 24 };
+      ? { family: 'medium', width: 329, height: 155, pad: 12, emblem: 17, headerFont: 10, ringSize: 114, ringStroke: 10, btnH: 36, btnFont: 12.5, dot: 6.5, tileRadius: 11, tileLabelFont: 9, tileValFont: 20, tileGap: 8, colGap: 14, cornerGlow: 24 }
+      : { family: 'small', width: 155, height: 155, pad: 10, emblem: 16, headerFont: 10, ringSize: 78, ringStroke: 7.4, btnH: 36, btnFont: 12, dot: 6.5, cornerGlow: 24 };
   }
   // Plus / Pro Max (13 Pro Max 428pt, 14/15/16 Pro Max 430-440pt) (~170pt small, ~364pt medium)
   return isMedium
-    ? { family: 'medium', width: 364, height: 170, pad: 14, emblem: 18, headerFont: 10.5, ringSize: 122, ringStroke: 10.8, btnH: 34, btnFont: 13, dot: 7, tileRadius: 12, tileLabelFont: 9.5, tileValFont: 22, tileGap: 10, colGap: 16, cornerGlow: 26 }
-    : { family: 'small', width: 170, height: 170, pad: 12, emblem: 17, headerFont: 10.5, ringSize: 92, ringStroke: 8.4, btnH: 32, btnFont: 12.5, dot: 7, cornerGlow: 26 };
+    ? { family: 'medium', width: 364, height: 170, pad: 14, emblem: 18, headerFont: 10.5, ringSize: 122, ringStroke: 10.8, btnH: 38, btnFont: 13, dot: 7, tileRadius: 12, tileLabelFont: 9.5, tileValFont: 22, tileGap: 10, colGap: 16, cornerGlow: 26 }
+    : { family: 'small', width: 170, height: 170, pad: 12, emblem: 17, headerFont: 10.5, ringSize: 86, ringStroke: 8, btnH: 38, btnFont: 12.5, dot: 7, cornerGlow: 26 };
 }
 
 function getCountFontSize(countText, ringSize) {
@@ -351,35 +351,56 @@ function drawRoundedRectPath(x, y, w, h, r) {
   return path;
 }
 
-function drawArcPoints(cx, cy, radius, startAngle, endAngle) {
+function buildArcRibbonPath(cx, cy, radius, thickness, startAngle, endAngle) {
+  // Single closed path with semicircular end caps so translucent glows NEVER
+  // double-composite or leave visible overlapping circles at the arc ends.
   const sweep = Math.abs(endAngle - startAngle);
-  const steps = Math.max(16, Math.round((sweep / (Math.PI * 2)) * 84));
-  const points = [];
-  for (let i = 0; i <= steps; i += 1) {
-    const angle = startAngle + (endAngle - startAngle) * (i / steps);
-    points.push({ x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius });
+  const arcSteps = Math.max(20, Math.round((sweep / (Math.PI * 2)) * 84));
+  const capSteps = 12;
+  const capR = thickness / 2;
+  const rOut = radius + capR;
+  const rIn = Math.max(0.5, radius - capR);
+  const path = new Path();
+
+  // Outer arc (startAngle -> endAngle)
+  for (let i = 0; i <= arcSteps; i += 1) {
+    const a = startAngle + (endAngle - startAngle) * (i / arcSteps);
+    const x = cx + Math.cos(a) * rOut;
+    const y = cy + Math.sin(a) * rOut;
+    if (i === 0) path.move(new Point(x, y));
+    else path.addLine(new Point(x, y));
   }
-  return points;
+
+  // Rounded end cap (bulges outward in clockwise travel direction)
+  const endCx = cx + Math.cos(endAngle) * radius;
+  const endCy = cy + Math.sin(endAngle) * radius;
+  for (let i = 1; i <= capSteps; i += 1) {
+    const a = endAngle + Math.PI * (i / capSteps);
+    path.addLine(new Point(endCx + Math.cos(a) * capR, endCy + Math.sin(a) * capR));
+  }
+
+  // Inner arc (endAngle -> startAngle)
+  for (let i = arcSteps - 1; i >= 0; i -= 1) {
+    const a = startAngle + (endAngle - startAngle) * (i / arcSteps);
+    path.addLine(new Point(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn));
+  }
+
+  // Rounded start cap (bulges outward opposite clockwise travel direction)
+  const startCx = cx + Math.cos(startAngle) * radius;
+  const startCy = cy + Math.sin(startAngle) * radius;
+  for (let i = 1; i < capSteps; i += 1) {
+    const a = startAngle + Math.PI + Math.PI * (i / capSteps);
+    path.addLine(new Point(startCx + Math.cos(a) * capR, startCy + Math.sin(a) * capR));
+  }
+
+  path.closeSubpath();
+  return path;
 }
 
-function strokePolylineWithCaps(ctx, points, width, color) {
-  if (!points || points.length < 2) return;
-  const path = new Path();
-  path.move(new Point(points[0].x, points[0].y));
-  for (let i = 1; i < points.length; i += 1) {
-    path.addLine(new Point(points[i].x, points[i].y));
-  }
-  ctx.addPath(path);
-  ctx.setStrokeColor(color);
-  ctx.setLineWidth(width);
-  ctx.strokePath();
-
-  const r = width / 2;
+function fillArcRibbon(ctx, cx, cy, radius, thickness, startAngle, endAngle, color) {
+  ctx.addPath(buildArcRibbonPath(cx, cy, radius, thickness, startAngle, endAngle));
   ctx.setFillColor(color);
-  const start = points[0];
-  const end = points[points.length - 1];
-  ctx.fillEllipse(new Rect(start.x - r, start.y - r, width, width));
-  ctx.fillEllipse(new Rect(end.x - r, end.y - r, width, width));
+  ctx.fillPath();
 }
 
 function drawWidgetBackground(metrics, model) {
@@ -539,9 +560,8 @@ function drawRingImage(ringSize, strokeWidth, model) {
       ctx.setLineWidth(strokeWidth);
       ctx.strokeEllipse(rect);
     } else {
-      const pts = drawArcPoints(cx, cy, radius, startAngle, endAngle);
-      strokePolylineWithCaps(ctx, pts, strokeWidth * 1.85, new Color(model.accentHex, 0.22));
-      strokePolylineWithCaps(ctx, pts, strokeWidth, new Color(model.accentHex));
+      fillArcRibbon(ctx, cx, cy, radius, strokeWidth * 1.75, startAngle, endAngle, new Color(model.accentHex, 0.2));
+      fillArcRibbon(ctx, cx, cy, radius, strokeWidth, startAngle, endAngle, new Color(model.accentHex));
     }
   }
 
@@ -591,22 +611,21 @@ function addActionButton(parent, metrics, model) {
   const actionStack = parent.addStack();
   actionStack.layoutHorizontally();
   actionStack.centerAlignContent();
-  actionStack.backgroundColor = model.accentColor;
-  actionStack.cornerRadius = Math.round(metrics.btnH / 2);
-  actionStack.size = new Size(0, metrics.btnH);
-  actionStack.setPadding(0, 10, 0, 10);
   actionStack.addSpacer();
 
   if (typeof actionStack.addButton === 'function') {
-    // Scriptable 1.8+ native in-widget button (iOS 17+): runs without opening any app.
+    // Scriptable 1.8+ native in-widget button (iOS 17+): renders its own uniform
+    // system pill. Do NOT add a conflicting outer backgroundColor behind it.
     // Unique event ID baked into the action id guarantees retries never double count.
+    actionStack.setPadding(0, 0, 0, 0);
     const nextEventId = `widget-${makeUuid()}`;
-    const btn = actionStack.addButton('+1 Puff', { id: `add_puff:${nextEventId}` });
-    try {
-      if (btn && 'font' in btn) btn.font = Font.heavySystemFont(metrics.btnFont);
-      if (btn && 'textColor' in btn) btn.textColor = COLORS.darkInk;
-    } catch { /* Scriptable styles native buttons differently across versions */ }
+    actionStack.addButton('+1 Puff', { id: `add_puff:${nextEventId}` });
   } else {
+    // Fallback for Scriptable < 1.8: custom uniform pill opens Scriptable with parameter.
+    actionStack.backgroundColor = model.accentColor;
+    actionStack.cornerRadius = Math.round(metrics.btnH / 2);
+    actionStack.size = new Size(0, metrics.btnH);
+    actionStack.setPadding(0, 12, 0, 12);
     const btnText = actionStack.addText('+1 Puff');
     btnText.font = Font.heavySystemFont(metrics.btnFont);
     btnText.textColor = COLORS.darkInk;

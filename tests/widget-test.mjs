@@ -255,6 +255,14 @@ const baseKeychain = {
   assert.equal(buttons.length, 1);
   assert.equal(buttons[0].label, '+1 Puff');
   assert.match(buttons[0].action.id, /^add_puff:widget-[0-9a-f-]+$/);
+  // Native Scriptable addButton container must stay transparent so there is no double-pill overlap.
+  const buttonStacks = collectNodes(run.widget, n => n.kind === 'stack' && n.children.some(c => c.kind === 'button'));
+  assert.equal(buttonStacks.length, 1);
+  assert.equal(buttonStacks[0].backgroundColor, null, 'native addButton stack must not paint a conflicting outer pill');
+  // Partial ring arc must use single-fill ribbon fillPath (no overlapping translucent strokePath + fillEllipse caps).
+  const ringRecord = run.drawRecords.find(r => r.ops.some(o => o.op === 'fillPath' && o.color?.alpha === 0.2));
+  assert.ok(ringRecord, 'partial ring must render translucent glow as a single closed fillPath ribbon');
+  assert.equal(ringRecord.ops.some(o => o.op === 'strokePath'), false, 'partial ring must not double-draw strokePath + cap ellipses');
 }
 
 // 2. State machine checks (mint, gold, coral, at-limit, quit day 0/0, over quit day, no limit, error).
