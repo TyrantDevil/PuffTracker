@@ -70,7 +70,7 @@ To run the browser suite against real IndexedDB (in an isolated `puff-tracker-te
 
 ## Update GitHub Pages
 
-Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v28`).
+Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v29`).
 
 1. Export a JSON backup from your installed iPhone app first.
 2. Commit and push only app source files (never personal backups, `JUULTracker.json`, CSVs, recovery codes, or personal `wrangler.toml`).

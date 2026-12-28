@@ -1,73 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Puff Tracker">
   <defs>
-    <radialGradient id="bgGlow" cx="50%" cy="46%" r="58%">
-      <stop offset="0%" stop-color="#35285A"/>
-      <stop offset="68%" stop-color="#1E1736"/>
+    <radialGradient id="bgGlow" cx="50%" cy="48%" r="58%">
+      <stop offset="0%" stop-color="#2E2450"/>
+      <stop offset="65%" stop-color="#1B1530"/>
       <stop offset="100%" stop-color="#140F26"/>
     </radialGradient>
-    <radialGradient id="ambientWarm" cx="50%" cy="64%" r="36%">
-      <stop offset="0%" stop-color="#FFC857" stop-opacity="0.34"/>
+    <radialGradient id="mintHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="36%" stop-color="#7CF5C8" stop-opacity="0"/>
+      <stop offset="56%" stop-color="#7CF5C8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#7CF5C8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="goldHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFC857" stop-opacity="0.22"/>
       <stop offset="100%" stop-color="#FFC857" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="glass" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.30"/>
-      <stop offset="28%" stop-color="#FFFFFF" stop-opacity="0.06"/>
-      <stop offset="76%" stop-color="#FFFFFF" stop-opacity="0.05"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+    <linearGradient id="mintRing" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#CBFFEB"/>
+      <stop offset="50%" stop-color="#7CF5C8"/>
+      <stop offset="100%" stop-color="#3BD69F"/>
     </linearGradient>
-    <linearGradient id="coinGold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF0AA"/>
-      <stop offset="52%" stop-color="#FFC857"/>
+    <linearGradient id="goldBowl" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFE69A"/>
+      <stop offset="48%" stop-color="#FFC857"/>
       <stop offset="100%" stop-color="#DE9117"/>
     </linearGradient>
-    <linearGradient id="coinMint" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#D2FFEE"/>
-      <stop offset="52%" stop-color="#7CF5C8"/>
-      <stop offset="100%" stop-color="#2FC490"/>
+    <linearGradient id="coralSpark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFB0A6"/>
+      <stop offset="55%" stop-color="#FF7A7A"/>
+      <stop offset="100%" stop-color="#EE5B66"/>
     </linearGradient>
-    <linearGradient id="breeze" x1="30%" y1="100%" x2="70%" y2="0%">
-      <stop offset="0%" stop-color="#7CF5C8" stop-opacity="0.25"/>
-      <stop offset="50%" stop-color="#7CF5C8" stop-opacity="0.88"/>
-      <stop offset="100%" stop-color="#D8FFF0" stop-opacity="0.95"/>
-    </linearGradient>
-    <clipPath id="jarClip">
-      <path d="M36 58 Q36 50 46 50 L82 50 Q92 50 92 58 L95 96 Q95 110 80 110 L48 110 Q33 110 33 96 Z"/>
-    </clipPath>
   </defs>
 
   <rect width="128" height="128" rx="28" fill="url(#bgGlow)"/>
-  <circle cx="64" cy="76" r="44" fill="url(#ambientWarm)"/>
+  <circle cx="64" cy="54" r="34" fill="url(#mintHalo)"/>
+  <circle cx="64" cy="86" r="38" fill="url(#goldHalo)"/>
 
-  <!-- Rising mint breeze curl -->
-  <path d="M64 49 C50 41, 49 29, 64 25 C74 22, 75 16, 70 11 C80 16, 80 28, 66 33 C57 36, 58 43, 68 48 Z" fill="url(#breeze)"/>
-  <path d="M60 46 C55 41, 56 34, 66 31 C71 29, 73 25, 72 20" fill="none" stroke="#E4FFF5" stroke-width="1.4" stroke-linecap="round" opacity="0.72"/>
+  <!-- Gold crescent bowl (Money & Saved jars emblem) -->
+  <path d="M29 62 A3.5 3.5 0 0 1 36 62 C39 81, 50 88, 64 88 C78 88, 89 81, 92 62 A3.5 3.5 0 0 1 99 62 C97 90, 83 104, 64 104 C45 104, 31 90, 29 62 Z" fill="url(#goldBowl)"/>
+  <path d="M33.5 64 C37 83, 49 91, 64 91 C79 91, 91 83, 94.5 64" fill="none" stroke="#FFF4C2" stroke-opacity="0.48" stroke-width="1.5" stroke-linecap="round"/>
 
-  <!-- Beveled gold & mint coins inside glass jar -->
-  <g clip-path="url(#jarClip)">
-    <ellipse cx="52" cy="100" rx="13" ry="6" fill="#A86A0E"/>
-    <ellipse cx="52" cy="96.5" rx="13" ry="6" fill="url(#coinGold)"/>
-    <ellipse cx="52" cy="96.2" rx="9" ry="3.8" fill="none" stroke="#A86A0E" stroke-width="1" opacity="0.45"/>
+  <!-- Luminous mint breath ring -->
+  <circle cx="64" cy="54" r="18" fill="none" stroke="url(#mintRing)" stroke-width="7"/>
 
-    <ellipse cx="75" cy="99" rx="13" ry="6" fill="#187856"/>
-    <ellipse cx="75" cy="95.5" rx="13" ry="6" fill="url(#coinMint)"/>
-    <ellipse cx="75" cy="95.2" rx="9" ry="3.8" fill="none" stroke="#187856" stroke-width="1" opacity="0.42"/>
-
-    <ellipse cx="64" cy="89" rx="13.5" ry="6.2" fill="#A86A0E"/>
-    <ellipse cx="64" cy="85.2" rx="13.5" ry="6.2" fill="url(#coinGold)"/>
-    <ellipse cx="64" cy="84.9" rx="9.3" ry="4" fill="none" stroke="#A86A0E" stroke-width="1" opacity="0.45"/>
-
-    <ellipse cx="48" cy="80" rx="12" ry="5.5" fill="#187856"/>
-    <ellipse cx="48" cy="76.5" rx="12" ry="5.5" fill="url(#coinMint)"/>
-    <ellipse cx="48" cy="76.2" rx="8.2" ry="3.5" fill="none" stroke="#187856" stroke-width="1" opacity="0.42"/>
-
-    <ellipse cx="78" cy="79" rx="12" ry="5.5" fill="#A86A0E"/>
-    <ellipse cx="78" cy="75.5" rx="12" ry="5.5" fill="url(#coinGold)"/>
-    <ellipse cx="78" cy="75.2" rx="8.2" ry="3.5" fill="none" stroke="#A86A0E" stroke-width="1" opacity="0.45"/>
-  </g>
-
-  <!-- Jar rim & glass outline -->
-  <ellipse cx="64" cy="48" rx="22" ry="5" fill="#2A2147" fill-opacity="0.5" stroke="#D9D0F2" stroke-opacity="0.58" stroke-width="1.8"/>
-  <path d="M36 58 Q36 50 46 50 L82 50 Q92 50 92 58 L95 96 Q95 110 80 110 L48 110 Q33 110 33 96 Z" fill="url(#glass)" stroke="#DFD6F7" stroke-opacity="0.56" stroke-width="2.1"/>
-  <path d="M44 60 L42 94" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="2.6" stroke-linecap="round"/>
-  <path d="M84 62 L86 88" fill="none" stroke="#7CF5C8" stroke-opacity="0.32" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Coral four-point accent spark -->
+  <path d="M91 25 Q92.4 32.6 100 34 Q92.4 35.4 91 43 Q89.6 35.4 82 34 Q89.6 32.6 91 25 Z" fill="url(#coralSpark)"/>
 </svg>
