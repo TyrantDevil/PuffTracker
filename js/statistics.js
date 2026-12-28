@@ -129,10 +129,10 @@ export const FULL_MONTH_NAMES = [
 
 export function getMonthExpenses(state, monthKey) {
   return [
-    ...(state.expenses ?? []).map(item => ({ ...item, isManual: true })),
+    ...(state.expenses ?? []).map(item => ({ ...item, isManual: true, isPodPurchase: false })),
     ...state.podPurchases.map(item => ({
       id: item.id, category: 'Pod purchase', note: item.podNumber ? `Pod ${item.podNumber}` : 'Pod replacement',
-      amountPaise: item.amountPaise, localDate: item.localDate, isManual: false
+      amountPaise: item.amountPaise, localDate: item.localDate, isManual: false, isPodPurchase: true, podId: item.podId ?? null
     }))
   ].filter(item => typeof item.localDate === 'string' && item.localDate.slice(0, 7) === monthKey)
    .sort((a, b) => b.localDate.localeCompare(a.localDate) || String(b.id).localeCompare(String(a.id)));

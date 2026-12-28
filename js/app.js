@@ -2,13 +2,15 @@ import { DB_NAME, getState, listSnapshots, localDateKey, mutateState } from './d
 import {
   recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent,
   editGroupPuffEvents, deleteGroupPuffEvents,
+  editReplacedPod, editLegacyPod, editPodPurchase, deletePodPurchase,
   addExpense, editExpense, deleteExpense, updateQuitPlan, markBadgesUnlocked,
   setMonthlyBudgetOnly, confirmMonthlyBudgetMonth, recordBudgetAlert
 } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
 import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
 import {
-  $, toast, renderApp, fillPodCost, openEditEntry, openEditGroup, openEditExpense, resetExpenseFormForAdd,
+  $, toast, renderApp, fillPodCost, openEditEntry, openEditGroup, openEditExpense, openEditPodPurchase,
+  openEditPodDialog, openEditLegacyPodDialog, resetExpenseFormForAdd,
   syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
   announceSr, flashActionFeedback,
   setTrendMode, renderDayDetail, renderMonthExpensesModal
@@ -521,19 +523,29 @@ function bindEvents() {
     event.preventDefault();
     enqueue(async () => {
       const editId = $('editExpenseId').value;
+      const editKind = $('editExpenseKind').value;
       const amount = Number($('expenseAmountInput').value);
       if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) throw new Error('Enter an amount between ₹0.01 and ₹1,000,000.');
-      const payload = {
-        amountPaise: Math.round(amount * 100),
-        category: $('expenseCategoryInput').value,
-        localDate: $('expenseDateInput').value,
-        note: $('expenseNoteInput').value.trim()
-      };
-      if (editId) {
-        currentState = await editExpense(editId, payload);
+      const amountPaise = Math.round(amount * 100);
+      const localDate = $('expenseDateInput').value;
+      if (editId && editKind === 'pod') {
+        currentState = await editPodPurchase(editId, { amountPaise, localDate });
+        toast('Pod cost updated.');
+      } else if (editId) {
+        currentState = await editExpense(editId, {
+          amountPaise,
+          category: $('expenseCategoryInput').value,
+          localDate,
+          note: $('expenseNoteInput').value.trim()
+        });
         toast('Expense updated.');
       } else {
-        currentState = await addExpense(payload);
+        currentState = await addExpense({
+          amountPaise,
+          category: $('expenseCategoryInput').value,
+          localDate,
+          note: $('expenseNoteInput').value.trim()
+        });
         toast('🪙 Expense added to your Money jar.');
       }
       closeDialog($('expenseDialog'));
@@ -547,28 +559,120 @@ function bindEvents() {
   const handleExpenseListClick = event => {
     const editBtn = event.target.closest('[data-edit-expense]');
     if (editBtn) {
-      const exp = (currentState?.expenses ?? []).find(item => item.id === editBtn.dataset.editExpense);
-      if (!exp) return;
-      openEditExpense(exp);
+      if (editBtn.dataset.expenseKind === 'pod') {
+        const purchase = (currentState?.podPurchases ?? []).find(item => item.id === editBtn.dataset.editExpense);
+        if (!purchase) return;
+        openEditPodPurchase(purchase);
+      } else {
+        const exp = (currentState?.expenses ?? []).find(item => item.id === editBtn.dataset.editExpense);
+        if (!exp) return;
+        openEditExpense(exp);
+      }
       showDialog($('expenseDialog'));
       enhanceHapticControls($('expenseDialog'));
       return;
     }
     const delBtn = event.target.closest('[data-delete-expense]');
     if (delBtn) {
+      const isPod = delBtn.dataset.expenseKind === 'pod';
       enqueue(async () => {
-        if (!window.confirm('Remove this expense record?')) return;
-        currentState = await deleteExpense(delBtn.dataset.deleteExpense);
+        const prompt = isPod
+          ? 'Remove this pod cost? The pod will stay in Pod History.'
+          : 'Remove this expense record?';
+        if (!window.confirm(prompt)) return;
+        currentState = isPod
+          ? await deletePodPurchase(delBtn.dataset.deleteExpense)
+          : await deleteExpense(delBtn.dataset.deleteExpense);
         applyRender(currentState);
         if (activeMonthModalKey && $('monthExpensesDialog').open) {
           renderMonthExpensesModal(currentState, activeMonthModalKey);
         }
-        toast('Expense removed.');
+        toast(isPod ? 'Pod cost removed.' : 'Expense removed.');
       });
     }
   };
   $('monthlyExpenseList').addEventListener('click', handleExpenseListClick);
   $('monthExpensesList').addEventListener('click', handleExpenseListClick);
+
+  $('podHistoryList').addEventListener('click', event => {
+    const editPodBtn = event.target.closest('[data-edit-pod]');
+    if (editPodBtn) {
+      const pod = currentState?.pods.find(item => item.id === editPodBtn.dataset.editPod);
+      if (!pod) return;
+      const purchase = currentState?.podPurchases.find(item => item.podId === pod.id) ?? null;
+      openEditPodDialog(pod, purchase);
+      showDialog($('editPodDialog'));
+      enhanceHapticControls($('editPodDialog'));
+      return;
+    }
+    const editLegacyBtn = event.target.closest('[data-edit-legacy-pod]');
+    if (editLegacyBtn) {
+      const index = Number(editLegacyBtn.dataset.editLegacyPod);
+      const record = currentState?.legacy?.podHistory?.[index];
+      if (!record) return;
+      openEditLegacyPodDialog(index, record);
+      showDialog($('editPodDialog'));
+      enhanceHapticControls($('editPodDialog'));
+    }
+  });
+
+  $('editPodPuffsInput').addEventListener('input', () => {
+    $('editPodPuffsEdited').value = '1';
+  });
+
+  $('editPodForm').addEventListener('submit', event => {
+    event.preventDefault();
+    enqueue(async () => {
+      const kind = $('editPodKind').value;
+      const puffsRaw = $('editPodPuffsInput').value.trim();
+      const puffs = Number(puffsRaw);
+      if (puffsRaw === '' || !Number.isSafeInteger(puffs) || puffs < 0 || puffs > 1000000) {
+        throw new Error('Enter a whole puff count between 0 and 1,000,000.');
+      }
+      if (kind === 'legacy') {
+        const index = Number($('editLegacyPodIndex').value);
+        let dateValue = '';
+        if (!$('editPodDateTimeField').hidden) {
+          const dtVal = $('editPodReplacedInput').value;
+          dateValue = dtVal === $('editPodOriginalDateInput').value && $('editPodOriginalEndedAt').value
+            ? $('editPodOriginalEndedAt').value
+            : (dtVal ? localInputToISO(dtVal) : '');
+        } else {
+          dateValue = $('editPodDateInput').value.trim();
+        }
+        const result = await editLegacyPod(index, { puffs, dateValue });
+        currentState = result.state;
+        closeDialog($('editPodDialog'));
+        applyRender(currentState);
+        toast('Imported pod updated.');
+        return;
+      }
+
+      const podId = $('editPodId').value;
+      const dtVal = $('editPodReplacedInput').value;
+      const endedAtISO = dtVal === $('editPodOriginalDateInput').value && $('editPodOriginalEndedAt').value
+        ? $('editPodOriginalEndedAt').value
+        : localInputToISO(dtVal);
+      const costRaw = $('editPodCostInput').value.trim();
+      let costPaise = null;
+      if (costRaw !== '') {
+        const amount = Number(costRaw);
+        if (!Number.isFinite(amount) || amount < 0 || amount > 1000000) {
+          throw new Error('Enter a valid pod cost between ₹0 and ₹1,000,000.');
+        }
+        costPaise = Math.round(amount * 100);
+      }
+      const puffsEdited = $('editPodPuffsEdited').value === '1';
+      const result = await editReplacedPod(podId, { finalPuffs: puffs, puffsEdited, endedAtISO, costPaise });
+      currentState = result.state;
+      closeDialog($('editPodDialog'));
+      applyRender(currentState);
+      scheduleSync();
+      toast(result.movedCount > 0
+        ? `Pod ${result.podNumber} updated (${result.movedCount} ${result.movedCount === 1 ? 'puff' : 'puffs'} reassigned).`
+        : `Pod ${result.podNumber} updated.`);
+    });
+  });
 
   $('chartYearSpend').addEventListener('click', event => {
     const row = event.target.closest('[data-spend-month]');

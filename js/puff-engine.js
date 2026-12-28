@@ -141,6 +141,7 @@ export async function changePod(costPaise = null) {
     const now = new Date();
     oldPod.endedAt = now.toISOString();
     oldPod.finalPuffs = finalPuffs;
+    oldPod.updatedAt = now.toISOString();
     const appliedCost = costPaise;
     const newPod = {
       id: makeId('pod'),
@@ -148,7 +149,8 @@ export async function changePod(costPaise = null) {
       basePuffs: 0,
       startedAt: now.toISOString(),
       endedAt: null,
-      finalPuffs: null
+      finalPuffs: null,
+      updatedAt: now.toISOString()
     };
     state.pods.push(newPod);
     state.activePodId = newPod.id;
@@ -165,6 +167,222 @@ export async function changePod(costPaise = null) {
     return { oldPodNumber: oldPod.number, finalPuffs, newPodNumber: newPod.number, purchaseRecorded: Number.isSafeInteger(appliedCost) && appliedCost > 0 };
   });
   return { state: result.state, ...result.output };
+}
+
+function validateCalendarDateKey(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new Error('Choose a valid date.');
+  }
+  const [year, month, day] = date.split('-').map(Number);
+  const check = new Date(year, month - 1, day);
+  if (check.getFullYear() !== year || check.getMonth() !== month - 1 || check.getDate() !== day) {
+    throw new Error('Choose a valid date.');
+  }
+  return date;
+}
+
+export function applyEditReplacedPod(state, podId, {
+  finalPuffs = undefined,
+  puffsEdited = undefined,
+  endedAtISO = undefined,
+  costPaise = undefined,
+  nowISO = new Date().toISOString()
+} = {}) {
+  const sortedPods = state.pods.slice().sort((a, b) => a.number - b.number);
+  const idx = sortedPods.findIndex(item => item.id === podId);
+  if (idx < 0) throw new Error('This pod record no longer exists.');
+  const pod = sortedPods[idx];
+  if (!pod.endedAt) throw new Error('Only replaced pods can be edited from Pod History.');
+  const nextPod = sortedPods[idx + 1] ?? null;
+
+  if (finalPuffs !== undefined && finalPuffs !== null) {
+    if (!Number.isSafeInteger(finalPuffs) || finalPuffs < 0 || finalPuffs > 1000000) {
+      throw new Error('Enter a whole puff count between 0 and 1,000,000.');
+    }
+  }
+
+  const nowMs = Date.parse(nowISO);
+  const oldEndedMs = Date.parse(pod.endedAt);
+  let newEndedMs = oldEndedMs;
+  let newEndedISO = pod.endedAt;
+
+  if (endedAtISO !== undefined && endedAtISO !== null && endedAtISO !== '') {
+    const parsedMs = Date.parse(endedAtISO);
+    if (!Number.isFinite(parsedMs)) throw new Error('Choose a valid replaced date and time.');
+    if (parsedMs > nowMs) throw new Error('Replaced date and time cannot be in the future.');
+    if (pod.startedAt !== null && pod.startedAt !== undefined && parsedMs <= Date.parse(pod.startedAt)) {
+      throw new Error('Replaced date and time must be after this pod started.');
+    }
+    if (nextPod && nextPod.endedAt && parsedMs >= Date.parse(nextPod.endedAt)) {
+      throw new Error('Replaced date and time must be before the next pod was replaced.');
+    }
+    newEndedMs = parsedMs;
+    newEndedISO = new Date(parsedMs).toISOString();
+  }
+
+  if (costPaise !== undefined && costPaise !== null && costPaise !== 0) {
+    if (!Number.isSafeInteger(costPaise) || costPaise < 0 || costPaise > 100000000) {
+      throw new Error('Enter a pod cost between ₹0 and ₹1,000,000.');
+    }
+  }
+
+  let podDelta = 0;
+  let nextPodDelta = 0;
+  let movedCount = 0;
+
+  if (newEndedMs !== oldEndedMs) {
+    pod.endedAt = newEndedISO;
+    if (nextPod) {
+      nextPod.startedAt = newEndedISO;
+      nextPod.updatedAt = nowISO;
+    }
+    for (const ev of state.events) {
+      const ts = Date.parse(ev.timestamp);
+      if (!Number.isFinite(ts)) continue;
+      if (nextPod && ev.podId === pod.id && ts >= newEndedMs) {
+        ev.podId = nextPod.id;
+        ev.updatedAt = nowISO;
+        podDelta -= 1;
+        nextPodDelta += 1;
+        movedCount += 1;
+      } else if (nextPod && ev.podId === nextPod.id && ts < newEndedMs) {
+        ev.podId = pod.id;
+        ev.updatedAt = nowISO;
+        nextPodDelta -= 1;
+        podDelta += 1;
+        movedCount += 1;
+      }
+    }
+    if (nextPod && nextPod.endedAt && nextPodDelta !== 0) {
+      nextPod.finalPuffs = Math.max(0, (nextPod.finalPuffs ?? 0) + nextPodDelta);
+      nextPod.updatedAt = nowISO;
+    }
+  }
+
+  const typedWins = puffsEdited === true
+    || (puffsEdited === undefined && finalPuffs !== undefined && finalPuffs !== null && finalPuffs !== pod.finalPuffs);
+  if (typedWins && finalPuffs !== undefined && finalPuffs !== null) {
+    pod.finalPuffs = finalPuffs;
+  } else if (podDelta !== 0) {
+    pod.finalPuffs = Math.max(0, (pod.finalPuffs ?? 0) + podDelta);
+  }
+  pod.updatedAt = nowISO;
+
+  if (costPaise !== undefined) {
+    if (costPaise === null || costPaise === 0) {
+      state.podPurchases = state.podPurchases.filter(item => item.podId !== pod.id);
+    } else {
+      const existing = state.podPurchases.find(item => item.podId === pod.id);
+      if (existing) {
+        existing.amountPaise = costPaise;
+        existing.updatedAt = nowISO;
+      } else {
+        const baseISO = pod.startedAt || pod.endedAt || nowISO;
+        state.podPurchases.push({
+          id: makeId('purchase'),
+          podId: pod.id,
+          podNumber: pod.number,
+          amountPaise: costPaise,
+          purchasedAt: baseISO,
+          localDate: localDateKey(new Date(baseISO)),
+          updatedAt: nowISO
+        });
+      }
+    }
+  }
+
+  return { podId: pod.id, podNumber: pod.number, finalPuffs: pod.finalPuffs, movedCount };
+}
+
+export async function editReplacedPod(podId, options = {}) {
+  try { await saveSnapshot(await getState(), 'before-pod-edit'); } catch (error) { console.warn('Pre-edit pod snapshot was not created:', error); }
+  const result = await mutateState(state => applyEditReplacedPod(state, podId, options));
+  return { state: result.state, ...result.output };
+}
+
+const LEGACY_PUFF_KEYS = ['puffs', 'puff_count', 'puffCount', 'total_puffs'];
+const LEGACY_DATE_KEYS = ['changed_on', 'changedOn', 'date', 'replaced_at', 'timestamp'];
+
+export function applyEditLegacyPod(state, index, {
+  puffs = undefined,
+  dateValue = undefined,
+  nowISO = new Date().toISOString()
+} = {}) {
+  if (!Number.isSafeInteger(index) || index < 0 || index >= state.legacy.podHistory.length) {
+    throw new Error('This imported pod record no longer exists.');
+  }
+  const record = state.legacy.podHistory[index];
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
+    throw new Error('This imported pod record cannot be edited.');
+  }
+  const puffKey = LEGACY_PUFF_KEYS.find(key => Object.hasOwn(record, key)) ?? 'puffs';
+  const dateKey = LEGACY_DATE_KEYS.find(key => Object.hasOwn(record, key)) ?? 'changed_on';
+
+  if (puffs !== undefined && puffs !== null) {
+    if (!Number.isSafeInteger(puffs) || puffs < 0 || puffs > 1000000) {
+      throw new Error('Enter a whole puff count between 0 and 1,000,000.');
+    }
+    record[puffKey] = puffs;
+  }
+
+  if (typeof dateValue === 'string' && dateValue.trim()) {
+    const trimmed = dateValue.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      validateCalendarDateKey(trimmed);
+      if (trimmed > localDateKey(new Date(nowISO))) {
+        throw new Error('Replaced date cannot be in the future.');
+      }
+      record[dateKey] = trimmed;
+    } else {
+      const parsedMs = Date.parse(trimmed);
+      if (!Number.isFinite(parsedMs)) throw new Error('Choose a valid replaced date and time.');
+      if (parsedMs > Date.parse(nowISO)) throw new Error('Replaced date and time cannot be in the future.');
+      record[dateKey] = new Date(parsedMs).toISOString();
+    }
+  }
+
+  return { index, puffKey, dateKey };
+}
+
+export async function editLegacyPod(index, options = {}) {
+  try { await saveSnapshot(await getState(), 'before-pod-edit'); } catch (error) { console.warn('Pre-edit pod snapshot was not created:', error); }
+  const result = await mutateState(state => applyEditLegacyPod(state, index, options));
+  return { state: result.state, ...result.output };
+}
+
+export function applyEditPodPurchase(state, purchaseId, { amountPaise, localDate, nowISO = new Date().toISOString() }) {
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 || amountPaise > 100000000) {
+    throw new Error('Enter a pod cost greater than ₹0 and no more than ₹1,000,000.');
+  }
+  const date = validateCalendarDateKey(localDate || localDateKey(new Date(nowISO)));
+  const purchase = state.podPurchases.find(item => item.id === purchaseId);
+  if (!purchase) throw new Error('This pod cost record could not be found.');
+  purchase.amountPaise = amountPaise;
+  if (purchase.localDate !== date) {
+    purchase.localDate = date;
+    purchase.purchasedAt = new Date(`${date}T12:00:00`).toISOString();
+  }
+  purchase.updatedAt = nowISO;
+  return purchase.id;
+}
+
+export async function editPodPurchase(purchaseId, options) {
+  try { await saveSnapshot(await getState(), 'before-pod-cost-edit'); } catch (error) { console.warn('Pre-edit pod cost snapshot was not created:', error); }
+  const result = await mutateState(state => applyEditPodPurchase(state, purchaseId, options));
+  return result.state;
+}
+
+export function applyDeletePodPurchase(state, purchaseId) {
+  const before = state.podPurchases.length;
+  state.podPurchases = state.podPurchases.filter(item => item.id !== purchaseId);
+  if (state.podPurchases.length === before) throw new Error('This pod cost record could not be found.');
+  return true;
+}
+
+export async function deletePodPurchase(purchaseId) {
+  try { await saveSnapshot(await getState(), 'before-pod-cost-delete'); } catch (error) { console.warn('Pre-delete pod cost snapshot was not created:', error); }
+  const result = await mutateState(state => applyDeletePodPurchase(state, purchaseId));
+  return result.state;
 }
 
 export async function addExpense({ amountPaise, category, note = '', localDate }) {

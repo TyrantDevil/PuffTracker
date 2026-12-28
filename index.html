@@ -641,17 +641,55 @@
       <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">💰 </span>MONTHLY BUDGET</p><h2 id="expenseDialogTitle">Add expense</h2></div><button class="dialog-close" type="button" data-close="expenseDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <div class="dialog-body">
         <input id="editExpenseId" type="hidden">
+        <input id="editExpenseKind" type="hidden" value="manual">
         <label class="field-label" for="expenseAmountInput">Amount <span>₹</span></label>
         <input id="expenseAmountInput" class="form-input" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="e.g. 250" required>
-        <label class="field-label" for="expenseCategoryInput">Category</label>
-        <select id="expenseCategoryInput" class="form-input"><option value="Pod purchase">Pod purchase</option><option value="E-liquid">E-liquid</option><option value="Device">Device</option><option value="Accessories">Accessories</option><option value="Other">Other</option></select>
+        <div id="expenseCategoryField">
+          <label class="field-label" for="expenseCategoryInput">Category</label>
+          <select id="expenseCategoryInput" class="form-input"><option value="Pod purchase">Pod purchase</option><option value="E-liquid">E-liquid</option><option value="Device">Device</option><option value="Accessories">Accessories</option><option value="Other">Other</option></select>
+        </div>
         <label class="field-label" for="expenseDateInput">Expense date</label>
         <input id="expenseDateInput" class="form-input" type="date" required>
-        <label class="field-label" for="expenseNoteInput">Note <span>Optional · 180 characters</span></label>
-        <input id="expenseNoteInput" class="form-input" type="text" maxlength="180" placeholder="Add a short note">
-        <p class="form-help">Pod costs entered when you replace a pod are already included in spending and the Money jar.</p>
+        <div id="expenseNoteField">
+          <label class="field-label" for="expenseNoteInput">Note <span>Optional · 180 characters</span></label>
+          <input id="expenseNoteInput" class="form-input" type="text" maxlength="180" placeholder="Add a short note">
+        </div>
+        <p id="expenseFormHelp" class="form-help">Pod costs entered when you replace a pod are already included in spending and the Money jar.</p>
       </div>
       <div class="dialog-actions"><button class="secondary-button" type="button" data-close="expenseDialog">Cancel</button><button id="expenseSubmitBtn" class="primary-button" type="submit">Save expense</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="editPodDialog" class="app-dialog" aria-label="Edit pod history record">
+    <form id="editPodForm" class="dialog-form" method="dialog">
+      <div class="dialog-heading">
+        <div><p class="eyebrow"><span aria-hidden="true">📦 </span>POD HISTORY</p><h2 id="editPodDialogTitle">Edit Pod</h2></div>
+        <button class="dialog-close" type="button" data-close="editPodDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="dialog-body">
+        <input id="editPodKind" type="hidden" value="pod">
+        <input id="editPodId" type="hidden">
+        <input id="editLegacyPodIndex" type="hidden">
+        <input id="editPodOriginalEndedAt" type="hidden">
+        <input id="editPodOriginalDateInput" type="hidden">
+        <input id="editPodPuffsEdited" type="hidden" value="0">
+        <p class="dialog-copy">Correcting puffs changes only this pod's count and leaves Today, Lifetime, Trends, and the widget unchanged.</p>
+        <label class="field-label" for="editPodPuffsInput">Puffs on this pod</label>
+        <input id="editPodPuffsInput" class="form-input" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="0" required>
+        <div id="editPodDateTimeField">
+          <label class="field-label" for="editPodReplacedInput">Replaced on</label>
+          <input id="editPodReplacedInput" class="form-input" type="datetime-local" required>
+        </div>
+        <div id="editPodDateOnlyField" hidden>
+          <label class="field-label" for="editPodDateInput">Replaced date <span>optional for imported records</span></label>
+          <input id="editPodDateInput" class="form-input" type="date">
+        </div>
+        <div id="editPodCostField">
+          <label class="field-label" for="editPodCostInput">Pod cost <span>₹ · optional · blank removes cost</span></label>
+          <input id="editPodCostInput" class="form-input" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" placeholder="Optional cost">
+        </div>
+      </div>
+      <div class="dialog-actions"><button class="secondary-button" type="button" data-close="editPodDialog">Cancel</button><button class="primary-button" type="submit">Save pod</button></div>
     </form>
   </dialog>
 

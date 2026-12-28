@@ -295,10 +295,24 @@ function renderPodHistory(state) {
     const number = record.pod_number ?? record.podNumber ?? record.number ?? `Imported ${index + 1}`;
     const puffs = record.puffs ?? record.puff_count ?? record.puffCount ?? record.total_puffs;
     const date = record.changed_on ?? record.changedOn ?? record.date ?? record.replaced_at ?? record.timestamp ?? 'Date not recorded';
-    rows.push({ title: `Pod ${number}`, detail: String(date), count: Number.isSafeInteger(puffs) ? `${puffs} puffs` : 'Imported record' });
+    rows.push({
+      kind: 'legacy',
+      legacyIndex: index,
+      title: `Pod ${number}`,
+      detail: String(date),
+      count: Number.isSafeInteger(puffs) ? `${puffs} puffs` : 'Imported record'
+    });
   }
   for (const pod of state.pods.filter(item => item.endedAt).slice().reverse()) {
-    rows.push({ title: `Pod ${pod.number}`, detail: `Replaced ${formatEventDateTime(pod.endedAt)}`, count: `${pod.finalPuffs ?? 0} 💨 puffs` });
+    const purchase = state.podPurchases.find(item => item.podId === pod.id);
+    const costSuffix = purchase && purchase.amountPaise > 0 ? ` · ${formatRupees(purchase.amountPaise)}` : '';
+    rows.push({
+      kind: 'pod',
+      podId: pod.id,
+      title: `Pod ${pod.number}`,
+      detail: `Replaced ${formatEventDateTime(pod.endedAt)}${costSuffix}`,
+      count: `${pod.finalPuffs ?? 0} 💨 puffs`
+    });
   }
   rows.reverse();
   if (!rows.length) {
@@ -310,7 +324,15 @@ function renderPodHistory(state) {
     const main = element('div', 'history-main');
     main.append(element('strong', '', record.title));
     main.append(element('span', '', record.detail));
-    row.append(main, element('div', 'history-count', record.count));
+    const right = element('div', 'history-right');
+    right.append(element('div', 'history-count', record.count));
+    const edit = element('button', 'event-action', 'Edit');
+    edit.type = 'button';
+    if (record.kind === 'pod') edit.dataset.editPod = record.podId;
+    else edit.dataset.editLegacyPod = String(record.legacyIndex);
+    edit.setAttribute('aria-label', `Edit ${record.title}`);
+    right.append(edit);
+    row.append(main, right);
     container.append(row);
   }
 }
@@ -425,19 +447,22 @@ function buildExpenseRow(item) {
   main.append(element('span', '', item.note ? `${item.localDate} · ${item.note}` : item.localDate));
   const right = element('div', 'expense-right');
   right.append(element('strong', 'expense-amount rounded-num', formatRupees(item.amountPaise)));
-  if (item.isManual) {
-    const actions = element('div', 'expense-row-actions');
-    const edit = element('button', 'event-action expense-edit', 'Edit');
-    edit.type = 'button';
-    edit.dataset.editExpense = item.id;
-    edit.setAttribute('aria-label', `Edit ${item.category} expense of ${formatRupees(item.amountPaise)}`);
-    const remove = element('button', 'expense-delete', 'Remove');
-    remove.type = 'button';
-    remove.dataset.deleteExpense = item.id;
-    remove.setAttribute('aria-label', `Remove ${item.category} expense of ${formatRupees(item.amountPaise)}`);
-    actions.append(edit, remove);
-    right.append(actions);
-  }
+  const actions = element('div', 'expense-row-actions');
+  const labelTarget = item.isPodPurchase
+    ? `${item.note || 'Pod'} cost of ${formatRupees(item.amountPaise)}`
+    : `${item.category} expense of ${formatRupees(item.amountPaise)}`;
+  const edit = element('button', 'event-action expense-edit', 'Edit');
+  edit.type = 'button';
+  edit.dataset.editExpense = item.id;
+  edit.dataset.expenseKind = item.isPodPurchase ? 'pod' : 'manual';
+  edit.setAttribute('aria-label', `Edit ${labelTarget}`);
+  const remove = element('button', 'expense-delete', 'Remove');
+  remove.type = 'button';
+  remove.dataset.deleteExpense = item.id;
+  remove.dataset.expenseKind = item.isPodPurchase ? 'pod' : 'manual';
+  remove.setAttribute('aria-label', `Remove ${labelTarget}`);
+  actions.append(edit, remove);
+  right.append(actions);
   row.append(badge, main, right);
   return row;
 }
@@ -917,19 +942,111 @@ export function openEditGroup(group) {
 }
 
 export function openEditExpense(expense) {
+  $('editExpenseKind').value = 'manual';
   $('editExpenseId').value = expense.id;
   $('expenseDialogTitle').textContent = 'Edit expense';
   $('expenseSubmitBtn').textContent = 'Update expense';
+  $('expenseCategoryField').hidden = false;
+  $('expenseCategoryInput').disabled = false;
+  $('expenseNoteField').hidden = false;
+  $('expenseNoteInput').disabled = false;
+  $('expenseFormHelp').textContent = 'Pod costs entered when you replace a pod are already included in spending and the Money jar.';
   $('expenseAmountInput').value = (expense.amountPaise / 100).toFixed(2);
   $('expenseCategoryInput').value = expense.category;
   $('expenseDateInput').value = expense.localDate;
   $('expenseNoteInput').value = expense.note ?? '';
 }
 
+export function openEditPodPurchase(purchase) {
+  $('editExpenseKind').value = 'pod';
+  $('editExpenseId').value = purchase.id;
+  $('expenseDialogTitle').textContent = purchase.podNumber ? `Edit Pod ${purchase.podNumber} cost` : 'Edit pod cost';
+  $('expenseSubmitBtn').textContent = 'Update cost';
+  $('expenseCategoryField').hidden = true;
+  $('expenseCategoryInput').disabled = true;
+  $('expenseNoteField').hidden = true;
+  $('expenseNoteInput').disabled = true;
+  $('expenseFormHelp').textContent = 'Updates this pod cost directly across Pod History, Money jar, and monthly spending.';
+  $('expenseAmountInput').value = (purchase.amountPaise / 100).toFixed(2);
+  $('expenseDateInput').value = purchase.localDate;
+}
+
 export function resetExpenseFormForAdd() {
   $('expenseForm').reset();
+  $('editExpenseKind').value = 'manual';
   $('editExpenseId').value = '';
   $('expenseDialogTitle').textContent = 'Add expense';
   $('expenseSubmitBtn').textContent = 'Save expense';
+  $('expenseCategoryField').hidden = false;
+  $('expenseCategoryInput').disabled = false;
+  $('expenseNoteField').hidden = false;
+  $('expenseNoteInput').disabled = false;
+  $('expenseFormHelp').textContent = 'Pod costs entered when you replace a pod are already included in spending and the Money jar.';
   $('expenseDateInput').value = localDateKey();
+}
+
+export function openEditPodDialog(pod, purchase = null) {
+  $('editPodKind').value = 'pod';
+  $('editPodId').value = pod.id;
+  $('editLegacyPodIndex').value = '';
+  $('editPodOriginalEndedAt').value = pod.endedAt ?? '';
+  const localVal = pod.endedAt ? datetimeLocalValue(pod.endedAt) : '';
+  $('editPodOriginalDateInput').value = localVal;
+  $('editPodPuffsEdited').value = '0';
+  $('editPodDialogTitle').textContent = `Edit Pod ${pod.number}`;
+  $('editPodPuffsInput').value = pod.finalPuffs ?? 0;
+  $('editPodDateTimeField').hidden = false;
+  $('editPodReplacedInput').disabled = false;
+  $('editPodReplacedInput').required = true;
+  $('editPodReplacedInput').value = localVal;
+  $('editPodDateOnlyField').hidden = true;
+  $('editPodDateInput').disabled = true;
+  $('editPodDateInput').required = false;
+  $('editPodDateInput').value = '';
+  $('editPodCostField').hidden = false;
+  $('editPodCostInput').disabled = false;
+  $('editPodCostInput').value = purchase && purchase.amountPaise > 0 ? (purchase.amountPaise / 100).toFixed(2) : '';
+}
+
+export function openEditLegacyPodDialog(index, record) {
+  const safeRecord = record && typeof record === 'object' && !Array.isArray(record) ? record : {};
+  const number = safeRecord.pod_number ?? safeRecord.podNumber ?? safeRecord.number ?? (index + 1);
+  const puffs = safeRecord.puffs ?? safeRecord.puff_count ?? safeRecord.puffCount ?? safeRecord.total_puffs;
+  const rawDate = safeRecord.changed_on ?? safeRecord.changedOn ?? safeRecord.date ?? safeRecord.replaced_at ?? safeRecord.timestamp ?? '';
+  const dateStr = rawDate ? String(rawDate).trim() : '';
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
+  const parsedMs = !isDateOnly && dateStr ? Date.parse(dateStr) : NaN;
+
+  $('editPodKind').value = 'legacy';
+  $('editPodId').value = '';
+  $('editLegacyPodIndex').value = String(index);
+  $('editPodOriginalEndedAt').value = Number.isFinite(parsedMs) ? dateStr : '';
+  $('editPodPuffsEdited').value = '0';
+  $('editPodDialogTitle').textContent = `Edit Pod ${number}`;
+  $('editPodPuffsInput').value = Number.isSafeInteger(puffs) ? puffs : 0;
+
+  if (Number.isFinite(parsedMs)) {
+    const localVal = datetimeLocalValue(dateStr);
+    $('editPodOriginalDateInput').value = localVal;
+    $('editPodDateTimeField').hidden = false;
+    $('editPodReplacedInput').disabled = false;
+    $('editPodReplacedInput').required = false;
+    $('editPodReplacedInput').value = localVal;
+    $('editPodDateOnlyField').hidden = true;
+    $('editPodDateInput').disabled = true;
+    $('editPodDateInput').value = '';
+  } else {
+    $('editPodOriginalDateInput').value = isDateOnly ? dateStr : '';
+    $('editPodDateTimeField').hidden = true;
+    $('editPodReplacedInput').disabled = true;
+    $('editPodReplacedInput').required = false;
+    $('editPodReplacedInput').value = '';
+    $('editPodDateOnlyField').hidden = false;
+    $('editPodDateInput').disabled = false;
+    $('editPodDateInput').value = isDateOnly ? dateStr : '';
+  }
+
+  $('editPodCostField').hidden = true;
+  $('editPodCostInput').disabled = true;
+  $('editPodCostInput').value = '';
 }
