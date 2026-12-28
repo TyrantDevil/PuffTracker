@@ -628,6 +628,9 @@ function renderDailyRing(state, todayCount) {
   if (limit === null) {
     wrap.classList.add('is-unset');
     chip.classList.add('is-unset');
+    chip.hidden = true;
+    $('limitCaption').hidden = true;
+    $('limitCaption').textContent = '';
     if (previousRingOffset !== null && previousRingOffset !== RING_CIRCUMFERENCE) {
       sweepRingArc(progress, previousRingOffset, RING_CIRCUMFERENCE);
     } else {
@@ -642,10 +645,12 @@ function renderDailyRing(state, todayCount) {
     $('heroRemainingValue').textContent = '—';
     $('heroLimitValue').textContent = 'Off';
     $('heroPercentValue').textContent = '—';
-    $('limitCaption').textContent = 'Set an optional daily limit to fill the ring as you log.';
     svg.setAttribute('aria-label', `${todayCount} ${todayCount === 1 ? 'puff' : 'puffs'} recorded today. No daily limit set.`);
     return;
   }
+
+  chip.hidden = false;
+  $('limitCaption').hidden = false;
 
   const ratio = limit === 0 ? (todayCount > 0 ? 1 : 0) : Math.min(1, Math.max(0, todayCount / limit));
   const percent = limit === 0 ? (todayCount > 0 ? 100 : 0) : Math.round((todayCount / limit) * 100);

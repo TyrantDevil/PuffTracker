@@ -22,7 +22,7 @@
       <div class="brand-lockup">
         <img class="brand-icon" src="./assets/icon.svg" alt="" width="42" height="42">
         <div>
-          <p class="eyebrow"><span aria-hidden="true">🔒 </span>PERSONAL · PRIVATE · OFFLINE</p>
+          <p class="eyebrow"><span aria-hidden="true">🔒 </span>PERSONAL · PRIVATE</p>
           <h1>Puff Tracker</h1>
         </div>
       </div>
@@ -60,7 +60,7 @@
               <span class="eyebrow"><span aria-hidden="true">💨 </span>TODAY'S ACTIVITY</span>
               <div id="todayDate" class="date-label">—</div>
             </div>
-            <button id="limitChipButton" class="limit-chip" type="button" aria-label="Set daily puff limit">
+            <button id="limitChipButton" class="limit-chip" type="button" aria-label="Set daily puff limit" hidden>
               <span class="limit-chip-dot" aria-hidden="true"></span>
               <span id="limitChipText">Set limit</span>
             </button>
@@ -107,7 +107,7 @@
             <div id="ringEmojiStage" class="ring-emoji-stage" aria-hidden="true"></div>
           </div>
 
-          <div id="limitCaption" class="hero-caption">Set an optional daily limit to fill the ring as you log.</div>
+          <div id="limitCaption" class="hero-caption" hidden></div>
 
           <div class="hero-metrics" aria-label="Daily ring breakdown">
             <div class="hero-metric">
