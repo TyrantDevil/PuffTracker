@@ -24,7 +24,7 @@ export function renderBarChart(container, series, { compact = false, showEvery =
 
   const width = 390;
   const height = compact ? 124 : 158;
-  const padding = { top: 18, right: 8, bottom: 28, left: 33 };
+  const padding = { top: 18, right: 8, bottom: 30, left: 36 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
   const maxTotal = Math.max(0, ...series.map(item => item.hasData === false ? 0 : (Number(item.total) || 0)));
@@ -120,12 +120,14 @@ export function renderMonthlySpendChart(container, monthlyTotals, { animate = fa
     return;
   }
   const maxPaise = Math.max(100, ...monthlyTotals.map(item => item.totalPaise || 0));
-  const list = document.createElement('div');
-  list.className = 'hbar-list';
-  for (const item of monthlyTotals) {
+  const withSpend = monthlyTotals.filter(item => (item.totalPaise || 0) > 0);
+  const withoutSpend = monthlyTotals.filter(item => !((item.totalPaise || 0) > 0));
+  const expanded = container.dataset.showAllMonths === '1';
+
+  const createMonthRow = item => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `hbar-row${item.isCurrent ? ' is-current' : ''}${item.totalPaise > 0 ? ' has-spend' : ''}`;
+    btn.className = `hbar-row${item.isCurrent ? ' is-current' : ''}${(item.totalPaise || 0) > 0 ? ' has-spend' : ''}`;
     btn.dataset.spendMonth = item.month;
     const rupees = (item.totalPaise || 0) / 100;
     btn.setAttribute('aria-label', `${item.name}: ₹${rupees.toLocaleString('en-IN', { maximumFractionDigits: 2 })}. Tap to view expenses.`);
@@ -139,19 +141,52 @@ export function renderMonthlySpendChart(container, monthlyTotals, { animate = fa
     track.setAttribute('aria-hidden', 'true');
     const fill = document.createElement('span');
     fill.className = `hbar-fill${animate ? ' hbar-fill-animate' : ''}`;
-    fill.style.width = item.totalPaise > 0 ? `${Math.max(4, Math.round((item.totalPaise / maxPaise) * 100))}%` : '0%';
+    fill.style.width = (item.totalPaise || 0) > 0 ? `${Math.max(4, Math.round((item.totalPaise / maxPaise) * 100))}%` : '0%';
     track.append(fill);
 
     const amt = document.createElement('strong');
     amt.className = 'hbar-amount rounded-num';
-    amt.textContent = item.totalPaise > 0
+    amt.textContent = (item.totalPaise || 0) > 0
       ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(rupees)
       : '—';
 
     btn.append(name, track, amt);
-    list.append(btn);
+    return btn;
+  };
+
+  if (withSpend.length > 0) {
+    const activeList = document.createElement('div');
+    activeList.className = 'hbar-list';
+    for (const item of withSpend) activeList.append(createMonthRow(item));
+    container.append(activeList);
+  } else {
+    const emptyMsg = document.createElement('p');
+    emptyMsg.className = 'muted-copy hbar-empty';
+    emptyMsg.textContent = 'No spending recorded yet this year.';
+    container.append(emptyMsg);
   }
-  container.append(list);
+
+  if (withoutSpend.length > 0) {
+    const emptyList = document.createElement('div');
+    emptyList.className = 'hbar-list hbar-empty-months';
+    emptyList.hidden = !expanded;
+    for (const item of withoutSpend) emptyList.append(createMonthRow(item));
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'show-more-button';
+    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    toggle.textContent = expanded ? 'Hide empty months' : 'Show all months';
+    toggle.addEventListener('click', () => {
+      const nextExpanded = container.dataset.showAllMonths !== '1';
+      container.dataset.showAllMonths = nextExpanded ? '1' : '0';
+      emptyList.hidden = !nextExpanded;
+      toggle.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+      toggle.textContent = nextExpanded ? 'Hide empty months' : 'Show all months';
+    });
+
+    container.append(emptyList, toggle);
+  }
 }
 
 export function renderHorizontalSeriesChart(container, series) {
@@ -192,7 +227,7 @@ export function renderHourlyChart(container, hours) {
   const list = Array.isArray(hours) ? hours : [];
   const width = 390;
   const height = 136;
-  const padding = { top: 16, right: 6, bottom: 24, left: 28 };
+  const padding = { top: 16, right: 6, bottom: 26, left: 32 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
   const maxVal = Math.max(0, ...list.map(item => item.count || 0));
