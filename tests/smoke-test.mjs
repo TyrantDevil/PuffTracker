@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../js/database.js';
 import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
-import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate } from '../js/statistics.js';
+import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate, getPodHistoryRows, formatPodReplacedDate } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
+import {
+  applyEditReplacedPod, applyEditLegacyPod, applyEditPodPurchase, applyDeletePodPurchase,
+  applyUndoLastPuff, applyDeletePuffEvent, applyDeleteGroupPuffEvents, applyEditPuffEvent
+} from '../js/puff-engine.js';
 
 assert.equal(DB_NAME, 'puff-tracker-local', 'Node tests use the production DB name only as a constant; they never open it.');
 
@@ -208,7 +212,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v29/, 'the static asset cache version must be bumped to v29 for Concept 4 icons and splash');
+assert.match(serviceWorker, /puff-tracker-shell-v30/, 'the static asset cache version must be bumped to v30 for v1.9.7');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -230,9 +234,27 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 'app shell must not load remote scripts or styles');
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
 assert.match(html, /<link rel="apple-touch-startup-image" href="\.\/assets\/splash-13-pro-max\.png" media="\(device-width: 428px\) and \(device-height: 926px\) and \(-webkit-device-pixel-ratio: 3\)">/, 'apple-touch-startup-image link must reference the 13 Pro Max splash PNG');
-assert.match(html, /id="appVersion">Puff Tracker 1\.9\.6</, 'footer version must be 1.9.6');
+assert.match(html, /id="appVersion">Puff Tracker 1\.9\.7</, 'footer version must be 1.9.7');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-assert.equal(pkg.version, '1.9.6', 'package.json version must be 1.9.6');
+assert.equal(pkg.version, '1.9.7', 'package.json version must be 1.9.7');
+
+// Section 1 heading checks: 7 cards without eyebrows and exact titles.
+assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">💰 <\/span>Spent &amp; Saved<\/h2><\/div>/);
+assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">📊 <\/span>Usage Trends<\/h2><\/div>/);
+assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">🔥 <\/span>Streaks &amp; Milestones<\/h2><\/div>/);
+assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">📦 <\/span>Pod management<\/h2><\/div>/);
+assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">📝 <\/span>Puff Entries<\/h2><\/div>/);
+assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">🔄 <\/span>Pod History<\/h2><\/div>/);
+assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">💾 <\/span>Backup &amp; Restore<\/h2><\/div>/);
+for (const removedEyebrow of ['LIVE JARS', 'YOUR PATTERN', 'MILESTONES', 'CURRENT POD', 'LATEST 3', 'REPLACEMENT RECORDS', 'DATA &amp; PRIVACY']) {
+  assert.doesNotMatch(html, new RegExp(`<p class="eyebrow">[^<]*(?:<span[^>]*>[^<]*</span>)?${removedEyebrow}</p>`), `removed eyebrow must not remain: ${removedEyebrow}`);
+}
+
+// Edit Pod dialog must exist with no delete button and explicit scope disclosure.
+const editPodDialogMatch = html.match(/<dialog id="editPodDialog"[\s\S]*?<\/dialog>/);
+assert.ok(editPodDialogMatch, 'editPodDialog must exist');
+assert.doesNotMatch(editPodDialogMatch[0], /danger-button|<button[^>]*>[^<]*(?:Delete|Remove)/i, 'editPodDialog must not have a delete/remove button');
+assert.match(editPodDialogMatch[0], /leaves Today, Lifetime, Trends, and the widget unchanged/, 'editPodDialog must disclose puff count scope');
 
 // Header eyebrow must drop OFFLINE; unset limit must expose only #ringStatusButton.
 const topbarMatch = html.match(/<header class="topbar">([\s\S]*?)<\/header>/);
@@ -261,7 +283,8 @@ assert.match(uiJs, /chip\.hidden = true;/, 'renderDailyRing must hide limitChipB
 assert.match(uiJs, /\$\('limitCaption'\)\.hidden = true;/, 'renderDailyRing must hide limitCaption when unset');
 
 const puffEngineJs = readFileSync(new URL('../js/puff-engine.js', import.meta.url), 'utf8');
-assert.match(puffEngineJs, /export async function undoLastPuff\(\)[\s\S]*?state\.events\.filter\(event => event\.id !== latest\.id\)/, 'undoLastPuff must remove exactly one newest puff');
+assert.match(puffEngineJs, /export function applyUndoLastPuff\([\s\S]*?state\.events\.filter\(event => event\.id !== latest\.id\)/, 'applyUndoLastPuff must remove exactly one newest puff');
+assert.match(puffEngineJs, /export async function undoLastPuff\(\)[\s\S]*?applyUndoLastPuff\(state\)/, 'undoLastPuff must delegate to applyUndoLastPuff');
 assert.match(puffEngineJs, /export async function editGroupPuffEvents\(/, 'editGroupPuffEvents must be exported');
 assert.match(puffEngineJs, /export async function deleteGroupPuffEvents\(/, 'deleteGroupPuffEvents must be exported');
 assert.match(html, /maximum-scale=1,user-scalable=no/, 'viewport must prevent accidental pinch/tap zoom on iPhone');
@@ -321,6 +344,8 @@ const mergeResult = applyServerSync(syncState, {
 assert.equal(mergeResult.addedCount, 2);
 assert.equal(syncState.events.find(e => e.id === 'widget-1').podId, 'pod-1');
 assert.equal(syncState.events.find(e => e.id === 'widget-2').podId, 'pod-2');
+assert.equal(syncState.pods.find(p => p.id === 'pod-1').finalPuffs, 51, 'late widget puff must raise replaced pod finalPuffs by 1 preserving manual offset');
+assert.equal(syncState.pods.find(p => p.id === 'pod-2').finalPuffs, null, 'active pod finalPuffs stays null');
 assert.equal(syncState.settings.dailyLimit, 35);
 const deleteResult = applyServerSync(syncState, {
   serverTime: '2026-12-27T10:01:00.000Z',
@@ -328,6 +353,7 @@ const deleteResult = applyServerSync(syncState, {
 });
 assert.equal(deleteResult.removedCount, 1);
 assert.equal(syncState.events.length, 1);
+assert.equal(syncState.pods.find(p => p.id === 'pod-1').finalPuffs, 50, 'tombstoned delete must lower replaced pod finalPuffs by 1 preserving manual offset');
 // Re-sending the old event must NOT resurrect it after deletion.
 const resurrectAttempt = applyServerSync(syncState, {
   serverTime: '2026-12-27T10:02:00.000Z',
@@ -335,6 +361,7 @@ const resurrectAttempt = applyServerSync(syncState, {
 });
 assert.equal(resurrectAttempt.addedCount, 0);
 assert.equal(syncState.events.length, 1);
+assert.equal(syncState.pods.find(p => p.id === 'pod-1').finalPuffs, 50, 'ignored resurrection must leave replaced pod finalPuffs unchanged');
 
 // Step-down plan effective limit & todayLegacyPuffs must be included in sync payload,
 // and server plan echo must never overwrite manual settings.dailyLimit.
@@ -404,4 +431,141 @@ const splitGroups = groupPuffs(splitByPodAndDay, groupPods);
 assert.equal(splitGroups.length, 3, 'different pods or days never group even within 60 seconds');
 assert.deepEqual(splitGroups.map(g => g.eventIds[0]), ['p1-d2', 'p2-d1', 'p1-d1'], 'groups are returned newest-first');
 
-console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, and app-shell integrity.');
+// v1.9.7 tests: Pod History editing, Pod Cost editing, sorting/date format, and frozen replaced-pod delta adjustments.
+const podEditNow = '2026-12-28T15:00:00.000Z';
+const podEditState = createDefaultState();
+podEditState.pods = [
+  { id: 'pod-1', number: 1, basePuffs: 0, startedAt: '2026-12-20T08:00:00.000Z', endedAt: '2026-12-22T12:00:00.000Z', finalPuffs: 10 },
+  { id: 'pod-2', number: 2, basePuffs: 0, startedAt: '2026-12-22T12:00:00.000Z', endedAt: '2026-12-25T12:00:00.000Z', finalPuffs: 20 },
+  { id: 'pod-3', number: 3, basePuffs: 0, startedAt: '2026-12-25T12:00:00.000Z', endedAt: null, finalPuffs: null }
+];
+podEditState.activePodId = 'pod-3';
+podEditState.events = [
+  { id: 'ev-a', podId: 'pod-1', timestamp: '2026-12-22T11:30:00.000Z', createdAt: '2026-12-22T11:30:00.000Z', localDate: '2026-12-22' },
+  { id: 'ev-b', podId: 'pod-2', timestamp: '2026-12-22T12:30:00.000Z', createdAt: '2026-12-22T12:30:00.000Z', localDate: '2026-12-22' },
+  { id: 'ev-c', podId: 'pod-3', timestamp: '2026-12-26T10:00:00.000Z', createdAt: '2026-12-26T10:00:00.000Z', localDate: '2026-12-26' }
+];
+podEditState.podPurchases = [
+  { id: 'pur-2', podId: 'pod-2', podNumber: 2, amountPaise: 25000, purchasedAt: '2026-12-22T12:00:00.000Z', localDate: '2026-12-22' }
+];
+const lifetimeBeforePodEdit = getCounts(podEditState).lifetime;
+
+// 1. Editing a pod's puffs leaves Lifetime unchanged and sets updatedAt.
+applyEditReplacedPod(podEditState, 'pod-1', { finalPuffs: 42, puffsEdited: true, nowISO: podEditNow });
+assert.equal(podEditState.pods[0].finalPuffs, 42);
+assert.equal(podEditState.pods[0].updatedAt, podEditNow);
+assert.equal(getCounts(podEditState).lifetime, lifetimeBeforePodEdit, 'editing pod finalPuffs must leave Lifetime unchanged');
+
+// 2. Moving replaced time moves puffs & next pod startedAt, updates both counts & updatedAt.
+applyEditReplacedPod(podEditState, 'pod-1', { endedAtISO: '2026-12-22T13:00:00.000Z', finalPuffs: 42, puffsEdited: false, nowISO: '2026-12-28T15:01:00.000Z' });
+assert.equal(podEditState.pods[1].startedAt, '2026-12-22T13:00:00.000Z', 'next pod startedAt must follow replacedAt');
+assert.equal(podEditState.events.find(e => e.id === 'ev-b').podId, 'pod-1', 'ev-b logged at 12:30 moves to pod-1');
+assert.equal(podEditState.events.find(e => e.id === 'ev-b').updatedAt, '2026-12-28T15:01:00.000Z');
+assert.equal(podEditState.pods[0].finalPuffs, 43, 'pod-1 gains +1 moved puff (manual offset preserved)');
+assert.equal(podEditState.pods[1].finalPuffs, 19, 'pod-2 loses -1 moved puff');
+
+// Moving backward with a manually typed puff count: typed number wins for edited pod, next pod still adjusts.
+applyEditReplacedPod(podEditState, 'pod-1', { endedAtISO: '2026-12-22T11:00:00.000Z', finalPuffs: 99, puffsEdited: true, nowISO: '2026-12-28T15:02:00.000Z' });
+assert.equal(podEditState.events.find(e => e.id === 'ev-a').podId, 'pod-2');
+assert.equal(podEditState.events.find(e => e.id === 'ev-b').podId, 'pod-2');
+assert.equal(podEditState.pods[0].finalPuffs, 99, 'typed puff count wins for edited pod');
+assert.equal(podEditState.pods[1].finalPuffs, 21, 'pod-2 receives both moved puffs');
+
+// Validation checks: future, before start, after next replaced time.
+assert.throws(() => applyEditReplacedPod(podEditState, 'pod-1', { endedAtISO: '2026-12-29T00:00:00.000Z', nowISO: podEditNow }), /future/);
+assert.throws(() => applyEditReplacedPod(podEditState, 'pod-1', { endedAtISO: '2026-12-20T07:00:00.000Z', nowISO: podEditNow }), /after this pod started/);
+assert.throws(() => applyEditReplacedPod(podEditState, 'pod-1', { endedAtISO: '2026-12-25T13:00:00.000Z', nowISO: podEditNow }), /before the next pod/);
+
+// 3. Editing pod cost from either Pod History or Expenses changes the single podPurchases record (never copies into expenses).
+applyEditReplacedPod(podEditState, 'pod-2', { costPaise: 32000, nowISO: '2026-12-28T15:03:00.000Z' });
+assert.equal(podEditState.podPurchases.length, 1);
+assert.equal(podEditState.expenses.length, 0);
+assert.equal(getSpendSummary(podEditState, new Date(2026, 11, 28)).monthlyPaise, 32000);
+
+applyEditPodPurchase(podEditState, 'pur-2', { amountPaise: 41000, localDate: '2026-12-23', nowISO: '2026-12-28T15:04:00.000Z' });
+assert.equal(podEditState.podPurchases.length, 1);
+assert.equal(podEditState.expenses.length, 0, 'editing pod cost must never copy into expenses');
+assert.equal(getSpendSummary(podEditState, new Date(2026, 11, 28)).monthlyPaise, 41000);
+assert.equal(getMonthExpenses(podEditState, '2026-12').find(e => e.id === 'pur-2').isPodPurchase, true);
+
+// Adding a cost to pod-1 creates a record dated the day pod-1 started.
+applyEditReplacedPod(podEditState, 'pod-1', { costPaise: 20000, nowISO: '2026-12-28T15:05:00.000Z' });
+const pur1 = podEditState.podPurchases.find(p => p.podId === 'pod-1');
+assert.ok(pur1, 'new pod purchase must be created for pod-1');
+assert.equal(pur1.localDate, '2026-12-20', 'new cost on pod-1 is dated when pod-1 started');
+
+// 4. Removing a pod cost keeps the pod in Pod History.
+applyDeletePodPurchase(podEditState, 'pur-2');
+assert.equal(podEditState.podPurchases.find(p => p.id === 'pur-2'), undefined);
+assert.ok(podEditState.pods.find(p => p.id === 'pod-2'), 'removing pod cost must keep pod in Pod History');
+// Blank cost in Edit Pod removes its purchase too.
+applyEditReplacedPod(podEditState, 'pod-1', { costPaise: null, nowISO: '2026-12-28T15:06:00.000Z' });
+assert.equal(podEditState.podPurchases.length, 0);
+assert.ok(podEditState.pods.find(p => p.id === 'pod-1'));
+
+// 5. Legacy pod editing preserves original field names and leaves Lifetime unchanged.
+podEditState.legacy.podHistory = [
+  { pod_number: 1, puff_count: 33, date: '2026-12-01', custom_note: 'keep-me' },
+  { pod_number: 2, puffs: 44, changed_on: '2026-12-10T10:00:00.000Z' }
+];
+const lifetimeBeforeLegacy = getCounts(podEditState).lifetime;
+applyEditLegacyPod(podEditState, 0, { puffs: 55, dateValue: '2026-12-02', nowISO: podEditNow });
+assert.equal(podEditState.legacy.podHistory[0].puff_count, 55, 'legacy puff_count field name preserved');
+assert.equal(podEditState.legacy.podHistory[0].date, '2026-12-02', 'legacy date field name preserved');
+assert.equal(podEditState.legacy.podHistory[0].custom_note, 'keep-me', 'extra legacy keys preserved');
+assert.equal(Object.hasOwn(podEditState.legacy.podHistory[0], 'puffs'), false);
+assert.equal(getCounts(podEditState).lifetime, lifetimeBeforeLegacy);
+
+// 6. Pod History sorted newest replaced date first (fixes 4,5,6,3,2,1 bug) with date-only format (no invented time).
+const orderState = createDefaultState();
+orderState.legacy.podHistory = [
+  { pod_number: 1, puffs: 10, changed_on: '2026-12-01' },
+  { pod_number: 2, puffs: 20, changed_on: '2026-12-05' },
+  { pod_number: 3, puffs: 30, changed_on: '2026-12-10' }
+];
+orderState.pods = [
+  { id: 'pod-4', number: 4, basePuffs: 0, startedAt: '2026-12-10T00:00:00.000Z', endedAt: '2026-12-15T10:00:00.000Z', finalPuffs: 40 },
+  { id: 'pod-5', number: 5, basePuffs: 0, startedAt: '2026-12-15T10:00:00.000Z', endedAt: '2026-12-20T10:00:00.000Z', finalPuffs: 50 },
+  { id: 'pod-6', number: 6, basePuffs: 0, startedAt: '2026-12-20T10:00:00.000Z', endedAt: '2026-12-25T10:00:00.000Z', finalPuffs: 60 },
+  { id: 'pod-7', number: 7, basePuffs: 0, startedAt: '2026-12-25T10:00:00.000Z', endedAt: null, finalPuffs: null }
+];
+orderState.activePodId = 'pod-7';
+const historyRows = getPodHistoryRows(orderState);
+assert.deepEqual(historyRows.map(r => r.title), ['Pod 6', 'Pod 5', 'Pod 4', 'Pod 3', 'Pod 2', 'Pod 1'], 'Pod History must sort newest replaced date first');
+const legacyDateOnlyFormatted = formatPodReplacedDate('2026-12-01');
+assert.doesNotMatch(legacyDateOnlyFormatted, /:/, 'date-only legacy record must not invent a time');
+
+// 7. Frozen replaced-pod delta adjustments across local undo, delete, group delete, edit timestamp move, and sync podId reassignment.
+const deltaState = createDefaultState();
+deltaState.pods = [
+  { id: 'p1', number: 1, basePuffs: 0, startedAt: '2026-12-01T00:00:00.000Z', endedAt: '2026-12-10T12:00:00.000Z', finalPuffs: 50 }, // manual offset
+  { id: 'p2', number: 2, basePuffs: 0, startedAt: '2026-12-10T12:00:00.000Z', endedAt: '2026-12-20T12:00:00.000Z', finalPuffs: 30 },
+  { id: 'p3', number: 3, basePuffs: 0, startedAt: '2026-12-20T12:00:00.000Z', endedAt: null, finalPuffs: null }
+];
+deltaState.activePodId = 'p3';
+deltaState.events = [
+  { id: 'd1', podId: 'p1', timestamp: '2026-12-05T10:00:00.000Z', createdAt: '2026-12-05T10:00:00.000Z', localDate: '2026-12-05' },
+  { id: 'd2', podId: 'p1', timestamp: '2026-12-06T10:00:00.000Z', createdAt: '2026-12-06T10:00:00.000Z', localDate: '2026-12-06' },
+  { id: 'd3', podId: 'p2', timestamp: '2026-12-15T10:00:00.000Z', createdAt: '2026-12-15T10:00:00.000Z', localDate: '2026-12-15' },
+  { id: 'd4', podId: 'p2', timestamp: '2026-12-16T10:00:00.000Z', createdAt: '2026-12-16T10:00:00.000Z', localDate: '2026-12-16' },
+  { id: 'd5', podId: 'p1', timestamp: '2026-12-07T10:00:00.000Z', createdAt: '2026-12-28T10:00:00.000Z', localDate: '2026-12-07' }
+];
+applyUndoLastPuff(deltaState, podEditNow);
+assert.equal(deltaState.pods[0].finalPuffs, 49, 'undo of replaced-pod puff lowers finalPuffs by 1');
+applyDeletePuffEvent(deltaState, 'd1', podEditNow);
+assert.equal(deltaState.pods[0].finalPuffs, 48, 'delete of replaced-pod puff lowers finalPuffs by 1');
+applyDeleteGroupPuffEvents(deltaState, ['d3', 'd4'], podEditNow);
+assert.equal(deltaState.pods[1].finalPuffs, 28, 'group delete lowers replaced-pod finalPuffs by group count');
+applyEditPuffEvent(deltaState, 'd2', '2026-12-15T12:00:00.000Z', {}, podEditNow);
+assert.equal(deltaState.events.find(e => e.id === 'd2').podId, 'p2');
+assert.equal(deltaState.pods[0].finalPuffs, 47, 'edit timestamp out of p1 lowers p1 finalPuffs by 1');
+assert.equal(deltaState.pods[1].finalPuffs, 29, 'edit timestamp into p2 raises p2 finalPuffs by 1');
+// Sync reassignment of podId shifts -1 / +1 across replaced pods.
+applyServerSync(deltaState, {
+  serverTime: '2026-12-28T16:00:00.000Z',
+  events: [{ id: 'd2', podId: 'p1', timestamp: '2026-12-06T12:00:00.000Z', createdAt: '2026-12-06T10:00:00.000Z', localDate: '2026-12-06', updatedAt: '2026-12-28T16:00:00.000Z' }]
+});
+assert.equal(deltaState.pods[0].finalPuffs, 48, 'sync reassignment into p1 raises p1 finalPuffs by 1');
+assert.equal(deltaState.pods[1].finalPuffs, 28, 'sync reassignment out of p2 lowers p2 finalPuffs by 1');
+
+console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

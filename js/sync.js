@@ -96,6 +96,14 @@ export function buildSyncPayload(state, now = new Date()) {
   };
 }
 
+function adjustReplacedPodPuffs(pods, podId, delta, updatedAtISO) {
+  if (!podId || !delta || !Array.isArray(pods)) return;
+  const pod = pods.find(item => item.id === podId);
+  if (!pod || !pod.endedAt) return;
+  pod.finalPuffs = Math.max(0, (pod.finalPuffs ?? 0) + delta);
+  pod.updatedAt = updatedAtISO;
+}
+
 export function applyServerSync(draft, serverData) {
   if (!serverData || typeof serverData !== 'object') {
     return { addedCount: 0, removedCount: 0, updatedCount: 0, limitUpdated: false };
@@ -105,6 +113,7 @@ export function applyServerSync(draft, serverData) {
   let removedCount = 0;
   let updatedCount = 0;
   let limitUpdated = false;
+  const deltaUpdatedAt = new Date().toISOString();
 
   const knownPodIds = new Set(draft.pods.map(p => p.id));
   if (!Array.isArray(draft.meta.deletedEvents)) draft.meta.deletedEvents = [];
@@ -128,6 +137,7 @@ export function applyServerSync(draft, serverData) {
         if (deletedMs >= localMs) {
           draft.events = draft.events.filter(ev => ev.id !== incoming.id);
           localEventMap.delete(incoming.id);
+          adjustReplacedPodPuffs(draft.pods, localEv.podId, -1, deltaUpdatedAt);
           removedCount += 1;
         }
       }
@@ -162,10 +172,15 @@ export function applyServerSync(draft, serverData) {
     if (!existing) {
       draft.events.push(normalized);
       localEventMap.set(normalized.id, normalized);
+      adjustReplacedPodPuffs(draft.pods, normalized.podId, 1, deltaUpdatedAt);
       addedCount += 1;
     } else {
       const existingMs = Date.parse(existing.updatedAt || existing.createdAt || existing.timestamp) || 0;
       if (incomingUpdated > existingMs) {
+        if (existing.podId !== normalized.podId) {
+          adjustReplacedPodPuffs(draft.pods, existing.podId, -1, deltaUpdatedAt);
+          adjustReplacedPodPuffs(draft.pods, normalized.podId, 1, deltaUpdatedAt);
+        }
         Object.assign(existing, normalized);
         if (!normalized.mood) delete existing.mood;
         if (!normalized.note) delete existing.note;

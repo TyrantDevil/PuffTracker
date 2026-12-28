@@ -1,7 +1,7 @@
 import {
   getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatRupees,
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
-  getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, datetimeLocalValue
+  getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, datetimeLocalValue, getPodHistoryRows
 } from './statistics.js';
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart } from './charts.js';
 import { localDateKey } from './database.js';
@@ -289,32 +289,7 @@ function renderEvents(state) {
 function renderPodHistory(state) {
   const container = $('podHistoryList');
   container.replaceChildren();
-  const rows = [];
-  for (const [index, item] of state.legacy.podHistory.entries()) {
-    const record = item && typeof item === 'object' && !Array.isArray(item) ? item : {};
-    const number = record.pod_number ?? record.podNumber ?? record.number ?? `Imported ${index + 1}`;
-    const puffs = record.puffs ?? record.puff_count ?? record.puffCount ?? record.total_puffs;
-    const date = record.changed_on ?? record.changedOn ?? record.date ?? record.replaced_at ?? record.timestamp ?? 'Date not recorded';
-    rows.push({
-      kind: 'legacy',
-      legacyIndex: index,
-      title: `Pod ${number}`,
-      detail: String(date),
-      count: Number.isSafeInteger(puffs) ? `${puffs} puffs` : 'Imported record'
-    });
-  }
-  for (const pod of state.pods.filter(item => item.endedAt).slice().reverse()) {
-    const purchase = state.podPurchases.find(item => item.podId === pod.id);
-    const costSuffix = purchase && purchase.amountPaise > 0 ? ` · ${formatRupees(purchase.amountPaise)}` : '';
-    rows.push({
-      kind: 'pod',
-      podId: pod.id,
-      title: `Pod ${pod.number}`,
-      detail: `Replaced ${formatEventDateTime(pod.endedAt)}${costSuffix}`,
-      count: `${pod.finalPuffs ?? 0} 💨 puffs`
-    });
-  }
-  rows.reverse();
+  const rows = getPodHistoryRows(state);
   if (!rows.length) {
     container.append(element('p', 'muted-copy empty-state', '📦 No pod replacements recorded yet.'));
     return;

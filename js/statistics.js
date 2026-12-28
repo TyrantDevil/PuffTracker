@@ -270,6 +270,83 @@ export function formatEventDateTime(iso) {
   return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+export function parsePodReplacedSortMs(raw) {
+  if (typeof raw !== 'string') return -Infinity;
+  const trimmed = raw.trim();
+  if (!trimmed) return -Infinity;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    const dt = new Date(y, m - 1, d, 0, 0, 0);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return -Infinity;
+    return dt.getTime();
+  }
+  const ms = Date.parse(trimmed);
+  return Number.isFinite(ms) ? ms : -Infinity;
+}
+
+export function formatPodReplacedDate(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return 'Date not recorded';
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return trimmed;
+    return dt.toLocaleDateString(undefined, { dateStyle: 'medium' });
+  }
+  const ms = Date.parse(trimmed);
+  if (Number.isFinite(ms)) return formatEventDateTime(trimmed);
+  return trimmed;
+}
+
+export function getPodHistoryRows(state) {
+  const rows = [];
+  const legacyList = Array.isArray(state.legacy?.podHistory) ? state.legacy.podHistory : [];
+  for (const [index, item] of legacyList.entries()) {
+    const record = item && typeof item === 'object' && !Array.isArray(item) ? item : {};
+    const numberRaw = record.pod_number ?? record.podNumber ?? record.number;
+    const numberLabel = numberRaw ?? `Imported ${index + 1}`;
+    const numericNumber = Number(numberRaw);
+    const puffs = record.puffs ?? record.puff_count ?? record.puffCount ?? record.total_puffs;
+    const rawDate = record.changed_on ?? record.changedOn ?? record.date ?? record.replaced_at ?? record.timestamp ?? '';
+    const dateStr = rawDate ? String(rawDate).trim() : '';
+    const sortMs = parsePodReplacedSortMs(dateStr);
+    const formattedDate = formatPodReplacedDate(dateStr);
+    rows.push({
+      kind: 'legacy',
+      legacyIndex: index,
+      podNumber: Number.isFinite(numericNumber) ? numericNumber : -1,
+      title: `Pod ${numberLabel}`,
+      dateLabel: formattedDate,
+      detail: Number.isFinite(sortMs) ? `Replaced ${formattedDate}` : formattedDate,
+      count: Number.isSafeInteger(puffs) ? `${puffs} puffs` : 'Imported record',
+      sortMs,
+      fallbackOrder: index
+    });
+  }
+  for (const pod of (state.pods ?? []).filter(item => item.endedAt)) {
+    const purchase = (state.podPurchases ?? []).find(item => item.podId === pod.id);
+    const costSuffix = purchase && purchase.amountPaise > 0 ? ` · ${formatRupees(purchase.amountPaise)}` : '';
+    const formattedDate = formatPodReplacedDate(pod.endedAt);
+    rows.push({
+      kind: 'pod',
+      podId: pod.id,
+      podNumber: pod.number,
+      title: `Pod ${pod.number}`,
+      dateLabel: formattedDate,
+      detail: `Replaced ${formattedDate}${costSuffix}`,
+      count: `${pod.finalPuffs ?? 0} 💨 puffs`,
+      sortMs: parsePodReplacedSortMs(pod.endedAt),
+      fallbackOrder: legacyList.length + pod.number
+    });
+  }
+  rows.sort((a, b) => {
+    if (b.sortMs !== a.sortMs) return b.sortMs > a.sortMs ? 1 : -1;
+    if (b.podNumber !== a.podNumber) return b.podNumber - a.podNumber;
+    return b.fallbackOrder - a.fallbackOrder;
+  });
+  return rows;
+}
+
 export function datetimeLocalValue(iso) {
   const date = new Date(iso);
   const pad = value => String(value).padStart(2, '0');
