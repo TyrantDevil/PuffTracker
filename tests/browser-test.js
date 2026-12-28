@@ -150,16 +150,16 @@ async function run() {
     appDocument.querySelector('[data-close="settingsDialog"]').click();
   });
 
-  check('service worker has the complete v27 offline shell cached', async () => {
+  check('service worker has the complete v28 offline shell cached', async () => {
     const worker = frame.contentWindow.navigator.serviceWorker;
     assert(worker, 'service workers are unavailable in this browser context');
     await Promise.race([
       worker.ready,
       new Promise((_, reject) => setTimeout(() => reject(new Error('service worker did not become ready')), 12000))
     ]);
-    await waitFor(() => caches.keys(), names => names.includes('puff-tracker-shell-v27'), 'the v27 app-shell cache');
-    const cache = await caches.open('puff-tracker-shell-v27');
-    for (const path of ['../index.html', '../css/styles.css', '../js/app.js', '../js/database.js', '../js/haptics.js', '../js/animations.js', '../js/features.js', '../js/sync.js']) {
+    await waitFor(() => caches.keys(), names => names.includes('puff-tracker-shell-v28'), 'the v28 app-shell cache');
+    const cache = await caches.open('puff-tracker-shell-v28');
+    for (const path of ['../index.html', '../css/styles.css', '../js/app.js', '../js/database.js', '../js/haptics.js', '../js/animations.js', '../js/grouping.js', '../js/features.js', '../js/sync.js', '../assets/splash-13-pro-max.png']) {
       const url = new URL(path, location.href).href;
       assert(await cache.match(url), `missing offline shell file ${path}`);
     }

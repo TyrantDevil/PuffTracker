@@ -9,7 +9,8 @@ import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, reco
 import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
 import {
   $, toast, renderApp, fillPodCost, openEditEntry, openEditGroup, openEditExpense, resetExpenseFormForAdd,
-  syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, flashActionFeedback,
+  syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
+  announceSr, flashActionFeedback,
   setTrendMode, renderDayDetail, renderMonthExpensesModal
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
@@ -400,12 +401,21 @@ function bindEvents() {
   $('undoButton').addEventListener('click', () => {
     if (!currentState?.events.length) return;
     enqueue(async () => {
-      if (!window.confirm('Undo the most recently recorded puff?')) return;
       const result = await undoLastPuff();
       currentState = result.state;
+      if (result.removed && lastRecordedEventId === result.removed) {
+        const latest = currentState.events.reduce((best, ev) => !best || Date.parse(ev.createdAt) > Date.parse(best.createdAt) ? ev : best, null);
+        lastRecordedEventId = latest?.id ?? null;
+        $('tagLastPuffButton').hidden = !lastRecordedEventId;
+      }
       applyRender(currentState);
       scheduleSync();
-      toast(result.removed ? 'Last puff entry undone.' : 'There are no timestamped puff entries to undo.');
+      if (result.removed) {
+        popUndoRingEmoji();
+        announceSr('Puff undone');
+      } else {
+        announceSr('No puff entries to undo');
+      }
     });
   });
 

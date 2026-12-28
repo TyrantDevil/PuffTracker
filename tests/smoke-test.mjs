@@ -208,18 +208,62 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v27/, 'the static asset cache version must be bumped for this release');
+assert.match(serviceWorker, /puff-tracker-shell-v28/, 'the static asset cache version must be bumped to v28 for v1.9.6');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
 assert.ok(shellFiles.includes('js/haptics.js'), 'haptics module must be cached in the app shell');
 assert.ok(shellFiles.includes('js/animations.js'), 'animations module must be cached in the app shell');
+assert.ok(shellFiles.includes('js/grouping.js'), 'grouping module must be cached in the app shell');
 assert.ok(shellFiles.includes('js/features.js'), 'features module must be cached in the app shell');
 assert.ok(shellFiles.includes('js/sync.js'), 'sync module must be cached in the app shell');
+assert.ok(shellFiles.includes('assets/splash-13-pro-max.png'), 'iPhone 13 Pro Max splash image must be cached in the app shell');
 for (const path of shellFiles) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `cached app-shell file exists: ${path}`);
+
+// Verify splash PNG exists and has exact 1284x2778 PNG dimensions.
+const splashBuf = readFileSync(new URL('../assets/splash-13-pro-max.png', import.meta.url));
+assert.equal(splashBuf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'splash file must be a valid PNG');
+assert.equal(splashBuf.readUInt32BE(16), 1284, 'splash PNG width must be 1284');
+assert.equal(splashBuf.readUInt32BE(20), 2778, 'splash PNG height must be 2778');
+
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 'app shell must not load remote scripts or styles');
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
+assert.match(html, /<link rel="apple-touch-startup-image" href="\.\/assets\/splash-13-pro-max\.png" media="\(device-width: 428px\) and \(device-height: 926px\) and \(-webkit-device-pixel-ratio: 3\)">/, 'apple-touch-startup-image link must reference the 13 Pro Max splash PNG');
+assert.match(html, /id="appVersion">Puff Tracker 1\.9\.6</, 'footer version must be 1.9.6');
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+assert.equal(pkg.version, '1.9.6', 'package.json version must be 1.9.6');
+
+// Header eyebrow must drop OFFLINE; unset limit must expose only #ringStatusButton.
+const topbarMatch = html.match(/<header class="topbar">([\s\S]*?)<\/header>/);
+assert.ok(topbarMatch, 'topbar header must exist');
+assert.doesNotMatch(topbarMatch[1], /OFFLINE/i, 'topbar eyebrow must not repeat OFFLINE');
+assert.match(html, /id="limitChipButton"[^>]*\bhidden\b/, 'limitChipButton must be hidden initially when limit is unset');
+assert.match(html, /id="limitCaption"[^>]*\bhidden\b/, 'limitCaption must be hidden initially when limit is unset');
+assert.doesNotMatch(html, /id="ringStatusButton"[^>]*\bhidden\b/, 'ringStatusButton must remain visible when limit is unset');
+assert.match(html, /id="srStatus"[^>]*aria-live="polite"/, 'sr-only polite live region must exist for undo announcements');
+
+// Undo handler must not open window.confirm and must trigger motivating emoji burst instead of toast.
+const appJs = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+const undoHandlerMatch = appJs.match(/\$\('undoButton'\)\.addEventListener\('click',[\s\S]*?\n  \}\);/);
+assert.ok(undoHandlerMatch, 'undoButton click handler must exist');
+assert.doesNotMatch(undoHandlerMatch[0], /window\.confirm|\bconfirm\(/, 'undo handler must not open a confirm dialog');
+assert.match(undoHandlerMatch[0], /undoLastPuff\(\)/, 'undo handler must call undoLastPuff() to remove 1 puff');
+assert.match(undoHandlerMatch[0], /popUndoRingEmoji\(\)/, 'undo handler must trigger popUndoRingEmoji()');
+assert.doesNotMatch(undoHandlerMatch[0], /Last puff entry undone/, 'undo handler must not show the old undo toast');
+assert.match(undoHandlerMatch[0], /announceSr\('Puff undone'\)/, 'undo handler must announce Puff undone');
+
+const uiJs = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
+const popUndoFnMatch = uiJs.match(/export function popUndoRingEmoji\(\)[\s\S]*?\n\}/);
+assert.ok(popUndoFnMatch, 'popUndoRingEmoji must be exported from ui.js');
+assert.doesNotMatch(popUndoFnMatch[0], /launchSmokeBurst|triggerRingPulse/, 'undo emoji burst must not emit smoke');
+assert.match(uiJs, /chip\.hidden = true;/, 'renderDailyRing must hide limitChipButton when unset');
+assert.match(uiJs, /\$\('limitCaption'\)\.hidden = true;/, 'renderDailyRing must hide limitCaption when unset');
+
+const puffEngineJs = readFileSync(new URL('../js/puff-engine.js', import.meta.url), 'utf8');
+assert.match(puffEngineJs, /export async function undoLastPuff\(\)[\s\S]*?state\.events\.filter\(event => event\.id !== latest\.id\)/, 'undoLastPuff must remove exactly one newest puff');
+assert.match(puffEngineJs, /export async function editGroupPuffEvents\(/, 'editGroupPuffEvents must be exported');
+assert.match(puffEngineJs, /export async function deleteGroupPuffEvents\(/, 'deleteGroupPuffEvents must be exported');
 assert.match(html, /maximum-scale=1,user-scalable=no/, 'viewport must prevent accidental pinch/tap zoom on iPhone');
 assert.match(html, /connect-src 'self' https:\/\/\*\.workers\.dev/, 'CSP connect-src must permit Cloudflare Worker sync origin');
 assert.match(html, /data-haptic-for="addPuffButton"/, 'Record button must use a real-tap switch overlay');
@@ -230,6 +274,12 @@ assert.match(html, /data-haptic-for="changePodButton"/, 'Pod button must use a r
 
 // Verify >=16px input font-size rule and clipping fixes in CSS/HTML.
 const css = readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
+assert.match(css, /--muted-2:\s*#9388B8;/, '--muted-2 must be updated to #9388B8');
+const sub11Fonts = [...css.matchAll(/font-size:\s*([0-9.]+)px/g)].filter(match => Number(match[1]) < 11).map(match => match[0]);
+assert.deepEqual(sub11Fonts, [], `no CSS font-size may be under 11px: ${sub11Fonts.join(', ')}`);
+const allowedRadii = new Set(['0', '0px', '10px', '16px', '22px', '99px', '50%', 'inherit']);
+const nonTierRadii = [...css.matchAll(/border-radius:\s*([^;!}\n]+)/g)].map(match => match[1].trim()).filter(val => !allowedRadii.has(val));
+assert.deepEqual(nonTierRadii, [], `all border-radius values must match the 3-tier system: ${nonTierRadii.join(', ')}`);
 assert.match(css, /\.form-input\s*\{[^}]*font-size:\s*16px;/, 'form inputs must be at least 16px on iPhone');
 assert.doesNotMatch(css, /\.tap-ripple-host\s*\{[^}]*overflow\s*:\s*hidden/, 'tap-ripple-host must never set overflow: hidden (clips floating + button)');
 assert.match(css, /\.tap-ripple-layer\s*\{[^}]*overflow\s*:\s*hidden/, 'ripple must clip inside its own dedicated layer');

@@ -1,4 +1,4 @@
-# Puff Tracker PWA (v1.9.5)
+# Puff Tracker PWA (v1.9.6)
 
 Puff Tracker is a private, offline-first iPhone PWA. By default, puff events, pod history, expenses, budgets, and settings stay strictly in IndexedDB on your device. GitHub Pages serves static app files with zero external scripts, fonts, CDNs, analytics, ads, or runtime dependencies.
 
@@ -70,7 +70,7 @@ To run the browser suite against real IndexedDB (in an isolated `puff-tracker-te
 
 ## Update GitHub Pages
 
-Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v27`).
+Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v28`).
 
 1. Export a JSON backup from your installed iPhone app first.
 2. Commit and push only app source files (never personal backups, `JUULTracker.json`, CSVs, recovery codes, or personal `wrangler.toml`).
@@ -86,7 +86,7 @@ Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.githu
 
 ## iPhone Pro Max checklist
 
-- [ ] Confirm footer shows **`Puff Tracker 1.9.5`**.
+- [ ] Confirm footer shows **`Puff Tracker 1.9.6`**.
 - [ ] Pinch and double-tap → screen does not zoom.
 - [ ] Open **Settings**, **Pod replacement**, and **Add expense** → tapping any input never zooms, dialog top stays below the notch, and **Cancel / Save** stay visible above the keyboard.
 - [ ] Tap **Record puff** (dashboard & bottom dock) → adds **+1** only with ripple, deep press, quick shake, and loud click sound.

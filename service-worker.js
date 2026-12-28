@@ -1,4 +1,4 @@
-const CACHE_NAME = 'puff-tracker-shell-v27';
+const CACHE_NAME = 'puff-tracker-shell-v28';
 const APP_SHELL = [
   './',
   './index.html',
@@ -14,13 +14,15 @@ const APP_SHELL = [
   './js/settings.js',
   './js/haptics.js',
   './js/animations.js',
+  './js/grouping.js',
   './js/features.js',
   './js/sync.js',
   './js/ui.js',
   './assets/icon.svg',
   './assets/icon-180.png',
   './assets/icon-192.png',
-  './assets/icon-512.png'
+  './assets/icon-512.png',
+  './assets/splash-13-pro-max.png'
 ];
 
 self.addEventListener('install', event => {

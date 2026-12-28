@@ -28,6 +28,7 @@ const PUFF_EMOJIS = [
   '⭐', '💎', '🔮', '🪄', '🦋', '🎈',
   '🎯', '🧊', '🌬️', '🌈', '☄️', '🌟'
 ];
+const UNDO_EMOJIS = ['💪', '🙌', '🌟', '👏', '🌱', '🎯', '✨', '🥳', '🙏'];
 const EXPENSE_GLYPHS = {
   'Pod purchase': '📦',
   'E-liquid': '💧',
@@ -39,6 +40,8 @@ const EXPENSE_GLYPHS = {
 let trendMode = '7d';
 let emojiBag = [];
 let lastPoppedEmoji = null;
+let undoEmojiBag = [];
+let lastUndoEmoji = null;
 let previousTrendSignature = null;
 let previousYearSignature = null;
 let previousNumbers = null;
@@ -94,6 +97,47 @@ function nextDistinctEmoji() {
   const picked = emojiBag.pop();
   lastPoppedEmoji = picked;
   return picked;
+}
+
+export function announceSr(message) {
+  const node = $('srStatus');
+  if (!node) return;
+  node.textContent = '';
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => { node.textContent = message; });
+  } else {
+    node.textContent = message;
+  }
+}
+
+function nextUndoEmoji() {
+  if (!undoEmojiBag.length) {
+    undoEmojiBag = UNDO_EMOJIS.slice();
+    for (let i = undoEmojiBag.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [undoEmojiBag[i], undoEmojiBag[j]] = [undoEmojiBag[j], undoEmojiBag[i]];
+    }
+    if (undoEmojiBag[undoEmojiBag.length - 1] === lastUndoEmoji && undoEmojiBag.length > 1) {
+      [undoEmojiBag[0], undoEmojiBag[undoEmojiBag.length - 1]] = [undoEmojiBag[undoEmojiBag.length - 1], undoEmojiBag[0]];
+    }
+  }
+  const picked = undoEmojiBag.pop();
+  lastUndoEmoji = picked;
+  return picked;
+}
+
+export function popUndoRingEmoji() {
+  const stage = $('ringEmojiStage');
+  if (!stage) return null;
+  const emoji = nextUndoEmoji();
+  const node = element('span', 'ring-emoji-pop', emoji);
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const drift = reduced ? 0 : Math.round((Math.random() - 0.5) * 44);
+  node.style.setProperty('--emoji-drift', `${drift}px`);
+  stage.append(node);
+  while (stage.children.length > 8) stage.firstElementChild?.remove();
+  window.setTimeout(() => node.remove(), 980);
+  return emoji;
 }
 
 export function popRingEmoji() {
