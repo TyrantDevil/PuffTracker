@@ -212,7 +212,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v30/, 'the static asset cache version must be bumped to v30 for v1.9.7');
+assert.match(serviceWorker, /puff-tracker-shell-v31/, 'the static asset cache version must be bumped to v31 for v1.9.8');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -234,19 +234,20 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 'app shell must not load remote scripts or styles');
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
 assert.match(html, /<link rel="apple-touch-startup-image" href="\.\/assets\/splash-13-pro-max\.png" media="\(device-width: 428px\) and \(device-height: 926px\) and \(-webkit-device-pixel-ratio: 3\)">/, 'apple-touch-startup-image link must reference the 13 Pro Max splash PNG');
-assert.match(html, /id="appVersion">Puff Tracker 1\.9\.7</, 'footer version must be 1.9.7');
+assert.match(html, /id="appVersion">Puff Tracker 1\.9\.8</, 'footer version must be 1.9.8');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-assert.equal(pkg.version, '1.9.7', 'package.json version must be 1.9.7');
+assert.equal(pkg.version, '1.9.8', 'package.json version must be 1.9.8');
 
-// Section 1 heading checks: 7 cards without eyebrows and exact titles.
+// Section 1 heading checks: cards without eyebrows and exact titles.
 assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">💰 <\/span>Spent &amp; Saved<\/h2><\/div>/);
+assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">🧾 <\/span>Monthly Budget<\/h2><\/div>/);
 assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">📊 <\/span>Usage Trends<\/h2><\/div>/);
 assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">🔥 <\/span>Streaks &amp; Milestones<\/h2><\/div>/);
-assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">📦 <\/span>Pod management<\/h2><\/div>/);
+assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">📦 <\/span>Pod Management<\/h2><\/div>/);
 assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">📝 <\/span>Puff Entries<\/h2><\/div>/);
 assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">🔄 <\/span>Pod History<\/h2><\/div>/);
 assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">💾 <\/span>Backup &amp; Restore<\/h2><\/div>/);
-for (const removedEyebrow of ['LIVE JARS', 'YOUR PATTERN', 'MILESTONES', 'CURRENT POD', 'LATEST 3', 'REPLACEMENT RECORDS', 'DATA &amp; PRIVACY']) {
+for (const removedEyebrow of ['LIVE JARS', 'BUDGET &amp; FORECAST', 'YOUR PATTERN', 'MILESTONES', 'CURRENT POD', 'LATEST 3', 'REPLACEMENT RECORDS', 'DATA &amp; PRIVACY']) {
   assert.doesNotMatch(html, new RegExp(`<p class="eyebrow">[^<]*(?:<span[^>]*>[^<]*</span>)?${removedEyebrow}</p>`), `removed eyebrow must not remain: ${removedEyebrow}`);
 }
 
