@@ -15,6 +15,7 @@ import {
   wobbleJar, animateCoinDrop, animateCoinsExitBurst, launchCoinRain,
   animateNewRows, launchConfetti
 } from './animations.js';
+import { groupPuffs, formatGroupDateTimeRange } from './grouping.js';
 
 export const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -150,58 +151,91 @@ function renderPeakHours(state) {
   }
 }
 
-function buildEventRow(event, state, { includeDelete = false } = {}) {
-  const pod = state.pods.find(item => item.id === event.podId);
-  const row = element('div', 'event-row');
-  row.dataset.eventId = event.id;
+function buildEventRow(group, state, { includeDelete = false } = {}) {
+  if (!group.isGroup) {
+    const event = group.events[0];
+    const pod = state.pods.find(item => item.id === event.podId);
+    const row = element('div', 'event-row');
+    row.dataset.eventId = event.id;
+    const main = element('div', 'event-main');
+    main.append(element('strong', '', formatEventDateTime(event.timestamp)));
+    main.append(element('span', '', `Pod ${pod?.number ?? '—'} 💨 · recorded ${new Date(event.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`));
+    if (event.mood || event.note) {
+      const tags = element('div', 'event-tags');
+      if (event.mood) tags.append(element('span', 'event-tag-pill', event.mood));
+      if (event.note) tags.append(element('span', 'event-note-text', event.note));
+      main.append(tags);
+    }
+    const actions = element('div', 'event-actions');
+    const edit = element('button', 'event-action', 'Edit');
+    edit.type = 'button';
+    edit.dataset.editEvent = event.id;
+    edit.setAttribute('aria-label', `Edit puff entry from ${formatEventDateTime(event.timestamp)}`);
+    actions.append(edit);
+    if (includeDelete) {
+      const del = element('button', 'event-action event-action-danger', 'Delete');
+      del.type = 'button';
+      del.dataset.deleteEvent = event.id;
+      del.setAttribute('aria-label', `Delete puff entry from ${formatEventDateTime(event.timestamp)}`);
+      actions.append(del);
+    }
+    row.append(main, actions);
+    return row;
+  }
+
+  const rangeLabel = formatGroupDateTimeRange(group.oldestTimestamp, group.newestTimestamp);
+  const serializedIds = JSON.stringify(group.eventIds);
+  const row = element('div', 'event-row event-row-group');
+  row.dataset.eventId = group.id;
+  row.dataset.eventGroupIds = serializedIds;
   const main = element('div', 'event-main');
-  main.append(element('strong', '', formatEventDateTime(event.timestamp)));
-  main.append(element('span', '', `Pod ${pod?.number ?? '—'} 💨 · recorded ${new Date(event.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`));
-  if (event.mood || event.note) {
+  const titleRow = element('div', 'event-title-row');
+  titleRow.append(element('span', 'event-count-badge rounded-num', `×${group.count}`));
+  titleRow.append(element('strong', '', rangeLabel));
+  main.append(titleRow);
+  main.append(element('span', '', `Pod ${group.podNumber ?? '—'} 💨 · ${group.count} puffs`));
+  if (group.moods.length || group.notes.length) {
     const tags = element('div', 'event-tags');
-    if (event.mood) tags.append(element('span', 'event-tag-pill', event.mood));
-    if (event.note) tags.append(element('span', 'event-note-text', event.note));
+    for (const mood of group.moods) tags.append(element('span', 'event-tag-pill', mood));
+    for (const note of group.notes) tags.append(element('span', 'event-note-text', note));
     main.append(tags);
   }
   const actions = element('div', 'event-actions');
   const edit = element('button', 'event-action', 'Edit');
   edit.type = 'button';
-  edit.dataset.editEvent = event.id;
-  edit.setAttribute('aria-label', `Edit puff entry from ${formatEventDateTime(event.timestamp)}`);
-  actions.append(edit);
-  if (includeDelete) {
-    const del = element('button', 'event-action event-action-danger', 'Delete');
-    del.type = 'button';
-    del.dataset.deleteEvent = event.id;
-    del.setAttribute('aria-label', `Delete puff entry from ${formatEventDateTime(event.timestamp)}`);
-    actions.append(del);
-  }
+  edit.dataset.editGroup = serializedIds;
+  edit.setAttribute('aria-label', `Edit group of ${group.count} puffs from ${rangeLabel}`);
+  const remove = element('button', 'event-action event-action-danger', 'Remove');
+  remove.type = 'button';
+  remove.dataset.deleteGroup = serializedIds;
+  remove.setAttribute('aria-label', `Remove group of ${group.count} puffs from ${rangeLabel}`);
+  actions.append(edit, remove);
   row.append(main, actions);
   return row;
 }
 
 function renderEvents(state) {
-  const sorted = state.events.slice().sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
-  const latestThree = sorted.slice(0, 3);
+  const groups = groupPuffs(state.events, state.pods);
+  const latestThree = groups.slice(0, 3);
   const container = $('eventsList');
   container.replaceChildren();
-  $('entryCountLabel').textContent = `${state.events.length} ${state.events.length === 1 ? 'entry' : 'entries'}`;
+  $('entryCountLabel').textContent = `${groups.length} ${groups.length === 1 ? 'entry' : 'entries'}`;
   if (!latestThree.length) {
     container.append(element('p', 'muted-copy empty-state', '💨 Timestamped entries will appear here. Imported totals remain in aggregate form.'));
   } else {
-    for (const event of latestThree) container.append(buildEventRow(event, state, { includeDelete: false }));
+    for (const group of latestThree) container.append(buildEventRow(group, state, { includeDelete: false }));
     animateNewRows(container, previousEventIds, 'data-event-id');
   }
-  previousEventIds = new Set(state.events.map(item => item.id));
+  previousEventIds = new Set(groups.map(item => item.id));
 
   const allContainer = $('allEventsList');
   if (allContainer) {
     allContainer.replaceChildren();
-    $('allEventsTitle').textContent = `All puff entries (${state.events.length})`;
-    if (!sorted.length) {
+    $('allEventsTitle').textContent = `All puff entries (${groups.length})`;
+    if (!groups.length) {
       allContainer.append(element('p', 'muted-copy empty-state', '💨 No timestamped puff entries yet.'));
     } else {
-      for (const event of sorted) allContainer.append(buildEventRow(event, state, { includeDelete: true }));
+      for (const group of groups) allContainer.append(buildEventRow(group, state, { includeDelete: true }));
     }
   }
   const legacyCount = state.legacy.lifetimePuffs > 0 || Object.keys(state.legacy.dailyTotals).length > 0 || state.legacy.podHistory.length > 0;
@@ -810,10 +844,32 @@ export function fillPodCost(state) {
 }
 
 export function openEditEntry(event) {
+  $('editGroupEventIds').value = '';
   $('editEventId').value = event.id;
+  $('editDialogTitle').textContent = 'Edit entry';
+  $('editGroupHint').hidden = true;
+  $('editGroupHint').textContent = '';
+  $('editTimestampField').hidden = false;
+  $('editTimestampInput').disabled = false;
+  $('editTimestampInput').required = true;
   $('editTimestampInput').value = datetimeLocalValue(event.timestamp);
   $('editMoodSelect').value = event.mood ?? '';
   $('editNoteInput').value = event.note ?? '';
+  $('deleteEventButton').textContent = 'Delete entry';
+}
+
+export function openEditGroup(group) {
+  $('editEventId').value = '';
+  $('editGroupEventIds').value = JSON.stringify(group.eventIds);
+  $('editDialogTitle').textContent = `Edit ${group.count} puffs`;
+  $('editGroupHint').textContent = `Updates mood and note for all ${group.count} puffs in this group. Time edits stay on single puffs only.`;
+  $('editGroupHint').hidden = false;
+  $('editTimestampField').hidden = true;
+  $('editTimestampInput').disabled = true;
+  $('editTimestampInput').required = false;
+  $('editMoodSelect').value = group.sharedMood ?? '';
+  $('editNoteInput').value = group.sharedNote ?? '';
+  $('deleteEventButton').textContent = `Remove ${group.count} puffs`;
 }
 
 export function openEditExpense(expense) {

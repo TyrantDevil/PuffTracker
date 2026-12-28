@@ -82,6 +82,56 @@ export async function deletePuffEvent(eventId) {
   return result.state;
 }
 
+export async function editGroupPuffEvents(eventIds, { mood = undefined, note = undefined } = {}) {
+  if (!Array.isArray(eventIds) || eventIds.length === 0) throw new Error('No puff entries selected.');
+  const idSet = new Set(eventIds.filter(id => typeof id === 'string' && id));
+  if (!idSet.size) throw new Error('No valid puff entries selected.');
+  try { await saveSnapshot(await getState(), 'before-event-edit'); } catch (error) { console.warn('Pre-edit snapshot was not created:', error); }
+  const result = await mutateState(state => {
+    const nowISO = new Date().toISOString();
+    let updatedCount = 0;
+    for (const event of state.events) {
+      if (!idSet.has(event.id)) continue;
+      event.updatedAt = nowISO;
+      if (mood !== undefined) {
+        const cleaned = typeof mood === 'string' ? mood.trim().slice(0, 24) : '';
+        if (cleaned) event.mood = cleaned;
+        else delete event.mood;
+      }
+      if (note !== undefined) {
+        const cleaned = typeof note === 'string' ? note.trim().slice(0, 180) : '';
+        if (cleaned) event.note = cleaned;
+        else delete event.note;
+      }
+      updatedCount += 1;
+    }
+    if (!updatedCount) throw new Error('These puff entries no longer exist. Refresh the list and try again.');
+    return updatedCount;
+  });
+  return result.state;
+}
+
+export async function deleteGroupPuffEvents(eventIds) {
+  if (!Array.isArray(eventIds) || eventIds.length === 0) throw new Error('No puff entries selected.');
+  const idSet = new Set(eventIds.filter(id => typeof id === 'string' && id));
+  if (!idSet.size) throw new Error('No valid puff entries selected.');
+  try { await saveSnapshot(await getState(), 'before-event-delete'); } catch (error) { console.warn('Pre-delete snapshot was not created:', error); }
+  const result = await mutateState(state => {
+    const removedIds = [];
+    state.events = state.events.filter(item => {
+      if (idSet.has(item.id)) {
+        removedIds.push(item.id);
+        return false;
+      }
+      return true;
+    });
+    if (!removedIds.length) throw new Error('These puff entries no longer exist.');
+    for (const id of removedIds) recordDeletedEvent(state, id);
+    return removedIds.length;
+  });
+  return result.state;
+}
+
 export async function changePod(costPaise = null) {
   try { await saveSnapshot(await getState(), 'before-pod-replacement'); } catch (error) { console.warn('Pre-replacement snapshot was not created:', error); }
   const result = await mutateState(state => {

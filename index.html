@@ -656,11 +656,15 @@
 
   <dialog id="editDialog" class="app-dialog">
     <form id="editForm" class="dialog-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">📝 </span>PUFF ENTRY</p><h2>Edit entry</h2></div><button class="dialog-close" type="button" data-close="editDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">📝 </span>PUFF ENTRY</p><h2 id="editDialogTitle">Edit entry</h2></div><button class="dialog-close" type="button" data-close="editDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <div class="dialog-body">
         <input id="editEventId" type="hidden">
-        <label class="field-label" for="editTimestampInput">Recorded date and time</label>
-        <input id="editTimestampInput" class="form-input" type="datetime-local" required>
+        <input id="editGroupEventIds" type="hidden">
+        <p id="editGroupHint" class="form-help" hidden></p>
+        <div id="editTimestampField">
+          <label class="field-label" for="editTimestampInput">Recorded date and time</label>
+          <input id="editTimestampInput" class="form-input" type="datetime-local" required>
+        </div>
         <label class="field-label" for="editMoodSelect">Mood / trigger tag <span>optional</span></label>
         <select id="editMoodSelect" class="form-input">
           <option value="">No tag</option>

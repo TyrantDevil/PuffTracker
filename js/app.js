@@ -1,16 +1,18 @@
 import { DB_NAME, getState, listSnapshots, localDateKey, mutateState } from './database.js';
 import {
   recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent,
+  editGroupPuffEvents, deleteGroupPuffEvents,
   addExpense, editExpense, deleteExpense, updateQuitPlan, markBadgesUnlocked,
   setMonthlyBudgetOnly, confirmMonthlyBudgetMonth, recordBudgetAlert
 } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
 import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
 import {
-  $, toast, renderApp, fillPodCost, openEditEntry, openEditExpense, resetExpenseFormForAdd,
+  $, toast, renderApp, fillPodCost, openEditEntry, openEditGroup, openEditExpense, resetExpenseFormForAdd,
   syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, flashActionFeedback,
   setTrendMode, renderDayDetail, renderMonthExpensesModal
 } from './ui.js';
+import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, localInputToISO } from './statistics.js';
 import { getEffectiveDailyLimit } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
@@ -375,7 +377,7 @@ function bindEvents() {
     const sound = control.closest('#settingsForm') ? $('soundEnabledInput').checked : soundOn();
     const haptic = control.closest('#settingsForm') ? $('hapticsEnabledInput').checked : hapticsOn();
     const silent = control.closest('#settingsForm') ? $('playOnSilentInput').checked : playOnSilentOn();
-    if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.hasAttribute('data-delete-expense') || control.hasAttribute('data-delete-event')) {
+    if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.hasAttribute('data-delete-expense') || control.hasAttribute('data-delete-event') || control.hasAttribute('data-delete-group')) {
       triggerHaptic('undo', haptic, { soundEnabled: sound, playOnSilent: silent });
       quickShake(control);
       return;
@@ -676,7 +678,42 @@ function bindEvents() {
     }
   });
 
+  const parseGroupIds = raw => {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter(id => typeof id === 'string' && id) : [];
+    } catch {
+      return [];
+    }
+  };
+
   const handleEventListClick = event => {
+    const editGroupBtn = event.target.closest('[data-edit-group]');
+    if (editGroupBtn) {
+      const ids = parseGroupIds(editGroupBtn.dataset.editGroup);
+      if (!ids.length) return;
+      const idSet = new Set(ids);
+      const selected = currentState.events.filter(item => idSet.has(item.id));
+      const group = groupPuffs(selected, currentState.pods)[0];
+      if (!group) return;
+      openEditGroup(group);
+      showDialog($('editDialog'));
+      enhanceHapticControls($('editDialog'));
+      return;
+    }
+    const delGroupBtn = event.target.closest('[data-delete-group]');
+    if (delGroupBtn) {
+      const ids = parseGroupIds(delGroupBtn.dataset.deleteGroup);
+      if (!ids.length) return;
+      enqueue(async () => {
+        if (!window.confirm(`Remove all ${ids.length} puffs in this group? Daily and lifetime counts will be recalculated.`)) return;
+        currentState = await deleteGroupPuffEvents(ids);
+        applyRender(currentState);
+        scheduleSync();
+        toast(`Removed ${ids.length} puffs.`);
+      });
+      return;
+    }
     const editBtn = event.target.closest('[data-edit-event]');
     if (editBtn) {
       const puffEvent = currentState.events.find(item => item.id === editBtn.dataset.editEvent);
@@ -703,10 +740,20 @@ function bindEvents() {
   $('editForm').addEventListener('submit', event => {
     event.preventDefault();
     enqueue(async () => {
-      const eventId = $('editEventId').value;
-      const timestamp = localInputToISO($('editTimestampInput').value);
+      const groupIdsRaw = $('editGroupEventIds').value;
       const mood = $('editMoodSelect').value;
       const note = $('editNoteInput').value.trim();
+      if (groupIdsRaw) {
+        const ids = parseGroupIds(groupIdsRaw);
+        currentState = await editGroupPuffEvents(ids, { mood, note });
+        closeDialog($('editDialog'));
+        applyRender(currentState);
+        scheduleSync();
+        toast(`Updated ${ids.length} puffs.`);
+        return;
+      }
+      const eventId = $('editEventId').value;
+      const timestamp = localInputToISO($('editTimestampInput').value);
       currentState = await editPuffEvent(eventId, timestamp, { mood, note });
       closeDialog($('editDialog'));
       applyRender(currentState);
@@ -716,6 +763,17 @@ function bindEvents() {
   });
 
   $('deleteEventButton').addEventListener('click', () => enqueue(async () => {
+    const groupIdsRaw = $('editGroupEventIds').value;
+    if (groupIdsRaw) {
+      const ids = parseGroupIds(groupIdsRaw);
+      if (!window.confirm(`Remove all ${ids.length} puffs in this group? Daily and lifetime counts will be recalculated.`)) return;
+      currentState = await deleteGroupPuffEvents(ids);
+      closeDialog($('editDialog'));
+      applyRender(currentState);
+      scheduleSync();
+      toast(`Removed ${ids.length} puffs.`);
+      return;
+    }
     const eventId = $('editEventId').value;
     if (!window.confirm('Delete this timestamped puff entry? The daily and lifetime counts will be recalculated.')) return;
     currentState = await deletePuffEvent(eventId);

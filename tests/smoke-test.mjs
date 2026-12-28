@@ -5,6 +5,7 @@ import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
 import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
+import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
 
 assert.equal(DB_NAME, 'puff-tracker-local', 'Node tests use the production DB name only as a constant; they never open it.');
 
@@ -305,5 +306,52 @@ applyServerSync(planSyncState, {
   events: []
 });
 assert.equal(planSyncState.settings.dailyLimit, 70, 'manual dailyLimit must remain preserved when plan is active');
+
+// Display-only 1-minute puff grouping tests (0, 20, 40, 59s -> 1 group; 60s -> new group; pods/days split; empty -> []).
+assert.deepEqual(groupPuffs([], []), [], 'empty input returns empty array');
+assert.deepEqual(groupPuffs(null, []), [], 'null input returns empty array');
+const groupPods = [
+  { id: 'pod-1', number: 1 },
+  { id: 'pod-2', number: 2 }
+];
+const baseMs = Date.parse('2026-12-28T10:07:05.000Z');
+const mkEv = (id, offsetSec, podId = 'pod-1', localDate = '2026-12-28', extra = {}) => ({
+  id,
+  timestamp: new Date(baseMs + offsetSec * 1000).toISOString(),
+  createdAt: new Date(baseMs + offsetSec * 1000).toISOString(),
+  localDate,
+  podId,
+  ...extra
+});
+const burstInput = [
+  mkEv('e-59', 59, 'pod-1', '2026-12-28', { mood: 'Stress', note: 'Same note' }),
+  mkEv('e-20', 20, 'pod-1', '2026-12-28', { mood: 'Stress', note: 'Same note' }),
+  mkEv('e-00', 0, 'pod-1', '2026-12-28', { mood: 'Stress', note: 'Same note' }),
+  mkEv('e-40', 40, 'pod-1', '2026-12-28', { mood: 'Stress', note: 'Same note' }),
+  mkEv('e-60', 60, 'pod-1', '2026-12-28') // exactly 60s from first puff -> MUST start new group
+];
+const snapshotOrder = burstInput.map(item => item.id);
+const burstGroups = groupPuffs(burstInput, groupPods);
+assert.deepEqual(burstInput.map(item => item.id), snapshotOrder, 'groupPuffs must never mutate input array');
+assert.equal(burstGroups.length, 2, '0/20/40/59s stay in 1 group and 60s starts a new group');
+assert.equal(burstGroups[0].count, 1, 'newest-first: 60s group comes first');
+assert.equal(burstGroups[0].isGroup, false);
+assert.deepEqual(burstGroups[0].eventIds, ['e-60']);
+assert.equal(burstGroups[1].count, 4, '0/20/40/59s form one ×4 group');
+assert.equal(burstGroups[1].isGroup, true);
+assert.deepEqual(burstGroups[1].eventIds, ['e-00', 'e-20', 'e-40', 'e-59']);
+assert.equal(burstGroups[1].podNumber, 1);
+assert.equal(burstGroups[1].sharedMood, 'Stress');
+assert.equal(burstGroups[1].sharedNote, 'Same note');
+assert.match(formatGroupTimeRange(burstGroups[1].oldestTimestamp, burstGroups[1].newestTimestamp), /–/, 'range formatting uses en-dash');
+
+const splitByPodAndDay = [
+  mkEv('p1-d1', 0, 'pod-1', '2026-12-28'),
+  mkEv('p2-d1', 10, 'pod-2', '2026-12-28'),
+  mkEv('p1-d2', 20, 'pod-1', '2026-12-29')
+];
+const splitGroups = groupPuffs(splitByPodAndDay, groupPods);
+assert.equal(splitGroups.length, 3, 'different pods or days never group even within 60 seconds');
+assert.deepEqual(splitGroups.map(g => g.eventIds[0]), ['p1-d2', 'p2-d1', 'p1-d1'], 'groups are returned newest-first');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, and app-shell integrity.');
