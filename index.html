@@ -425,7 +425,7 @@
         </section>
 
         <section id="data" class="section-block">
-          <div class="section-heading"><div><h2><span aria-hidden="true">🔄 </span>Pod History</h2></div><span class="section-meta">Oldest preserved</span></div>
+          <div class="section-heading"><div><h2><span aria-hidden="true">🔄 </span>Pod History</h2></div><span id="podHistoryAvgLabel" class="section-meta">No pods yet</span></div>
           <div id="podHistoryList" class="panel history-panel"><p class="muted-copy empty-state"><span aria-hidden="true">📦 </span>No pod replacements recorded yet.</p></div>
         </section>
 
@@ -656,7 +656,7 @@
         </div>
         <p id="expenseFormHelp" class="form-help">Pod costs entered when you replace a pod are already included in spending and the Money jar.</p>
       </div>
-      <div class="dialog-actions"><button class="secondary-button" type="button" data-close="expenseDialog">Cancel</button><button id="expenseSubmitBtn" class="primary-button" type="submit">Save expense</button></div>
+      <div class="dialog-actions"><button id="expenseCancelBtn" class="secondary-button" type="button" data-close="expenseDialog">Cancel</button><button id="expenseDeleteBtn" class="danger-button" type="button" hidden>Remove expense</button><button id="expenseSubmitBtn" class="primary-button" type="submit">Save expense</button></div>
     </form>
   </dialog>
 

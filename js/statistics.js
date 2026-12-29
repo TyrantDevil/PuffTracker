@@ -217,6 +217,32 @@ export function formatShortDate(dateInput, now = new Date()) {
   return d.getFullYear() === now.getFullYear() ? base : `${base} ${d.getFullYear()}`;
 }
 
+export function formatEventSectionHeader(dateInput, now = new Date()) {
+  const d = parseDateValue(dateInput);
+  if (!d) return typeof dateInput === 'string' && dateInput.trim() ? dateInput.trim() : '—';
+  const targetKey = localDateKey(d);
+  const todayKey = localDateKey(now);
+  if (targetKey === todayKey) return 'Today';
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (targetKey === localDateKey(yesterday)) return 'Yesterday';
+  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const base = `${weekdays[d.getDay()]}, ${d.getDate()} ${SHORT_MONTH_NAMES[d.getMonth()]}`;
+  return d.getFullYear() === now.getFullYear() ? base : `${base} ${d.getFullYear()}`;
+}
+
+export function getPodHistorySummary(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { totalPods: 0, maxPuffs: 0, averagePuffs: null };
+  }
+  const counts = rows.map(r => r.numericPuffs).filter(n => Number.isFinite(n) && n >= 0);
+  if (!counts.length) {
+    return { totalPods: rows.length, maxPuffs: 0, averagePuffs: null };
+  }
+  const maxPuffs = Math.max(...counts);
+  const averagePuffs = Math.round(counts.reduce((sum, n) => sum + n, 0) / counts.length);
+  return { totalPods: rows.length, maxPuffs, averagePuffs };
+}
+
 export function formatFriendlyDayLabel(dateInput, now = new Date()) {
   const d = parseDateValue(dateInput);
   if (!d) return typeof dateInput === 'string' && dateInput.trim() ? dateInput.trim() : '—';
@@ -446,6 +472,8 @@ export function getPodHistoryRows(state) {
       title: `Pod ${numberLabel}`,
       dateLabel: formattedDate,
       detail: Number.isFinite(sortMs) ? `Replaced ${formattedDate}` : formattedDate,
+      compactDetail: formattedDate,
+      numericPuffs: Number.isSafeInteger(puffs) ? puffs : null,
       count: Number.isSafeInteger(puffs) ? `${puffs} puffs` : 'Imported record',
       sortMs,
       fallbackOrder: index
@@ -453,8 +481,10 @@ export function getPodHistoryRows(state) {
   }
   for (const pod of (state.pods ?? []).filter(item => item.endedAt)) {
     const purchase = (state.podPurchases ?? []).find(item => item.podId === pod.id);
-    const costSuffix = purchase && purchase.amountPaise > 0 ? ` · ${formatRupees(purchase.amountPaise)}` : '';
+    const costText = purchase && purchase.amountPaise > 0 ? formatRupees(purchase.amountPaise) : '';
+    const costSuffix = costText ? ` · ${costText}` : '';
     const formattedDate = formatPodReplacedDate(pod.endedAt);
+    const numericPuffs = Number.isSafeInteger(pod.finalPuffs) ? pod.finalPuffs : 0;
     rows.push({
       kind: 'pod',
       podId: pod.id,
@@ -462,7 +492,9 @@ export function getPodHistoryRows(state) {
       title: `Pod ${pod.number}`,
       dateLabel: formattedDate,
       detail: `Replaced ${formattedDate}${costSuffix}`,
-      count: `${pod.finalPuffs ?? 0} 💨 puffs`,
+      compactDetail: costText ? `${formattedDate}, ${costText}` : formattedDate,
+      numericPuffs,
+      count: `${numericPuffs} 💨 puffs`,
       sortMs: parsePodReplacedSortMs(pod.endedAt),
       fallbackOrder: legacyList.length + pod.number
     });

@@ -380,7 +380,7 @@ function bindEvents() {
     const sound = control.closest('#settingsForm') ? $('soundEnabledInput').checked : soundOn();
     const haptic = control.closest('#settingsForm') ? $('hapticsEnabledInput').checked : hapticsOn();
     const silent = control.closest('#settingsForm') ? $('playOnSilentInput').checked : playOnSilentOn();
-    if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.hasAttribute('data-delete-expense') || control.hasAttribute('data-delete-event') || control.hasAttribute('data-delete-group')) {
+    if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.id === 'expenseDeleteBtn' || control.hasAttribute('data-delete-expense') || control.hasAttribute('data-delete-event') || control.hasAttribute('data-delete-group')) {
       triggerHaptic('undo', haptic, { soundEnabled: sound, playOnSilent: silent });
       quickShake(control);
       return;
@@ -595,6 +595,27 @@ function bindEvents() {
   };
   $('monthlyExpenseList').addEventListener('click', handleExpenseListClick);
   $('monthExpensesList').addEventListener('click', handleExpenseListClick);
+
+  $('expenseDeleteBtn').addEventListener('click', () => {
+    const editId = $('editExpenseId').value;
+    if (!editId) return;
+    const isPod = $('editExpenseKind').value === 'pod';
+    enqueue(async () => {
+      const prompt = isPod
+        ? 'Remove this pod cost? The pod will stay in Pod History.'
+        : 'Remove this expense record?';
+      if (!window.confirm(prompt)) return;
+      currentState = isPod
+        ? await deletePodPurchase(editId)
+        : await deleteExpense(editId);
+      closeDialog($('expenseDialog'));
+      applyRender(currentState);
+      if (activeMonthModalKey && $('monthExpensesDialog').open) {
+        renderMonthExpensesModal(currentState, activeMonthModalKey);
+      }
+      toast(isPod ? 'Pod cost removed.' : 'Expense removed.');
+    });
+  });
 
   $('podHistoryList').addEventListener('click', event => {
     const editPodBtn = event.target.closest('[data-edit-pod]');

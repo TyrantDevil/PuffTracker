@@ -1,8 +1,9 @@
 import {
   getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees, formatRupeesInput,
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
-  getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, formatShortDate, formatFriendlyDayLabel,
-  formatFriendlyDateTime, formatRelativeBackupTime, datetimeLocalValue, getPodHistoryRows,
+  getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, formatClockTime, formatShortDate, formatFriendlyDayLabel,
+  formatFriendlyDateTime, formatEventSectionHeader, formatRelativeBackupTime, datetimeLocalValue,
+  getPodHistoryRows, getPodHistorySummary,
   buildDailyTotalsMap, sliceGroupsByRecentDays
 } from './statistics.js';
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart } from './charts.js';
@@ -55,6 +56,7 @@ let previousEventIds = null;
 let previousExpenseIds = null;
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
+let showAllPods = false;
 
 function svgEl(tag, attrs = {}) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -199,68 +201,73 @@ function renderPeakHours(state) {
   }
 }
 
-function buildEventRow(group, state, { includeDelete = false } = {}) {
+function buildEventRow(group, state) {
   if (!group.isGroup) {
     const event = group.events[0];
     const pod = state.pods.find(item => item.id === event.podId);
-    const friendlyTime = formatFriendlyDateTime(event.timestamp);
-    const row = element('div', 'event-row');
-    row.dataset.eventId = event.id;
-    const main = element('div', 'event-main');
-    main.append(element('strong', '', friendlyTime));
-    main.append(element('span', '', `Pod ${pod?.number ?? '—'} 💨`));
-    if (event.mood || event.note) {
-      const tags = element('div', 'event-tags');
-      if (event.mood) tags.append(element('span', 'event-tag-pill', event.mood));
-      if (event.note) tags.append(element('span', 'event-note-text', event.note));
-      main.append(tags);
-    }
-    const actions = element('div', 'event-actions');
-    const edit = element('button', 'event-action', 'Edit');
-    edit.type = 'button';
-    edit.dataset.editEvent = event.id;
-    edit.setAttribute('aria-label', `Edit puff entry from ${friendlyTime}`);
-    actions.append(edit);
-    if (includeDelete) {
-      const del = element('button', 'event-action event-action-danger', 'Delete');
-      del.type = 'button';
-      del.dataset.deleteEvent = event.id;
-      del.setAttribute('aria-label', `Delete puff entry from ${friendlyTime}`);
-      actions.append(del);
-    }
-    row.append(main, actions);
-    return row;
+    const timeText = formatClockTime(event.timestamp);
+    const dayText = formatFriendlyDayLabel(event.localDate);
+    const podLabel = `Pod ${pod?.number ?? '—'}`;
+    const btn = element('button', 'event-row-btn list-row-btn');
+    btn.type = 'button';
+    btn.dataset.eventId = event.id;
+    btn.dataset.editEvent = event.id;
+    const ariaParts = [`${dayText}, ${timeText}`, podLabel];
+    if (event.mood) ariaParts.push(event.mood);
+    if (event.note) ariaParts.push(event.note);
+    btn.setAttribute('aria-label', `Edit puff entry: ${ariaParts.join(', ')}`);
+
+    const main = element('span', 'event-row-main');
+    main.append(element('span', 'event-row-time rounded-num', timeText));
+    main.append(element('span', 'event-row-pod', podLabel));
+    const right = element('span', 'event-row-right');
+    if (event.mood) right.append(element('span', 'event-tag-pill', event.mood));
+    const chev = element('span', 'row-chevron', '›');
+    chev.setAttribute('aria-hidden', 'true');
+    right.append(chev);
+    btn.append(main, right);
+    return btn;
   }
 
-  const rangeLabel = `${formatFriendlyDayLabel(group.localDate)} · ${formatGroupTimeRange(group.oldestTimestamp, group.newestTimestamp)}`;
+  const rangeTime = formatGroupTimeRange(group.oldestTimestamp, group.newestTimestamp).replace(/\b(AM|PM)\b/g, m => m.toLowerCase());
+  const dayText = formatFriendlyDayLabel(group.localDate);
+  const podLabel = `Pod ${group.podNumber ?? '—'}`;
   const serializedIds = JSON.stringify(group.eventIds);
-  const row = element('div', 'event-row event-row-group');
-  row.dataset.eventId = group.id;
-  row.dataset.eventGroupIds = serializedIds;
-  const main = element('div', 'event-main');
-  const titleRow = element('div', 'event-title-row');
-  titleRow.append(element('span', 'event-count-badge rounded-num', `×${group.count}`));
-  titleRow.append(element('strong', '', rangeLabel));
-  main.append(titleRow);
-  main.append(element('span', '', `Pod ${group.podNumber ?? '—'} 💨 · ${group.count} puffs`));
-  if (group.moods.length || group.notes.length) {
-    const tags = element('div', 'event-tags');
-    for (const mood of group.moods) tags.append(element('span', 'event-tag-pill', mood));
-    for (const note of group.notes) tags.append(element('span', 'event-note-text', note));
-    main.append(tags);
+  const btn = element('button', 'event-row-btn event-row-group list-row-btn');
+  btn.type = 'button';
+  btn.dataset.eventId = group.id;
+  btn.dataset.eventGroupIds = serializedIds;
+  btn.dataset.editGroup = serializedIds;
+  const ariaParts = [`${group.count} puffs`, `${dayText}, ${rangeTime}`, podLabel, ...group.moods];
+  btn.setAttribute('aria-label', `Edit group: ${ariaParts.join(', ')}`);
+
+  const main = element('span', 'event-row-main');
+  main.append(element('span', 'event-row-time rounded-num', rangeTime));
+  main.append(element('span', 'event-count-badge rounded-num', `${group.count} puffs`));
+  main.append(element('span', 'event-row-pod', podLabel));
+  const right = element('span', 'event-row-right');
+  if (group.moods.length) right.append(element('span', 'event-tag-pill', group.moods[0]));
+  const chev = element('span', 'row-chevron', '›');
+  chev.setAttribute('aria-hidden', 'true');
+  right.append(chev);
+  btn.append(main, right);
+  return btn;
+}
+
+function appendGroupedByDay(container, groups, state, dailyMap) {
+  let currentDay = null;
+  for (const group of groups) {
+    const dayKey = group.localDate ?? '';
+    if (dayKey !== currentDay) {
+      currentDay = dayKey;
+      const dayTotal = dailyMap?.get(dayKey) ?? groups.filter(g => g.localDate === dayKey).reduce((s, g) => s + g.count, 0);
+      const header = element('div', 'event-day-header');
+      header.append(element('strong', '', formatEventSectionHeader(dayKey)));
+      header.append(element('span', 'rounded-num', `${dayTotal.toLocaleString()} ${dayTotal === 1 ? 'puff' : 'puffs'}`));
+      container.append(header);
+    }
+    container.append(buildEventRow(group, state));
   }
-  const actions = element('div', 'event-actions');
-  const edit = element('button', 'event-action', 'Edit');
-  edit.type = 'button';
-  edit.dataset.editGroup = serializedIds;
-  edit.setAttribute('aria-label', `Edit group of ${group.count} puffs from ${rangeLabel}`);
-  const remove = element('button', 'event-action event-action-danger', 'Remove');
-  remove.type = 'button';
-  remove.dataset.deleteGroup = serializedIds;
-  remove.setAttribute('aria-label', `Remove group of ${group.count} puffs from ${rangeLabel}`);
-  actions.append(edit, remove);
-  row.append(main, actions);
-  return row;
 }
 
 export function renderAllEventsModal(state, { resetDays = false, preserveScroll = true } = {}) {
@@ -268,6 +275,7 @@ export function renderAllEventsModal(state, { resetDays = false, preserveScroll 
   if (!allContainer) return;
   if (resetDays) allEventsDayLimit = 7;
   const groups = groupPuffs(state.events, state.pods);
+  const dailyMap = cachedDailyTotalsMap instanceof Map ? cachedDailyTotalsMap : buildDailyTotalsMap(state);
   $('allEventsTitle').textContent = `All puff entries (${groups.length.toLocaleString()})`;
   const prevScroll = preserveScroll && !resetDays ? allContainer.scrollTop : 0;
   allContainer.replaceChildren();
@@ -276,9 +284,7 @@ export function renderAllEventsModal(state, { resetDays = false, preserveScroll 
     return;
   }
   const sliced = sliceGroupsByRecentDays(groups, allEventsDayLimit);
-  for (const group of sliced.visibleGroups) {
-    allContainer.append(buildEventRow(group, state, { includeDelete: true }));
-  }
+  appendGroupedByDay(allContainer, sliced.visibleGroups, state, dailyMap);
   if (sliced.hasMore) {
     const moreBtn = element('button', 'show-more-button', 'Show more');
     moreBtn.type = 'button';
@@ -288,7 +294,9 @@ export function renderAllEventsModal(state, { resetDays = false, preserveScroll 
       renderAllEventsModal(state, { resetDays: false, preserveScroll: true });
       enhanceHapticControls(allContainer);
     });
-    allContainer.append(moreBtn);
+    const wrap = element('div', 'history-show-more-wrap');
+    wrap.append(moreBtn);
+    allContainer.append(wrap);
   }
   enhanceHapticControls(allContainer);
   allContainer.scrollTop = prevScroll;
@@ -302,13 +310,14 @@ export function clearAllEventsModal() {
 function renderEvents(state) {
   const groups = groupPuffs(state.events, state.pods);
   const latestThree = groups.slice(0, 3);
+  const dailyMap = cachedDailyTotalsMap instanceof Map ? cachedDailyTotalsMap : buildDailyTotalsMap(state);
   const container = $('eventsList');
   container.replaceChildren();
   $('entryCountLabel').textContent = `${groups.length.toLocaleString()} ${groups.length === 1 ? 'entry' : 'entries'}`;
   if (!latestThree.length) {
     container.append(element('p', 'muted-copy empty-state', '💨 Timestamped entries will appear here. Imported totals remain in aggregate form.'));
   } else {
-    for (const group of latestThree) container.append(buildEventRow(group, state, { includeDelete: false }));
+    appendGroupedByDay(container, latestThree, state, dailyMap);
     animateNewRows(container, previousEventIds, 'data-event-id');
   }
   previousEventIds = new Set(groups.map(item => item.id));
@@ -328,25 +337,61 @@ function renderPodHistory(state) {
   const container = $('podHistoryList');
   container.replaceChildren();
   const rows = getPodHistoryRows(state);
+  const summary = getPodHistorySummary(rows);
+  const avgLabel = $('podHistoryAvgLabel');
+  if (avgLabel) {
+    avgLabel.textContent = summary.averagePuffs !== null
+      ? `Average ${summary.averagePuffs.toLocaleString()} puffs`
+      : 'No pods yet';
+  }
   if (!rows.length) {
     container.append(element('p', 'muted-copy empty-state', '📦 No pod replacements recorded yet.'));
     return;
   }
-  for (const record of rows) {
-    const row = element('div', 'history-row');
-    const main = element('div', 'history-main');
+  const visible = showAllPods ? rows : rows.slice(0, 5);
+  const maxPuffs = Math.max(1, summary.maxPuffs || 1);
+  for (const record of visible) {
+    const btn = element('button', 'history-row-btn list-row-btn');
+    btn.type = 'button';
+    if (record.kind === 'pod') btn.dataset.editPod = record.podId;
+    else btn.dataset.editLegacyPod = String(record.legacyIndex);
+    const countLabel = record.numericPuffs !== null ? record.numericPuffs.toLocaleString() : '—';
+    btn.setAttribute('aria-label', `Edit ${record.title}: ${record.compactDetail}, ${record.numericPuffs !== null ? `${record.numericPuffs} puffs` : 'imported record'}`);
+
+    const main = element('span', 'history-main');
     main.append(element('strong', '', record.title));
-    main.append(element('span', '', record.detail));
-    const right = element('div', 'history-right');
-    right.append(element('div', 'history-count', record.count));
-    const edit = element('button', 'event-action', 'Edit');
-    edit.type = 'button';
-    if (record.kind === 'pod') edit.dataset.editPod = record.podId;
-    else edit.dataset.editLegacyPod = String(record.legacyIndex);
-    edit.setAttribute('aria-label', `Edit ${record.title}`);
-    right.append(edit);
-    row.append(main, right);
-    container.append(row);
+    main.append(element('span', '', record.compactDetail));
+
+    const track = element('span', 'history-bar-track');
+    track.setAttribute('aria-hidden', 'true');
+    const fill = element('span', 'history-bar-fill');
+    const pct = record.numericPuffs !== null && record.numericPuffs > 0
+      ? Math.max(6, Math.round((record.numericPuffs / maxPuffs) * 100))
+      : 0;
+    fill.style.width = `${pct}%`;
+    track.append(fill);
+
+    const right = element('span', 'history-right');
+    right.append(element('span', 'history-count-text rounded-num', countLabel));
+    const chev = element('span', 'row-chevron', '›');
+    chev.setAttribute('aria-hidden', 'true');
+    right.append(chev);
+
+    btn.append(main, track, right);
+    container.append(btn);
+  }
+  if (rows.length > 5) {
+    const wrap = element('div', 'history-show-more-wrap');
+    const toggle = element('button', 'show-more-button', showAllPods ? 'Show fewer' : `Show all ${rows.length} pods`);
+    toggle.type = 'button';
+    toggle.id = 'podHistoryShowMoreBtn';
+    toggle.addEventListener('click', () => {
+      showAllPods = !showAllPods;
+      renderPodHistory(state);
+      enhanceHapticControls(container);
+    });
+    wrap.append(toggle);
+    container.append(wrap);
   }
 }
 
@@ -451,33 +496,28 @@ function renderJars(state) {
 }
 
 function buildExpenseRow(item) {
-  const row = element('div', 'expense-row');
-  row.dataset.expenseId = item.id;
-  const badge = element('span', 'expense-badge', EXPENSE_GLYPHS[item.category] ?? '🧾');
-  badge.setAttribute('aria-hidden', 'true');
-  const main = element('div', 'expense-main');
-  main.append(element('strong', '', item.category));
-  main.append(element('span', '', item.note ? `${formatShortDate(item.localDate)}, ${item.note}` : formatShortDate(item.localDate)));
-  const right = element('div', 'expense-right');
-  right.append(element('strong', 'expense-amount rounded-num', formatRupees(item.amountPaise)));
-  const actions = element('div', 'expense-row-actions');
+  const btn = element('button', 'expense-row-btn list-row-btn');
+  btn.type = 'button';
+  btn.dataset.expenseId = item.id;
+  btn.dataset.editExpense = item.id;
+  btn.dataset.expenseKind = item.isPodPurchase ? 'pod' : 'manual';
   const labelTarget = item.isPodPurchase
     ? `${item.note || 'Pod'} cost of ${formatRupees(item.amountPaise)}`
     : `${item.category} expense of ${formatRupees(item.amountPaise)}`;
-  const edit = element('button', 'event-action expense-edit', 'Edit');
-  edit.type = 'button';
-  edit.dataset.editExpense = item.id;
-  edit.dataset.expenseKind = item.isPodPurchase ? 'pod' : 'manual';
-  edit.setAttribute('aria-label', `Edit ${labelTarget}`);
-  const remove = element('button', 'expense-delete', 'Remove');
-  remove.type = 'button';
-  remove.dataset.deleteExpense = item.id;
-  remove.dataset.expenseKind = item.isPodPurchase ? 'pod' : 'manual';
-  remove.setAttribute('aria-label', `Remove ${labelTarget}`);
-  actions.append(edit, remove);
-  right.append(actions);
-  row.append(badge, main, right);
-  return row;
+  btn.setAttribute('aria-label', `Edit ${labelTarget}`);
+
+  const badge = element('span', 'expense-badge', EXPENSE_GLYPHS[item.category] ?? '🧾');
+  badge.setAttribute('aria-hidden', 'true');
+  const main = element('span', 'expense-main');
+  main.append(element('strong', '', item.category));
+  main.append(element('span', '', item.note ? `${formatShortDate(item.localDate)}, ${item.note}` : formatShortDate(item.localDate)));
+  const right = element('span', 'expense-right');
+  right.append(element('strong', 'expense-amount rounded-num', formatRupees(item.amountPaise)));
+  const chev = element('span', 'row-chevron', '›');
+  chev.setAttribute('aria-hidden', 'true');
+  right.append(chev);
+  btn.append(badge, main, right);
+  return btn;
 }
 
 function renderBudget(state, spend) {
@@ -962,6 +1002,11 @@ export function openEditExpense(expense) {
   $('editExpenseId').value = expense.id;
   $('expenseDialogTitle').textContent = 'Edit expense';
   $('expenseSubmitBtn').textContent = 'Update expense';
+  if ($('expenseCancelBtn')) $('expenseCancelBtn').hidden = true;
+  if ($('expenseDeleteBtn')) {
+    $('expenseDeleteBtn').hidden = false;
+    $('expenseDeleteBtn').textContent = 'Remove expense';
+  }
   $('expenseCategoryField').hidden = false;
   $('expenseCategoryInput').disabled = false;
   $('expenseNoteField').hidden = false;
@@ -978,6 +1023,11 @@ export function openEditPodPurchase(purchase) {
   $('editExpenseId').value = purchase.id;
   $('expenseDialogTitle').textContent = purchase.podNumber ? `Edit Pod ${purchase.podNumber} cost` : 'Edit pod cost';
   $('expenseSubmitBtn').textContent = 'Update cost';
+  if ($('expenseCancelBtn')) $('expenseCancelBtn').hidden = true;
+  if ($('expenseDeleteBtn')) {
+    $('expenseDeleteBtn').hidden = false;
+    $('expenseDeleteBtn').textContent = 'Remove cost';
+  }
   $('expenseCategoryField').hidden = true;
   $('expenseCategoryInput').disabled = true;
   $('expenseNoteField').hidden = true;
@@ -993,6 +1043,8 @@ export function resetExpenseFormForAdd() {
   $('editExpenseId').value = '';
   $('expenseDialogTitle').textContent = 'Add expense';
   $('expenseSubmitBtn').textContent = 'Save expense';
+  if ($('expenseCancelBtn')) $('expenseCancelBtn').hidden = false;
+  if ($('expenseDeleteBtn')) $('expenseDeleteBtn').hidden = true;
   $('expenseCategoryField').hidden = false;
   $('expenseCategoryInput').disabled = false;
   $('expenseNoteField').hidden = false;

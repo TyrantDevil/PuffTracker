@@ -7,7 +7,7 @@ import {
   getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate, getPodHistoryRows,
   formatPodReplacedDate, formatLastPuffLabel, formatRupees, formatRupeesInput,
   formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime,
-  buildDailyTotalsMap, sliceGroupsByRecentDays
+  buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary
 } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
@@ -334,6 +334,21 @@ assert.equal(sliced7.visibleGroups.length, 7);
 assert.equal(sliced7.hasMore, true);
 assert.equal(sliced7.totalDays, 10);
 assert.equal(sliceGroupsByRecentDays(manyDayGroups, 10).hasMore, false);
+
+// [2] Calmer list helpers: day headers and pod history summary.
+assert.equal(formatEventSectionHeader('2026-12-29', dateNow), 'Today');
+assert.equal(formatEventSectionHeader('2026-12-28', dateNow), 'Yesterday');
+assert.equal(formatEventSectionHeader('2026-12-27', dateNow), 'Sun, 27 Dec');
+const podSum = getPodHistorySummary([
+  { numericPuffs: 10 }, { numericPuffs: 20 }, { numericPuffs: 30 },
+  { numericPuffs: 40 }, { numericPuffs: 50 }, { numericPuffs: 60 }
+]);
+assert.equal(podSum.totalPods, 6);
+assert.equal(podSum.maxPuffs, 60);
+assert.equal(podSum.averagePuffs, 35);
+assert.equal(getPodHistorySummary([]).averagePuffs, null);
+const hapticsJs = readFileSync(new URL('../js/haptics.js', import.meta.url), 'utf8');
+assert.match(hapticsJs, /list-row-btn/, '[2] calmer button rows must use inline haptic overlays');
 assert.match(html, /id="limitChipButton"[^>]*\bhidden\b/, 'limitChipButton must be hidden initially when limit is unset');
 assert.match(html, /id="limitCaption"[^>]*\bhidden\b/, 'limitCaption must be hidden initially when limit is unset');
 assert.doesNotMatch(html, /id="ringStatusButton"[^>]*\bhidden\b/, 'ringStatusButton must remain visible when limit is unset');

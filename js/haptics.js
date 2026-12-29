@@ -207,8 +207,8 @@ export function enhanceHapticControls(root = document) {
     if (button.closest('.haptic-wrap')) return;
     if (button.dataset.hapticEnhanced === '1') return;
     // Skip hidden file inputs / buttons inside SVG or direct form controls that rely on flex order.
-    if (button.classList.contains('hbar-row')) {
-      // Month rows get their own inline overlay inside the button so horizontal grid stays intact.
+    if (button.classList.contains('hbar-row') || button.classList.contains('list-row-btn')) {
+      // List and month rows get their own inline overlay inside the button so layout stays intact.
       attachInlineOverlay(button);
       return;
     }
