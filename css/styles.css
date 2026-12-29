@@ -1808,27 +1808,122 @@ select.form-input::picker-icon { display: none; }
 .expense-row-actions { display: flex; align-items: center; gap: 5px; }
 .expense-edit { min-height: 29px; min-width: 38px; padding: 5px 8px; font-size: 11px; }
 
-/* Month-End Recap Card */
-.recap-card {
+/* Year/Month Story teaser card & full-screen deck */
+.story-teaser-card {
   margin-top: 22px;
-  padding: 17px 16px;
+  padding: 18px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   border-color: rgba(124, 245, 200, 0.28);
   background: linear-gradient(145deg, #27374F 0%, var(--surface) 64%);
 }
-.recap-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 13px; }
-.recap-head h3 { font-family: var(--font-rounded); margin: 3px 0 0; font-size: 19px; font-weight: 830; }
-.recap-head .is-over { color: #FF9494; background: rgba(84, 34, 48, 0.72); border-color: rgba(255, 122, 122, 0.42); }
-.recap-grid { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 8px; }
-.recap-stat { padding: 10px 9px; border-radius: 16px; background: var(--surface-well); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.recap-stat span { font-size: 11px; font-weight: 800; letter-spacing: 0.3px; color: var(--muted); }
-.recap-stat strong { font-size: 13px; font-weight: 850; color: var(--text); overflow-wrap: anywhere; }
+.story-teaser-copy { min-width: 0; }
+.story-teaser-copy h3 { font-family: var(--font-rounded); margin: 0; font-size: 20px; font-weight: 840; color: var(--text); }
+.story-teaser-sub { margin: 4px 0 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.story-play-btn { flex: 0 0 auto; min-width: 82px; min-height: 44px; padding: 10px 20px; border-radius: 16px; font-size: 13px; }
+.story-fullscreen {
+  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: none;
+  height: var(--vv-height, 100dvh);
+  max-height: none;
+  margin: 0;
+  padding: 0;
+}
+.story-fullscreen::backdrop { background: #100C1F; }
+.story-shell {
+  height: 100%;
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background:
+    radial-gradient(circle at 20% 18%, rgba(124, 245, 200, 0.16) 0%, transparent 52%),
+    radial-gradient(circle at 82% 80%, rgba(184, 156, 255, 0.14) 0%, transparent 50%),
+    linear-gradient(175deg, #241C42 0%, #161128 100%);
+  color: var(--text);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.story-top { display: flex; flex-direction: column; gap: 12px; }
+.story-progress { display: flex; gap: 6px; width: 100%; }
+.story-seg { flex: 1 1 0; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+.story-seg-fill { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--mint); transform-origin: left center; transform: scaleX(0); }
+.story-seg.is-done .story-seg-fill { transform: scaleX(1); }
+.story-seg.is-active .story-seg-fill { animation: story-seg-progress 5s linear forwards; }
+.story-shell.is-paused .story-seg.is-active .story-seg-fill { animation-play-state: paused; }
+@keyframes story-seg-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.story-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.story-header-title { font-family: var(--font-rounded); font-size: 16px; font-weight: 820; color: var(--text-soft); }
+.story-stage {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 24px;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding: 18px 8px 6px;
+}
+.story-card-body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.story-kicker { font-size: 11px; font-weight: 850; letter-spacing: 1.4px; color: var(--mint); text-transform: uppercase; }
+.story-headline { font-family: var(--font-rounded); margin: 0; font-size: clamp(44px, 13vw, 64px); font-weight: 860; line-height: 1.04; letter-spacing: -1.8px; color: var(--text); }
+.story-subline { margin: -8px 0 0; font-size: 14px; font-weight: 700; color: var(--muted); }
+.story-copy { margin: 0; max-width: 340px; font-size: 14.5px; line-height: 1.5; color: var(--text-soft); }
+.story-bars {
+  width: 100%;
+  max-width: 340px;
+  height: 130px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 6px 0;
+}
+.story-bar-col { flex: 1 1 0; max-width: 46px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+.story-bar-track { flex: 1 1 auto; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.story-bar {
+  width: 100%;
+  min-height: 8px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--mint) 0%, #3E9D88 100%);
+  transform-origin: bottom center;
+  animation: story-bar-grow .55s cubic-bezier(.22, .86, .28, 1) both;
+}
+.story-bar-label { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+@keyframes story-bar-grow { from { transform: scaleY(0.08); opacity: 0.4; } to { transform: scaleY(1); opacity: 1; } }
+.story-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; width: 100%; max-width: 360px; }
+.story-stat-pill {
+  flex: 1 1 120px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.story-stat-pill span { font-size: 11px; font-weight: 800; letter-spacing: 0.8px; color: var(--muted); }
+.story-stat-pill strong { font-size: 18px; font-weight: 850; color: var(--text); }
+.story-tap-hint { margin: auto 0 0; font-size: 11px; font-weight: 650; color: var(--muted); }
 
-/* Small screen fit for budget & recap grids */
+/* Small screen fit for budget & story grids */
 @media (max-width: 395px) {
   .brand-icon { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 10px; }
   .brand-lockup .eyebrow { font-size: 11px; letter-spacing: 0.35px; }
   .hbar-row { grid-template-columns: 74px minmax(0, 1fr) auto; gap: 7px; padding: 6px 6px; }
-  .recap-grid { grid-template-columns: 1fr; }
   .expense-row { grid-template-columns: 30px 1fr; }
   .expense-right { grid-column: 2; justify-content: space-between; margin-top: 4px; }
 }

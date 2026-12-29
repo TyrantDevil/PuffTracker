@@ -391,16 +391,12 @@
           </div>
         </section>
 
-        <section id="monthRecapCard" class="panel recap-card" aria-label="Month-end recap">
-          <div class="recap-head">
-            <div><span class="eyebrow"><span aria-hidden="true">✨ </span>MONTH RECAP</span><h3 id="recapMonthLabel">This month</h3></div>
-            <span id="recapStatusPill" class="jar-pill jar-pill-mint">On track</span>
+        <section id="storyCard" class="panel story-teaser-card" aria-label="Usage story">
+          <div class="story-teaser-copy">
+            <h3 id="storyCardTitle">Your year</h3>
+            <p id="storyCardSubtitle" class="story-teaser-sub">Your year in five quick cards</p>
           </div>
-          <div class="recap-grid">
-            <div class="recap-stat"><span><span aria-hidden="true">💰 </span>SPEND VS BUDGET</span><strong id="recapSpend" class="rounded-num">₹0</strong></div>
-            <div class="recap-stat"><span><span aria-hidden="true">💨 </span>TOTAL PUFFS</span><strong id="recapPuffs" class="rounded-num">0</strong></div>
-            <div class="recap-stat"><span><span aria-hidden="true">🔥 </span>BEST STREAK</span><strong id="recapStreak" class="rounded-num">0d</strong></div>
-          </div>
+          <button id="playStoryButton" class="primary-button story-play-btn" type="button">Play</button>
         </section>
       </div>
 
@@ -822,6 +818,22 @@
         <p id="dayDetailSummary" class="dialog-copy">—</p>
         <div id="dayHourlyChart" class="chart-container chart-container-hourly"></div>
         <p id="dayLegacyNote" class="form-help" hidden>This day includes older imported aggregate totals without individual timestamps.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="storyDialog" class="app-dialog story-fullscreen" aria-label="Usage story">
+    <div id="storyShell" class="story-shell">
+      <div class="story-top">
+        <div id="storyProgressBar" class="story-progress" aria-hidden="true"></div>
+        <div class="story-header">
+          <span id="storyHeaderTitle" class="story-header-title">Your year</span>
+          <button class="dialog-close" type="button" data-close="storyDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+      </div>
+      <div id="storyStage" class="story-stage" role="region" aria-live="polite">
+        <div id="storyCardBody" class="story-card-body"></div>
+        <p id="storyTapHint" class="story-tap-hint">Tap right for next · hold to pause</p>
       </div>
     </div>
   </dialog>

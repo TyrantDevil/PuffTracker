@@ -13,13 +13,14 @@ import {
   openEditPodDialog, openEditLegacyPodDialog, resetExpenseFormForAdd,
   syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
   announceSr, flashActionFeedback,
-  setTrendMode, renderDayDetail, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal
+  setTrendMode, renderDayDetail, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
+  renderStorySlide
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, localInputToISO } from './statistics.js';
-import { getEffectiveDailyLimit, getSosStepState } from './features.js';
+import { getEffectiveDailyLimit, getSosStepState, getStoryPeriod, buildStoryCards } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
-import { animateScreenEnter, squishButton, quickShake, launchConfetti } from './animations.js';
+import { animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
 const SCREEN_ORDER = ['today', 'trends', 'spend', 'history'];
@@ -38,6 +39,15 @@ let sosSecondsLeft = 60;
 let sosRunning = false;
 let syncDebounceTimer = null;
 let smokeInViewport = true;
+const STORY_DURATION_MS = 5000;
+let storyCards = [];
+let storyPeriodTitle = '';
+let storyIndex = 0;
+let storyTimerId = null;
+let storyRemainingMs = STORY_DURATION_MS;
+let storyStepStartedAt = 0;
+let storyPointerDownAt = 0;
+let storyPointerDown = false;
 
 function syncRingSmokePause() {
   const layer = $('ringSmokeLayer');
@@ -764,6 +774,83 @@ function bindEvents() {
     });
   }
   $('sosDialog').addEventListener('close', stopSosTimer);
+
+  const clearStoryTimer = () => {
+    if (storyTimerId !== null) {
+      window.clearTimeout(storyTimerId);
+      storyTimerId = null;
+    }
+  };
+  const scheduleStoryAdvance = (delayMs = storyRemainingMs) => {
+    clearStoryTimer();
+    if (prefersReducedMotion() || !$('storyDialog')?.open) return;
+    storyRemainingMs = Math.max(80, delayMs);
+    storyStepStartedAt = Date.now();
+    $('storyShell')?.classList.remove('is-paused');
+    storyTimerId = window.setTimeout(() => {
+      if (storyIndex < storyCards.length - 1) showStoryCard(storyIndex + 1);
+      else closeDialog($('storyDialog'));
+    }, storyRemainingMs);
+  };
+  const showStoryCard = index => {
+    if (!storyCards.length) return;
+    storyIndex = Math.max(0, Math.min(storyCards.length - 1, index));
+    storyRemainingMs = STORY_DURATION_MS;
+    renderStorySlide(storyPeriodTitle, storyCards, storyIndex);
+    scheduleStoryAdvance(STORY_DURATION_MS);
+  };
+  const playBtn = $('playStoryButton');
+  if (playBtn) {
+    playBtn.addEventListener('click', () => {
+      if (!currentState) return;
+      const period = getStoryPeriod(new Date());
+      storyCards = buildStoryCards(currentState, new Date());
+      if (!storyCards.length) return;
+      storyPeriodTitle = period.title;
+      showDialog($('storyDialog'));
+      enhanceHapticControls($('storyDialog'));
+      showStoryCard(0);
+    });
+  }
+  const storyStage = $('storyStage');
+  if (storyStage) {
+    storyStage.addEventListener('pointerdown', () => {
+      if (!$('storyDialog')?.open) return;
+      storyPointerDown = true;
+      storyPointerDownAt = Date.now();
+      if (!prefersReducedMotion() && storyTimerId !== null) {
+        const elapsed = Date.now() - storyStepStartedAt;
+        storyRemainingMs = Math.max(80, storyRemainingMs - elapsed);
+        clearStoryTimer();
+        $('storyShell')?.classList.add('is-paused');
+      }
+    });
+    const finishStoryPointer = (event, cancelled = false) => {
+      if (!storyPointerDown) return;
+      storyPointerDown = false;
+      if (cancelled || !$('storyDialog')?.open) return;
+      const heldMs = Date.now() - storyPointerDownAt;
+      if (heldMs < 300) {
+        const rect = storyStage.getBoundingClientRect();
+        const isLeft = (event.clientX - rect.left) < rect.width * 0.35;
+        if (isLeft) showStoryCard(Math.max(0, storyIndex - 1));
+        else if (storyIndex < storyCards.length - 1) showStoryCard(storyIndex + 1);
+        else closeDialog($('storyDialog'));
+      } else {
+        scheduleStoryAdvance(storyRemainingMs);
+      }
+    };
+    storyStage.addEventListener('pointerup', event => finishStoryPointer(event, false));
+    storyStage.addEventListener('pointercancel', event => finishStoryPointer(event, true));
+    storyStage.addEventListener('pointerleave', event => {
+      if (storyPointerDown) finishStoryPointer(event, true);
+    });
+  }
+  $('storyDialog')?.addEventListener('close', () => {
+    clearStoryTimer();
+    storyPointerDown = false;
+    $('storyShell')?.classList.remove('is-paused');
+  });
 
   $('quitPlanQuickButton').addEventListener('click', openQuitPlanEditor);
   $('adjustQuitPlanButton').addEventListener('click', openQuitPlanEditor);

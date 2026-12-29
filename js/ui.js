@@ -13,11 +13,11 @@ import {
   getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
   countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries,
   getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges,
-  getRingSmokeState, getMonthRecap
+  getRingSmokeState, getStoryPeriod, buildStoryCards
 } from './features.js';
 import { enhanceHapticControls, syncHapticOverlays } from './haptics.js';
 import {
-  animateNumber, launchSmokeBurst, sweepRingArc, sweepBars, sweepHorizontalBars,
+  animateNumber, prefersReducedMotion, launchSmokeBurst, sweepRingArc, sweepBars, sweepHorizontalBars,
   wobbleJar, animateCoinDrop, animateCoinsExitBurst, launchCoinRain,
   animateNewRows, launchConfetti
 } from './animations.js';
@@ -627,23 +627,88 @@ function renderYearlySpend(state) {
   return yearly.totalPaise;
 }
 
-function renderMonthRecap(state) {
-  const recap = getMonthRecap(state, new Date(), cachedDailyTotalsMap);
-  $('recapMonthLabel').textContent = recap.monthLabel;
-  $('recapSpend').textContent = recap.budgetPaise
-    ? `${formatRupees(recap.spentPaise)} / ${formatRupees(recap.budgetPaise)}`
-    : formatRupees(recap.spentPaise);
-  $('recapPuffs').textContent = `${recap.totalPuffs.toLocaleString()} 💨`;
-  $('recapStreak').textContent = `${recap.bestStreak}d`;
-  const pill = $('recapStatusPill');
-  pill.classList.remove('is-over');
-  if (recap.overBudget) {
-    pill.textContent = 'Over budget';
-    pill.classList.add('is-over');
-  } else if (recap.budgetPaise) {
-    pill.textContent = `${recap.budgetPercent}% used`;
-  } else {
-    pill.textContent = 'Active month';
+function renderStoryTeaser(state) {
+  const period = getStoryPeriod(new Date());
+  const cards = buildStoryCards(state, new Date(), cachedDailyTotalsMap);
+  const titleEl = $('storyCardTitle');
+  const subEl = $('storyCardSubtitle');
+  const playBtn = $('playStoryButton');
+  if (!titleEl || !subEl || !playBtn) return;
+  titleEl.textContent = period.title;
+  if (!cards.length) {
+    subEl.textContent = 'Log a few days to unlock your story';
+    playBtn.disabled = true;
+    return;
+  }
+  const countLabel = cards.length === 1 ? 'one quick card' : `${cards.length} quick cards`;
+  subEl.textContent = period.kind === 'year'
+    ? `Your year in ${countLabel}`
+    : `Your month in ${countLabel}`;
+  playBtn.disabled = false;
+}
+
+export function renderStorySlide(periodTitle, cards, index) {
+  const bar = $('storyProgressBar');
+  const body = $('storyCardBody');
+  const headerTitle = $('storyHeaderTitle');
+  const hint = $('storyTapHint');
+  if (!bar || !body || !cards.length) return;
+  const safeIndex = Math.max(0, Math.min(cards.length - 1, index));
+  const card = cards[safeIndex];
+  const reduced = prefersReducedMotion();
+  if (headerTitle) headerTitle.textContent = periodTitle;
+  if (hint) {
+    hint.textContent = reduced
+      ? 'Tap right for next · tap left for back'
+      : 'Tap right for next · hold to pause';
+  }
+
+  bar.replaceChildren();
+  for (let i = 0; i < cards.length; i += 1) {
+    const seg = element('span', 'story-seg');
+    if (i < safeIndex || (i === safeIndex && reduced)) seg.classList.add('is-done');
+    else if (i === safeIndex) seg.classList.add('is-active');
+    seg.append(element('span', 'story-seg-fill'));
+    bar.append(seg);
+  }
+
+  body.replaceChildren();
+  body.append(element('span', 'story-kicker', card.kicker));
+  const headlineEl = element('h2', 'story-headline rounded-num', card.headline);
+  body.append(headlineEl);
+  if (card.animateTarget && !reduced) {
+    const { to, format, suffix } = card.animateTarget;
+    animateNumber(headlineEl, 0, to, v => (
+      format === 'rupees' ? formatRupees(v) : `${Math.round(v).toLocaleString()}${suffix || ''}`
+    ), { duration: 540 });
+  }
+  if (card.subline) body.append(element('p', 'story-subline', card.subline));
+  if (card.body) body.append(element('p', 'story-copy', card.body));
+
+  if (Array.isArray(card.bars) && card.bars.length > 0) {
+    const maxVal = Math.max(1, ...card.bars.map(item => item.value));
+    const barsWrap = element('div', 'story-bars');
+    barsWrap.setAttribute('aria-hidden', 'true');
+    for (const item of card.bars) {
+      const col = element('div', 'story-bar-col');
+      const track = element('div', 'story-bar-track');
+      const fill = element('span', 'story-bar');
+      fill.style.height = `${Math.max(10, Math.round((item.value / maxVal) * 100))}%`;
+      track.append(fill);
+      col.append(track, element('span', 'story-bar-label', item.label));
+      barsWrap.append(col);
+    }
+    body.append(barsWrap);
+  }
+
+  if (Array.isArray(card.stats) && card.stats.length > 0) {
+    const statsWrap = element('div', 'story-stats');
+    for (const stat of card.stats) {
+      const pill = element('div', 'story-stat-pill');
+      pill.append(element('span', '', stat.label), element('strong', 'rounded-num', stat.value));
+      statsWrap.append(pill);
+    }
+    body.append(statsWrap);
   }
 }
 
@@ -1010,7 +1075,7 @@ export function renderApp(state) {
   const newAlertLevels = renderBudget(state, spend);
   const jars = renderJars(state);
   const yearlyPaise = renderYearlySpend(state);
-  renderMonthRecap(state);
+  renderStoryTeaser(state);
 
   previousNumbers = {
     today: counts.today,

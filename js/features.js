@@ -2,7 +2,7 @@
 // week/month period comparisons, hourly day breakdowns, and rough-guess nicotine estimates.
 
 import { localDateKey } from './database.js';
-import { countPuffs, buildDailyTotalsMap, getDailySeries, getFirstRecordDate, getSavedJarSummary, getSpendSummary, FULL_MONTH_NAMES, SHORT_MONTH_NAMES, formatShortDate } from './statistics.js';
+import { countPuffs, buildDailyTotalsMap, getDailySeries, getFirstRecordDate, getSavedJarSummary, getSpendSummary, sumSpend, formatRupees, formatHourShort, FULL_MONTH_NAMES, SHORT_MONTH_NAMES, formatShortDate } from './statistics.js';
 
 export const MOOD_TAGS = ['Stress', 'Bored', 'Social', 'Habit', 'After meal', 'Driving', 'Other'];
 
@@ -267,6 +267,253 @@ export function getRingSmokeState(todayCount, limit) {
   const ratio = Math.min(1, Math.max(0.08, raw));
   const tone = raw >= 1 ? 'coral' : (raw >= 0.75 ? 'gold' : 'mint');
   return { ratio, fillPercent: Math.round(ratio * 100), tone, active: true };
+}
+
+export function getStoryPeriod(now = new Date()) {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  if (month === 11 && day >= 25) {
+    return {
+      kind: 'year',
+      year,
+      label: String(year),
+      title: `Your ${year}`,
+      subtitle: 'Your year in five quick cards',
+      startDate: `${year}-01-01`,
+      endDate: `${year}-12-31`
+    };
+  }
+  if (month === 0 && day <= 7) {
+    const prevYear = year - 1;
+    return {
+      kind: 'year',
+      year: prevYear,
+      label: String(prevYear),
+      title: `Your ${prevYear}`,
+      subtitle: 'Your year in five quick cards',
+      startDate: `${prevYear}-01-01`,
+      endDate: `${prevYear}-12-31`
+    };
+  }
+  const mm = String(month + 1).padStart(2, '0');
+  const lastDay = String(new Date(year, month + 1, 0).getDate()).padStart(2, '0');
+  const monthName = FULL_MONTH_NAMES[month];
+  return {
+    kind: 'month',
+    year,
+    month,
+    label: monthName,
+    title: `Your ${monthName}`,
+    subtitle: 'Your month in five quick cards',
+    startDate: `${year}-${mm}-01`,
+    endDate: `${year}-${mm}-${lastDay}`
+  };
+}
+
+export function buildStoryCards(state, now = new Date(), dailyTotalsMap = null) {
+  const period = getStoryPeriod(now);
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
+  const today = localDateKey(now);
+  const periodEndCap = period.endDate < today ? period.endDate : today;
+
+  const finishedEntries = [...map.entries()]
+    .filter(([key]) => key < today && key >= period.startDate && key <= period.endDate)
+    .sort((a, b) => a[0].localeCompare(b[0]));
+
+  const periodAllEntries = [...map.entries()]
+    .filter(([key]) => key >= period.startDate && key <= period.endDate);
+
+  const periodEvents = (state.events ?? [])
+    .filter(ev => ev?.localDate && ev.localDate >= period.startDate && ev.localDate <= period.endDate);
+
+  const cards = [];
+
+  // 1. Puffs a day (finished days with data only)
+  if (finishedEntries.length > 0) {
+    const totalFinished = finishedEntries.reduce((sum, [, count]) => sum + count, 0);
+    const avg = Math.round(totalFinished / finishedEntries.length);
+    let bars = [];
+    let body = `Steady at ${avg.toLocaleString()} ${avg === 1 ? 'puff' : 'puffs'} a day across ${finishedEntries.length} logged ${finishedEntries.length === 1 ? 'day' : 'days'}.`;
+
+    if (period.kind === 'year') {
+      const monthBuckets = new Map();
+      for (const [key, count] of finishedEntries) {
+        const mIdx = Number(key.slice(5, 7)) - 1;
+        if (!monthBuckets.has(mIdx)) monthBuckets.set(mIdx, { sum: 0, days: 0 });
+        const b = monthBuckets.get(mIdx);
+        b.sum += count;
+        b.days += 1;
+      }
+      bars = [...monthBuckets.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([mIdx, b]) => ({ label: SHORT_MONTH_NAMES[mIdx], value: Math.round(b.sum / b.days) }));
+    } else {
+      const sliceSize = Math.max(1, Math.ceil(finishedEntries.length / 6));
+      for (let i = 0; i < finishedEntries.length; i += sliceSize) {
+        const chunk = finishedEntries.slice(i, i + sliceSize);
+        const chunkAvg = Math.round(chunk.reduce((s, [, c]) => s + c, 0) / chunk.length);
+        bars.push({ label: chunk[0][0].slice(8), value: chunkAvg });
+      }
+    }
+
+    if (bars.length >= 2) {
+      const early = bars[0].value;
+      const recent = bars[bars.length - 1].value;
+      if (recent > early) {
+        body = `Averaged up from ${early.toLocaleString()} to ${recent.toLocaleString()} a day across ${finishedEntries.length} logged days.`;
+      } else if (recent < early) {
+        body = `Down from ${early.toLocaleString()} to ${recent.toLocaleString()} a day across ${finishedEntries.length} logged days.`;
+      }
+    }
+
+    cards.push({
+      id: 'pace',
+      kicker: 'PUFFS A DAY',
+      headline: `${avg.toLocaleString()} a day`,
+      animateTarget: { to: avg, format: 'number', suffix: ' a day' },
+      body,
+      bars,
+      stats: [
+        { label: 'LOGGED DAYS', value: finishedEntries.length.toLocaleString() },
+        { label: 'PERIOD AVG', value: `${avg.toLocaleString()}/d` }
+      ]
+    });
+  }
+
+  // 2. Money spent & saved
+  const spentPaise = sumSpend(state, period.startDate, periodEndCap);
+  const usualDailyPuffs = state.settings?.usualDailyPuffs ?? null;
+  const defaultPodCostPaise = state.settings?.defaultPodCostPaise ?? null;
+  const puffsPerPod = state.settings?.puffsPerPod ?? 200;
+  const savedConfigured = Number.isSafeInteger(usualDailyPuffs) && usualDailyPuffs > 0
+    && Number.isSafeInteger(defaultPodCostPaise) && defaultPodCostPaise > 0
+    && Number.isSafeInteger(puffsPerPod) && puffsPerPod > 0;
+  let savedPaise = 0;
+  if (savedConfigured) {
+    const costPerPuffPaise = defaultPodCostPaise / puffsPerPod;
+    const savedPuffs = finishedEntries.reduce((sum, [, actual]) => sum + Math.max(0, usualDailyPuffs - actual), 0);
+    savedPaise = Math.max(0, Math.round(savedPuffs * costPerPuffPaise));
+  }
+  if (spentPaise > 0 || savedPaise > 0) {
+    const primaryIsSpend = spentPaise > 0;
+    const stats = [{ label: 'SPENT', value: formatRupees(spentPaise) }];
+    if (savedConfigured || savedPaise > 0) {
+      stats.push({ label: 'SAVED', value: formatRupees(savedPaise) });
+    }
+    const body = savedPaise > 0
+      ? `Spent ${formatRupees(spentPaise)} and kept ${formatRupees(savedPaise)} on lighter finished days.`
+      : `Recorded ${formatRupees(spentPaise)} in pod costs and expenses during ${period.label}.`;
+    cards.push({
+      id: 'money',
+      kicker: 'MONEY',
+      headline: primaryIsSpend ? formatRupees(spentPaise) : formatRupees(savedPaise),
+      animateTarget: { to: primaryIsSpend ? spentPaise : savedPaise, format: 'rupees', suffix: '' },
+      subline: primaryIsSpend ? 'spent' : 'estimated saved',
+      body,
+      stats
+    });
+  }
+
+  // 3. Best streak & lightest day (finished days with data only)
+  if (finishedEntries.length > 0) {
+    const { limit } = getEffectiveDailyLimit(state, now);
+    const meetsGoal = count => (limit !== null && limit >= 0 ? count <= limit : count === 0);
+    let bestStreak = 0;
+    let running = 0;
+    let prevKey = null;
+    let lightest = finishedEntries[0];
+    for (const [key, count] of finishedEntries) {
+      if (count < lightest[1]) lightest = [key, count];
+      if (meetsGoal(count)) {
+        running = (prevKey && addDaysToKey(prevKey, 1) === key) ? running + 1 : 1;
+        if (running > bestStreak) bestStreak = running;
+      } else {
+        running = 0;
+      }
+      prevKey = key;
+    }
+    const lightestLabel = formatShortDate(lightest[0], now);
+    const headline = bestStreak > 0
+      ? `${bestStreak} ${bestStreak === 1 ? 'day' : 'days'}`
+      : `${lightest[1].toLocaleString()} ${lightest[1] === 1 ? 'puff' : 'puffs'}`;
+    const body = bestStreak > 0
+      ? `Best run within your target. Lightest finished day was ${lightestLabel} (${lightest[1].toLocaleString()}).`
+      : `Your lightest finished day was ${lightestLabel} with ${lightest[1].toLocaleString()} ${lightest[1] === 1 ? 'puff' : 'puffs'}.`;
+    cards.push({
+      id: 'streak',
+      kicker: bestStreak > 0 ? 'BEST STREAK' : 'LIGHTEST DAY',
+      headline,
+      animateTarget: bestStreak > 0
+        ? { to: bestStreak, format: 'number', suffix: bestStreak === 1 ? ' day' : ' days' }
+        : { to: lightest[1], format: 'number', suffix: lightest[1] === 1 ? ' puff' : ' puffs' },
+      body,
+      stats: [
+        { label: 'BEST STREAK', value: `${bestStreak}d` },
+        { label: 'LIGHTEST DAY', value: lightestLabel }
+      ]
+    });
+  }
+
+  // 4. Busiest hour & top trigger (timestamped events only)
+  if (periodEvents.length > 0) {
+    const hourCounts = Array(24).fill(0);
+    const moodCounts = new Map();
+    let taggedTotal = 0;
+    for (const ev of periodEvents) {
+      const h = new Date(ev.timestamp).getHours();
+      if (Number.isInteger(h) && h >= 0 && h < 24) hourCounts[h] += 1;
+      const mood = typeof ev.mood === 'string' ? ev.mood.trim() : '';
+      if (mood) {
+        moodCounts.set(mood, (moodCounts.get(mood) ?? 0) + 1);
+        taggedTotal += 1;
+      }
+    }
+    let peakHour = 0;
+    for (let h = 1; h < 24; h += 1) {
+      if (hourCounts[h] > hourCounts[peakHour]) peakHour = h;
+    }
+    const topMoodEntry = [...moodCounts.entries()].sort((a, b) => b[1] - a[1])[0] ?? null;
+    const peakLabel = formatHourShort(peakHour);
+    const topPercent = topMoodEntry && taggedTotal > 0 ? Math.round((topMoodEntry[1] / taggedTotal) * 100) : 0;
+    const body = topMoodEntry
+      ? `Most logged around ${peakLabel}. Top trigger was ${topMoodEntry[0]} (${topPercent}% of tagged puffs).`
+      : `Most logged around ${peakLabel}. Tag puffs to spot triggers.`;
+    cards.push({
+      id: 'rhythm',
+      kicker: 'YOUR RHYTHM',
+      headline: peakLabel,
+      animateTarget: null,
+      body,
+      stats: [
+        { label: 'BUSIEST HOUR', value: peakLabel },
+        { label: 'TOP TRIGGER', value: topMoodEntry ? topMoodEntry[0] : 'None tagged' }
+      ]
+    });
+  }
+
+  // 5. Summary card
+  const totalPuffs = periodAllEntries.reduce((sum, [, count]) => sum + count, 0);
+  const activeDays = periodAllEntries.length;
+  if (totalPuffs > 0 || spentPaise > 0 || finishedEntries.length > 0) {
+    const stats = [{ label: 'ACTIVE DAYS', value: activeDays.toLocaleString() }];
+    if (spentPaise > 0) stats.push({ label: 'TOTAL SPENT', value: formatRupees(spentPaise) });
+    else if (finishedEntries.length > 0) {
+      const avgAll = Math.round(finishedEntries.reduce((s, [, c]) => s + c, 0) / finishedEntries.length);
+      stats.push({ label: 'AVG / DAY', value: avgAll.toLocaleString() });
+    }
+    if (savedPaise > 0) stats.push({ label: 'SAVED', value: formatRupees(savedPaise) });
+    cards.push({
+      id: 'summary',
+      kicker: period.title.toUpperCase(),
+      headline: `${totalPuffs.toLocaleString()} puffs`,
+      animateTarget: { to: totalPuffs, format: 'number', suffix: ' puffs' },
+      body: `Tracked across ${activeDays} logged ${activeDays === 1 ? 'day' : 'days'} in ${period.label}. All data stays on your device.`,
+      stats
+    });
+  }
+
+  return cards;
 }
 
 export function getMonthRecap(state, now = new Date(), dailyTotalsMap = null) {

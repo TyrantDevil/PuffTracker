@@ -10,7 +10,7 @@ import {
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary,
   getHourlyCounts, formatHourShort, getTriggerBreakdown, getPodLevelSummary
 } from '../js/statistics.js';
-import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getSosStepState, getRingSmokeState, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
+import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getSosStepState, getRingSmokeState, getStoryPeriod, buildStoryCards, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
 import {
@@ -325,6 +325,33 @@ const lastPuffTagMatch = html.match(/<p[^>]*id="lastPuffInline"[^>]*>/);
 assert.doesNotMatch(html, /class="panel comparison-card"/, '[3] separate comparison card must be merged into trend card');
 assert.match(html, /class="status-bar-frost" aria-hidden="true"/, '[10] frosted status-bar strip must exist');
 assert.match(html, /id="ringSmokeLayer" class="ring-smoke-layer is-none" aria-hidden="true"/, '[6] Today ring smoke layer must exist');
+assert.doesNotMatch(html, /id="monthRecapCard"/, '[7] monthRecapCard must be replaced by storyCard');
+assert.match(html, /id="storyCard"/, '[7] story teaser card must exist');
+assert.match(html, /id="playStoryButton"/, '[7] Play button for story must exist');
+assert.match(html, /id="storyDialog"/, '[7] full-screen storyDialog must exist');
+
+// [7] Story period date window: Dec 25-31 -> Your YYYY; Jan 1-7 -> Your (YYYY-1); rest -> Your Month.
+assert.equal(getStoryPeriod(new Date(2026, 11, 24)).title, 'Your December');
+assert.equal(getStoryPeriod(new Date(2026, 11, 24)).kind, 'month');
+assert.equal(getStoryPeriod(new Date(2026, 11, 25)).title, 'Your 2026');
+assert.equal(getStoryPeriod(new Date(2026, 11, 25)).kind, 'year');
+assert.equal(getStoryPeriod(new Date(2026, 11, 31)).title, 'Your 2026');
+assert.equal(getStoryPeriod(new Date(2027, 0, 1)).title, 'Your 2026');
+assert.equal(getStoryPeriod(new Date(2027, 0, 7)).title, 'Your 2026');
+assert.equal(getStoryPeriod(new Date(2027, 0, 8)).title, 'Your January');
+assert.equal(getStoryPeriod(new Date(2027, 0, 8)).kind, 'month');
+assert.deepEqual(buildStoryCards(createDefaultState(), new Date(2026, 11, 29)), [], '[7] empty state returns no invented story cards');
+const storyState = createDefaultState();
+storyState.settings.dailyLimit = 20;
+storyState.legacy.dailyTotals = { '2026-03-10': 10, '2026-12-10': 30, '2026-12-29': 999 };
+const upCards = buildStoryCards(storyState, new Date(2026, 11, 29));
+const paceCard = upCards.find(c => c.id === 'pace');
+assert.ok(paceCard, '[7] pace card must render when finished days exist');
+assert.equal(paceCard.headline, '20 a day', '[7] average must exclude unfinished today (999)');
+assert.match(paceCard.body, /Averaged up from 10 to 30/, '[7] neutral copy when puffs went up');
+assert.doesNotMatch(paceCard.body, /worse|failed|bad/i);
+assert.equal(upCards.find(c => c.id === 'money'), undefined, '[7] skip money card when spend & saved are 0');
+assert.equal(upCards.find(c => c.id === 'rhythm'), undefined, '[7] skip rhythm card when no timestamped events');
 assert.deepEqual(getRingSmokeState(0, 20), { ratio: 0, fillPercent: 0, tone: 'none', active: false });
 assert.equal(getRingSmokeState(5, null).tone, 'mint');
 assert.ok(getRingSmokeState(5, null).ratio > 0 && getRingSmokeState(5, null).ratio <= 0.28);
