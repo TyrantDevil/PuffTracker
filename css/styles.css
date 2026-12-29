@@ -123,9 +123,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 h1 {
   font-family: var(--font-rounded);
   font-size: clamp(20px, 5.2vw, 27px);
-  line-height: 1.05;
+  line-height: 1;
   letter-spacing: -0.6px;
-  margin: 2px 0 0;
+  margin: 0;
+  transform: translateY(0.06em);
   font-weight: 850;
   white-space: nowrap;
   overflow: hidden;

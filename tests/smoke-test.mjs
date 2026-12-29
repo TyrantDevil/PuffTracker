@@ -212,7 +212,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v31/, 'the static asset cache version must be bumped to v31 for v1.9.8');
+assert.match(serviceWorker, /puff-tracker-shell-v32/, 'the static asset cache version must be bumped to v32 for v1.9.9');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -234,9 +234,10 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 'app shell must not load remote scripts or styles');
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
 assert.match(html, /<link rel="apple-touch-startup-image" href="\.\/assets\/splash-13-pro-max\.png" media="\(device-width: 428px\) and \(device-height: 926px\) and \(-webkit-device-pixel-ratio: 3\)">/, 'apple-touch-startup-image link must reference the 13 Pro Max splash PNG');
-assert.match(html, /id="appVersion">Puff Tracker 1\.9\.8</, 'footer version must be 1.9.8');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-assert.equal(pkg.version, '1.9.8', 'package.json version must be 1.9.8');
+assert.equal(pkg.version, '1.9.9', 'package.json version must be 1.9.9');
+assert.match(html, new RegExp(`id="appVersion">Puff Tracker ${pkg.version.replaceAll('.', '\\.')}<`), 'footer version must match package.json');
+assert.doesNotMatch(html, /No account · No analytics/, 'footer must drop No account · No analytics');
 
 // Section 1 heading checks: cards without eyebrows and exact titles.
 assert.match(html, /<div class="section-heading">\s*<div><h2><span aria-hidden="true">💰 <\/span>Spent &amp; Saved<\/h2><\/div>/);
@@ -260,7 +261,7 @@ assert.match(editPodDialogMatch[0], /leaves Today, Lifetime, Trends, and the wid
 // Header eyebrow must drop OFFLINE; unset limit must expose only #ringStatusButton.
 const topbarMatch = html.match(/<header class="topbar">([\s\S]*?)<\/header>/);
 assert.ok(topbarMatch, 'topbar header must exist');
-assert.doesNotMatch(topbarMatch[1], /OFFLINE/i, 'topbar eyebrow must not repeat OFFLINE');
+assert.doesNotMatch(topbarMatch[1], /OFFLINE|PERSONAL · PRIVATE/i, 'topbar must not show OFFLINE or PERSONAL · PRIVATE');
 assert.match(html, /id="limitChipButton"[^>]*\bhidden\b/, 'limitChipButton must be hidden initially when limit is unset');
 assert.match(html, /id="limitCaption"[^>]*\bhidden\b/, 'limitCaption must be hidden initially when limit is unset');
 assert.doesNotMatch(html, /id="ringStatusButton"[^>]*\bhidden\b/, 'ringStatusButton must remain visible when limit is unset');
