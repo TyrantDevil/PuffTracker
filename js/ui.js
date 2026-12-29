@@ -1,7 +1,8 @@
 import {
   getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees, formatRupeesInput,
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
-  getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, datetimeLocalValue, getPodHistoryRows
+  getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, formatShortDate, formatFriendlyDayLabel,
+  formatFriendlyDateTime, formatRelativeBackupTime, datetimeLocalValue, getPodHistoryRows
 } from './statistics.js';
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart } from './charts.js';
 import { localDateKey } from './database.js';
@@ -15,7 +16,7 @@ import {
   wobbleJar, animateCoinDrop, animateCoinsExitBurst, launchCoinRain,
   animateNewRows, launchConfetti
 } from './animations.js';
-import { groupPuffs, formatGroupDateTimeRange } from './grouping.js';
+import { groupPuffs, formatGroupTimeRange } from './grouping.js';
 
 export const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -199,11 +200,12 @@ function buildEventRow(group, state, { includeDelete = false } = {}) {
   if (!group.isGroup) {
     const event = group.events[0];
     const pod = state.pods.find(item => item.id === event.podId);
+    const friendlyTime = formatFriendlyDateTime(event.timestamp);
     const row = element('div', 'event-row');
     row.dataset.eventId = event.id;
     const main = element('div', 'event-main');
-    main.append(element('strong', '', formatEventDateTime(event.timestamp)));
-    main.append(element('span', '', `Pod ${pod?.number ?? '—'} 💨 · recorded ${new Date(event.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`));
+    main.append(element('strong', '', friendlyTime));
+    main.append(element('span', '', `Pod ${pod?.number ?? '—'} 💨`));
     if (event.mood || event.note) {
       const tags = element('div', 'event-tags');
       if (event.mood) tags.append(element('span', 'event-tag-pill', event.mood));
@@ -214,20 +216,20 @@ function buildEventRow(group, state, { includeDelete = false } = {}) {
     const edit = element('button', 'event-action', 'Edit');
     edit.type = 'button';
     edit.dataset.editEvent = event.id;
-    edit.setAttribute('aria-label', `Edit puff entry from ${formatEventDateTime(event.timestamp)}`);
+    edit.setAttribute('aria-label', `Edit puff entry from ${friendlyTime}`);
     actions.append(edit);
     if (includeDelete) {
       const del = element('button', 'event-action event-action-danger', 'Delete');
       del.type = 'button';
       del.dataset.deleteEvent = event.id;
-      del.setAttribute('aria-label', `Delete puff entry from ${formatEventDateTime(event.timestamp)}`);
+      del.setAttribute('aria-label', `Delete puff entry from ${friendlyTime}`);
       actions.append(del);
     }
     row.append(main, actions);
     return row;
   }
 
-  const rangeLabel = formatGroupDateTimeRange(group.oldestTimestamp, group.newestTimestamp);
+  const rangeLabel = `${formatFriendlyDayLabel(group.localDate)} · ${formatGroupTimeRange(group.oldestTimestamp, group.newestTimestamp)}`;
   const serializedIds = JSON.stringify(group.eventIds);
   const row = element('div', 'event-row event-row-group');
   row.dataset.eventId = group.id;
@@ -419,7 +421,7 @@ function buildExpenseRow(item) {
   badge.setAttribute('aria-hidden', 'true');
   const main = element('div', 'expense-main');
   main.append(element('strong', '', item.category));
-  main.append(element('span', '', item.note ? `${item.localDate} · ${item.note}` : item.localDate));
+  main.append(element('span', '', item.note ? `${formatShortDate(item.localDate)}, ${item.note}` : formatShortDate(item.localDate)));
   const right = element('div', 'expense-right');
   right.append(element('strong', 'expense-amount rounded-num', formatRupees(item.amountPaise)));
   const actions = element('div', 'expense-row-actions');
@@ -625,7 +627,7 @@ function renderTrends(state, forceAnimate = false) {
 
 export function renderDayDetail(state, dateKey) {
   const info = getHourlyBreakdown(state, dateKey);
-  $('dayDetailTitle').textContent = dateKey;
+  $('dayDetailTitle').textContent = formatFriendlyDayLabel(dateKey);
   $('dayDetailSummary').textContent = `${info.totalCount.toLocaleString()} ${info.totalCount === 1 ? 'puff' : 'puffs'} total (${info.eventCount} timestamped${info.legacyCount ? `, ${info.legacyCount} legacy aggregate` : ''}).`;
   renderHourlyChart($('dayHourlyChart'), info.hours);
   $('dayLegacyNote').hidden = info.legacyCount === 0;
@@ -669,7 +671,7 @@ function renderQuitPlan(state) {
   pill.textContent = plan.paused ? 'Paused' : `${plan.daysLeft}d left`;
   pill.classList.toggle('is-paused', plan.paused);
   $('quitPlanProgressFill').style.width = `${Math.max(4, plan.percentElapsed)}%`;
-  $('quitPlanCaption').textContent = `${plan.startDate} (${plan.startDailyPuffs}/d) → ${plan.quitDate} (0/d)`;
+  $('quitPlanCaption').textContent = `${formatShortDate(plan.startDate)} (${plan.startDailyPuffs}/d) → ${formatShortDate(plan.quitDate)} (0/d)`;
   $('pauseQuitPlanButton').textContent = plan.paused ? 'Resume' : 'Pause';
 }
 
@@ -690,8 +692,8 @@ function renderBackupReminder(state) {
   reminder.hidden = !stale;
   $('backupReminderText').textContent = !last
     ? 'Export a first backup to keep a copy outside this device.'
-    : `Your last backup was ${last.toLocaleDateString()}. Export a fresh copy.`;
-  $('lastBackupLabel').textContent = last ? last.toLocaleString() : 'Not backed up yet';
+    : `Your last backup was ${formatShortDate(last)}. Export a fresh copy.`;
+  $('lastBackupLabel').textContent = last ? formatRelativeBackupTime(last) : 'Not backed up yet';
 }
 
 function renderDailyRing(state, todayCount) {
@@ -845,7 +847,7 @@ export function renderApp(state) {
   $('podsUsedCount').textContent = counts.podsUsed.toLocaleString();
   $('sinceLastPuff').textContent = lastEvent ? formatElapsed(lastEvent.timestamp) : '—';
   if ($('lastPuffInline')) $('lastPuffInline').textContent = lastEvent ? formatLastPuffLabel(lastEvent.timestamp) : '';
-  $('lastPuffFoot').textContent = lastEvent ? new Date(lastEvent.timestamp).toLocaleString() : 'No timestamped events yet';
+  $('lastPuffFoot').textContent = lastEvent ? formatFriendlyDateTime(lastEvent.timestamp) : 'No timestamped events yet';
   $('undoButton').disabled = state.events.length === 0;
   $('currentPodLabel').textContent = `Pod ${activePod?.number ?? counts.podsUsed}`;
   $('podUsageLarge').textContent = `${counts.currentPod.toLocaleString()} 💨 ${counts.currentPod === 1 ? 'puff' : 'puffs'}`;

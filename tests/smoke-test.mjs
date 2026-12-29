@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../js/database.js';
 import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
-import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate, getPodHistoryRows, formatPodReplacedDate, formatLastPuffLabel, formatRupees, formatRupeesInput } from '../js/statistics.js';
+import {
+  getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary,
+  getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate, getPodHistoryRows,
+  formatPodReplacedDate, formatLastPuffLabel, formatRupees, formatRupeesInput,
+  formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime
+} from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
@@ -293,6 +298,24 @@ assert.equal(formatRupeesInput(25000), '250');
 assert.equal(formatRupeesInput(4910), '49.10');
 const backupJs = readFileSync(new URL('../js/backup.js', import.meta.url), 'utf8');
 assert.match(backupJs, /amountPaise \/ 100\)\.toFixed\(2\)/, '[12] CSV export formatting must remain unchanged');
+
+// [11] Unified date/time style: Today/Yesterday with lowercase am/pm, 21 Dec (year only if not this year), relative backup.
+const dateNow = new Date(2026, 11, 29, 19, 0, 0);
+assert.equal(formatClockTime(new Date(2026, 11, 29, 18, 12, 0)), '6:12 pm');
+assert.equal(formatClockTime(new Date(2026, 11, 29, 0, 5, 0)), '12:05 am');
+assert.equal(formatFriendlyDateTime(new Date(2026, 11, 29, 18, 12, 0).toISOString(), dateNow), 'Today, 6:12 pm');
+assert.equal(formatFriendlyDateTime(new Date(2026, 11, 28, 21, 40, 0).toISOString(), dateNow), 'Yesterday, 9:40 pm');
+assert.equal(formatFriendlyDateTime(new Date(2026, 11, 21, 14, 0, 0).toISOString(), dateNow), '21 Dec');
+assert.equal(formatFriendlyDateTime(new Date(2025, 11, 21, 14, 0, 0).toISOString(), dateNow), '21 Dec 2025');
+assert.equal(formatShortDate('2026-12-21', dateNow), '21 Dec');
+assert.equal(formatShortDate('2025-12-21', dateNow), '21 Dec 2025');
+assert.equal(formatFriendlyDayLabel('2026-12-29', dateNow), 'Today');
+assert.equal(formatFriendlyDayLabel('2026-12-28', dateNow), 'Yesterday');
+assert.equal(formatFriendlyDayLabel('2026-12-21', dateNow), '21 Dec');
+assert.equal(formatRelativeBackupTime(new Date(dateNow.getTime() - 2 * 86400000).toISOString(), dateNow), '2 days ago');
+assert.equal(formatRelativeBackupTime(new Date(dateNow.getTime() - 86400000).toISOString(), dateNow), '1 day ago');
+assert.equal(formatPodReplacedDate('2026-12-21', dateNow), '21 Dec');
+assert.equal(formatPodReplacedDate('2025-12-21', dateNow), '21 Dec 2025');
 assert.match(html, /id="limitChipButton"[^>]*\bhidden\b/, 'limitChipButton must be hidden initially when limit is unset');
 assert.match(html, /id="limitCaption"[^>]*\bhidden\b/, 'limitCaption must be hidden initially when limit is unset');
 assert.doesNotMatch(html, /id="ringStatusButton"[^>]*\bhidden\b/, 'ringStatusButton must remain visible when limit is unset');

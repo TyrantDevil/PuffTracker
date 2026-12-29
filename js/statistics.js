@@ -144,6 +144,79 @@ export const FULL_MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
+export const SHORT_MONTH_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+];
+
+function parseDateValue(input) {
+  if (input instanceof Date) return Number.isNaN(input.getTime()) ? null : input;
+  if (typeof input !== 'string') return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+    return dt;
+  }
+  const dt = new Date(trimmed);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+export function formatClockTime(isoOrDate) {
+  const d = parseDateValue(isoOrDate);
+  if (!d) return '—';
+  const h24 = d.getHours();
+  const period = h24 >= 12 ? 'pm' : 'am';
+  const h12 = h24 % 12 || 12;
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${h12}:${min} ${period}`;
+}
+
+export function formatShortDate(dateInput, now = new Date()) {
+  const d = parseDateValue(dateInput);
+  if (!d) return typeof dateInput === 'string' && dateInput.trim() ? dateInput.trim() : 'Date not recorded';
+  const base = `${d.getDate()} ${SHORT_MONTH_NAMES[d.getMonth()]}`;
+  return d.getFullYear() === now.getFullYear() ? base : `${base} ${d.getFullYear()}`;
+}
+
+export function formatFriendlyDayLabel(dateInput, now = new Date()) {
+  const d = parseDateValue(dateInput);
+  if (!d) return typeof dateInput === 'string' && dateInput.trim() ? dateInput.trim() : '—';
+  const targetKey = localDateKey(d);
+  const todayKey = localDateKey(now);
+  if (targetKey === todayKey) return 'Today';
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (targetKey === localDateKey(yesterday)) return 'Yesterday';
+  return formatShortDate(d, now);
+}
+
+export function formatFriendlyDateTime(iso, now = new Date()) {
+  const d = parseDateValue(iso);
+  if (!d) return '—';
+  const targetKey = localDateKey(d);
+  const todayKey = localDateKey(now);
+  if (targetKey === todayKey) return `Today, ${formatClockTime(d)}`;
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (targetKey === localDateKey(yesterday)) return `Yesterday, ${formatClockTime(d)}`;
+  return formatShortDate(d, now);
+}
+
+export function formatRelativeBackupTime(iso, now = new Date()) {
+  const d = parseDateValue(iso);
+  if (!d) return 'Not backed up yet';
+  const diffMs = Math.max(0, now.getTime() - d.getTime());
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+  return formatShortDate(d, now);
+}
+
 export function getMonthExpenses(state, monthKey) {
   return [
     ...(state.expenses ?? []).map(item => ({ ...item, isManual: true, isPodPurchase: false })),
@@ -314,18 +387,11 @@ export function parsePodReplacedSortMs(raw) {
   return Number.isFinite(ms) ? ms : -Infinity;
 }
 
-export function formatPodReplacedDate(raw) {
+export function formatPodReplacedDate(raw, now = new Date()) {
   if (typeof raw !== 'string' || !raw.trim()) return 'Date not recorded';
-  const trimmed = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const [y, m, d] = trimmed.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return trimmed;
-    return dt.toLocaleDateString(undefined, { dateStyle: 'medium' });
-  }
-  const ms = Date.parse(trimmed);
-  if (Number.isFinite(ms)) return formatEventDateTime(trimmed);
-  return trimmed;
+  const d = parseDateValue(raw);
+  if (!d) return raw.trim();
+  return formatShortDate(d, now);
 }
 
 export function getPodHistoryRows(state) {
