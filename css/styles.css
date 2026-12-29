@@ -346,14 +346,14 @@ h1 {
   inset: 0;
   transform: translateY(100%);
   transition: transform .68s cubic-bezier(.22, .88, .28, 1), opacity .3s ease;
-  background: linear-gradient(180deg, rgba(124, 245, 200, 0.16) 0%, rgba(79, 224, 186, 0.34) 45%, rgba(44, 134, 118, 0.44) 100%);
+  background: linear-gradient(180deg, rgba(124, 245, 200, 0) 0%, rgba(124, 245, 200, 0.1) 14%, rgba(79, 224, 186, 0.3) 50%, rgba(44, 134, 118, 0.44) 100%);
   will-change: transform;
 }
 .ring-smoke-layer.is-gold .ring-smoke-fill {
-  background: linear-gradient(180deg, rgba(255, 214, 118, 0.18) 0%, rgba(255, 190, 82, 0.34) 48%, rgba(168, 102, 34, 0.44) 100%);
+  background: linear-gradient(180deg, rgba(255, 214, 118, 0) 0%, rgba(255, 214, 118, 0.11) 14%, rgba(255, 190, 82, 0.32) 50%, rgba(168, 102, 34, 0.44) 100%);
 }
 .ring-smoke-layer.is-coral .ring-smoke-fill {
-  background: linear-gradient(180deg, rgba(255, 152, 146, 0.2) 0%, rgba(255, 108, 118, 0.36) 48%, rgba(154, 42, 66, 0.46) 100%);
+  background: linear-gradient(180deg, rgba(255, 152, 146, 0) 0%, rgba(255, 152, 146, 0.12) 14%, rgba(255, 108, 118, 0.34) 50%, rgba(154, 42, 66, 0.46) 100%);
 }
 .ring-smoke-wisp {
   position: absolute;
@@ -374,13 +374,13 @@ h1 {
 .ring-smoke-wisp-c { width: 132px; height: 102px; left: 18%; top: 28%; opacity: 0.56; animation: ring-smoke-drift-c 11.2s ease-in-out infinite alternate; }
 .ring-smoke-surface {
   position: absolute;
-  left: -18%;
-  right: -18%;
-  top: -12px;
-  height: 24px;
+  left: -20%;
+  right: -20%;
+  top: -16px;
+  height: 36px;
   border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 50%, rgba(226, 255, 244, 0.36) 0%, rgba(124, 245, 200, 0.14) 55%, transparent 80%);
-  filter: blur(4px);
+  background: radial-gradient(ellipse at 50% 60%, rgba(214, 255, 238, 0.34) 0%, rgba(124, 245, 200, 0.16) 44%, transparent 76%);
+  filter: blur(8px);
   animation: ring-smoke-surface 6.2s ease-in-out infinite alternate;
 }
 .ring-smoke-layer.is-gold .ring-smoke-surface {
@@ -726,7 +726,7 @@ h1 {
 .chart-limit-label { fill: var(--text-soft); font-size: 11px; font-weight: 700; font-family: inherit; }
 .chart-bar { fill: var(--mint); }
 .chart-bar-muted { fill: #5E4E8E; }
-.chart-bar-partial { fill: rgba(140, 120, 198, 0.52); }
+.chart-bar-partial { fill: rgba(184, 156, 255, 0.26); stroke: rgba(196, 174, 255, 0.56); stroke-width: 1.2; stroke-dasharray: 3 2; }
 .spend-bar-current { fill: var(--gold); }
 .spend-bar-muted { fill: #63528F; }
 .chart-gridline { stroke: rgba(190, 176, 240, 0.16); stroke-dasharray: 3 5; }

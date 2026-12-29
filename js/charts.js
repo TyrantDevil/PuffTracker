@@ -23,9 +23,11 @@ export function renderBarChart(container, series, { compact = false, showEvery =
   }
 
   const hasLimit = limit !== null && Number.isFinite(limit) && limit > 0;
+  const limitText = hasLimit ? `Limit ${limit.toLocaleString()}` : '';
   const width = 390;
   const height = compact ? 132 : 168;
-  const padding = { top: hasLimit ? 26 : 18, right: 8, bottom: 30, left: 36 };
+  const rightGutter = hasLimit ? Math.max(58, Math.ceil(limitText.length * 6.8 + 12)) : 8;
+  const padding = { top: hasLimit ? 26 : 18, right: rightGutter, bottom: 30, left: 36 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
   const maxTotal = Math.max(0, ...series.map(item => item.hasData === false ? 0 : (Number(item.total) || 0)));
@@ -134,14 +136,15 @@ export function renderBarChart(container, series, { compact = false, showEvery =
 
   if (hasLimit) {
     const limitY = padding.top + innerHeight * (1 - limit / max);
+    const labelY = Math.max(12, Math.min(padding.top + innerHeight - 3, limitY + 4));
     svg.append(svgNode('line', {
       x1: padding.left, y1: limitY, x2: width - padding.right, y2: limitY,
       class: 'chart-limit-line'
     }));
     svg.append(svgNode('text', {
-      x: padding.left + 2, y: Math.max(11, limitY - 6),
+      x: width - padding.right + 6, y: labelY,
       'text-anchor': 'start', class: 'chart-limit-label'
-    }, `Limit ${limit.toLocaleString()}`));
+    }, limitText));
   }
 
   container.append(svg);
@@ -346,11 +349,11 @@ export function renderHeatmapChart(gridContainer, legendContainer, heatmap) {
   monthRow.className = 'heatmap-months';
   monthRow.setAttribute('aria-hidden', 'true');
   monthRow.append(document.createElement('span'));
-  let lastShownWeek = -3;
+  let lastShownWeek = -2;
   for (const mh of heatmap.monthHeaders) {
     const lbl = document.createElement('span');
     lbl.className = 'heatmap-month-label';
-    if (mh.label && (mh.week - lastShownWeek) >= 3) {
+    if (mh.label && (mh.week - lastShownWeek) >= 2) {
       lbl.textContent = mh.label;
       lastShownWeek = mh.week;
     }

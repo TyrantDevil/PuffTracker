@@ -537,6 +537,9 @@ assert.match(css, /\.status-bar-frost\s*\{[^}]*pointer-events:\s*none/, '[10] fr
 assert.match(css, /\.status-bar-frost\s*\{[^}]*z-index:\s*25/, '[10] frosted strip must sit below bottom-nav/toasts/dialogs');
 assert.match(css, /\.status-bar-frost\s*\{[^}]*env\(safe-area-inset-top/, '[10] frosted strip must use env(safe-area-inset-top)');
 assert.match(css, /\.ring-smoke-layer\.is-paused[\s\S]*?animation-play-state:\s*paused/, '[6] ring smoke must pause when hidden/offscreen');
+assert.match(css, /\.chart-bar-partial\s*\{[^}]*stroke-dasharray:/, '[13] partial oldest bucket bar must be visually distinct');
+const chartsJs = readFileSync(new URL('../js/charts.js', import.meta.url), 'utf8');
+assert.match(chartsJs, /x:\s*width - padding\.right \+ 6/, '[3] Limit N label must render in its own right gutter to avoid bar value overlaps');
 
 // Sync helpers: HTTPS enforcement, active-pod-at-timestamp assignment, and tombstone handling.
 assert.equal(normalizeSyncUrl('https://my-worker.example.workers.dev/'), 'https://my-worker.example.workers.dev');
