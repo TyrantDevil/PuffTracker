@@ -399,8 +399,9 @@ assert.equal(formatFriendlyDayLabel('2026-12-28', dateNow), 'Yesterday');
 assert.equal(formatFriendlyDayLabel('2026-12-21', dateNow), '21 Dec');
 assert.equal(formatRelativeBackupTime(new Date(dateNow.getTime() - 2 * 86400000).toISOString(), dateNow), '2 days ago');
 assert.equal(formatRelativeBackupTime(new Date(dateNow.getTime() - 86400000).toISOString(), dateNow), '1 day ago');
-assert.equal(formatPodReplacedDate('2026-12-21', dateNow), '21 Dec');
-assert.equal(formatPodReplacedDate('2025-12-21', dateNow), '21 Dec 2025');
+// v1.9.10 [6] Pod History always shows the year; other screens still leave out the current one.
+assert.equal(formatPodReplacedDate('2026-12-21'), '21 Dec 2026');
+assert.equal(formatPodReplacedDate('2025-12-21'), '21 Dec 2025');
 
 // [1] Shared daily totals map + 7-day slicing helper for lazy All Puff Entries.
 const mapState = createDefaultState();
@@ -795,6 +796,9 @@ orderState.pods = [
 orderState.activePodId = 'pod-7';
 const historyRows = getPodHistoryRows(orderState);
 assert.deepEqual(historyRows.map(r => r.title), ['Pod 6', 'Pod 5', 'Pod 4', 'Pod 3', 'Pod 2', 'Pod 1'], 'Pod History must sort newest replaced date first');
+const costRowState = structuredClone(orderState);
+costRowState.podPurchases = [{ id: 'cost-6', podId: 'pod-6', podNumber: 6, amountPaise: 65000, purchasedAt: '2026-12-20T10:00:00.000Z', localDate: '2026-12-20' }];
+assert.equal(getPodHistoryRows(costRowState)[0].compactDetail, '25 Dec 2026, ₹650', '[6] date with year, then cost');
 const legacyDateOnlyFormatted = formatPodReplacedDate('2026-12-01');
 assert.doesNotMatch(legacyDateOnlyFormatted, /:/, 'date-only legacy record must not invent a time');
 

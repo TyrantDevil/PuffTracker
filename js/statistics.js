@@ -530,11 +530,11 @@ export function parsePodReplacedSortMs(raw) {
   return Number.isFinite(ms) ? ms : -Infinity;
 }
 
-export function formatPodReplacedDate(raw, now = new Date()) {
+export function formatPodReplacedDate(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return 'Date not recorded';
   const d = parseDateValue(raw);
   if (!d) return raw.trim();
-  return formatShortDate(d, now);
+  return `${d.getDate()} ${SHORT_MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 export function getPodHistoryRows(state) {
