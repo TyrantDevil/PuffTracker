@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../js/database.js';
 import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
-import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate, getPodHistoryRows, formatPodReplacedDate, formatLastPuffLabel } from '../js/statistics.js';
+import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate, getPodHistoryRows, formatPodReplacedDate, formatLastPuffLabel, formatRupees, formatRupeesInput } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
@@ -281,6 +281,18 @@ assert.equal(formatLastPuffLabel(new Date(refNowMs - 25 * 60000).toISOString(), 
 assert.equal(formatLastPuffLabel(new Date(refNowMs - 92 * 60000).toISOString(), refNowMs), 'Last puff 1 h 32 min ago');
 assert.equal(formatLastPuffLabel(new Date(refNowMs - 120 * 60000).toISOString(), refNowMs), 'Last puff 2 h ago');
 assert.equal(formatLastPuffLabel(new Date(refNowMs - 25 * 3600000).toISOString(), refNowMs), 'Last puff 1 d 1 h ago');
+
+// [12] Rupee formatting drops .00 on whole rupees and preserves nonzero paise (display + input).
+assert.equal(formatRupees(0), '₹0');
+assert.equal(formatRupees(142400), '₹1,424');
+assert.equal(formatRupees(4910), '₹49.10');
+assert.equal(formatRupees(152221), '₹1,522.21');
+assert.equal(formatRupees(-5000), '-₹50');
+assert.equal(formatRupeesInput(null), '');
+assert.equal(formatRupeesInput(25000), '250');
+assert.equal(formatRupeesInput(4910), '49.10');
+const backupJs = readFileSync(new URL('../js/backup.js', import.meta.url), 'utf8');
+assert.match(backupJs, /amountPaise \/ 100\)\.toFixed\(2\)/, '[12] CSV export formatting must remain unchanged');
 assert.match(html, /id="limitChipButton"[^>]*\bhidden\b/, 'limitChipButton must be hidden initially when limit is unset');
 assert.match(html, /id="limitCaption"[^>]*\bhidden\b/, 'limitCaption must be hidden initially when limit is unset');
 assert.doesNotMatch(html, /id="ringStatusButton"[^>]*\bhidden\b/, 'ringStatusButton must remain visible when limit is unset');

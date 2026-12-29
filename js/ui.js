@@ -1,5 +1,5 @@
 import {
-  getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees,
+  getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees, formatRupeesInput,
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
   getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, datetimeLocalValue, getPodHistoryRows
 } from './statistics.js';
@@ -792,12 +792,12 @@ export function syncSettingsInputs(state) {
   $('hapticsEnabledInput').checked = state.settings.hapticsEnabled !== false;
   $('soundEnabledInput').checked = state.settings.soundEnabled !== false;
   $('playOnSilentInput').checked = Boolean(state.settings.playOnSilent);
-  $('defaultCostInput').value = state.settings.defaultPodCostPaise === null ? '' : (state.settings.defaultPodCostPaise / 100).toFixed(2);
+  $('defaultCostInput').value = formatRupeesInput(state.settings.defaultPodCostPaise);
   $('usualDailyPuffsInput').value = state.settings.usualDailyPuffs ?? '';
   $('puffsPerPodInput').value = state.settings.puffsPerPod ?? 200;
   $('podNicotineMgInput').value = state.settings.podNicotineMg ?? '';
   $('podVolumeMlInput').value = state.settings.podVolumeMl ?? 0.7;
-  $('monthlyBudgetInput').value = state.settings.monthlyBudgetPaise == null ? '' : (state.settings.monthlyBudgetPaise / 100).toFixed(2);
+  $('monthlyBudgetInput').value = formatRupeesInput(state.settings.monthlyBudgetPaise);
   $('syncUrlInput').value = state.settings.syncUrl ?? '';
   $('syncTokenInput').value = state.settings.syncToken ?? '';
   updateSyncStatusLabel(state);
@@ -886,7 +886,7 @@ export function renderApp(state) {
 }
 
 export function fillPodCost(state) {
-  $('podCostInput').value = state.settings.defaultPodCostPaise === null ? '' : (state.settings.defaultPodCostPaise / 100).toFixed(2);
+  $('podCostInput').value = formatRupeesInput(state.settings.defaultPodCostPaise);
 }
 
 export function openEditEntry(event) {
@@ -928,7 +928,7 @@ export function openEditExpense(expense) {
   $('expenseNoteField').hidden = false;
   $('expenseNoteInput').disabled = false;
   $('expenseFormHelp').textContent = 'Pod costs entered when you replace a pod are already included in spending and the Money jar.';
-  $('expenseAmountInput').value = (expense.amountPaise / 100).toFixed(2);
+  $('expenseAmountInput').value = formatRupeesInput(expense.amountPaise);
   $('expenseCategoryInput').value = expense.category;
   $('expenseDateInput').value = expense.localDate;
   $('expenseNoteInput').value = expense.note ?? '';
@@ -944,7 +944,7 @@ export function openEditPodPurchase(purchase) {
   $('expenseNoteField').hidden = true;
   $('expenseNoteInput').disabled = true;
   $('expenseFormHelp').textContent = 'Updates this pod cost directly across Pod History, Money jar, and monthly spending.';
-  $('expenseAmountInput').value = (purchase.amountPaise / 100).toFixed(2);
+  $('expenseAmountInput').value = formatRupeesInput(purchase.amountPaise);
   $('expenseDateInput').value = purchase.localDate;
 }
 
@@ -982,7 +982,7 @@ export function openEditPodDialog(pod, purchase = null) {
   $('editPodDateInput').value = '';
   $('editPodCostField').hidden = false;
   $('editPodCostInput').disabled = false;
-  $('editPodCostInput').value = purchase && purchase.amountPaise > 0 ? (purchase.amountPaise / 100).toFixed(2) : '';
+  $('editPodCostInput').value = purchase && purchase.amountPaise > 0 ? formatRupeesInput(purchase.amountPaise) : '';
 }
 
 export function openEditLegacyPodDialog(index, record) {

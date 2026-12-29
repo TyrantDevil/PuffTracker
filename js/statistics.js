@@ -280,7 +280,20 @@ export function getSavedJarSummary(state, now = new Date()) {
 }
 
 export function formatRupees(paise) {
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format((paise || 0) / 100);
+  const rounded = Math.round(paise || 0);
+  const hasPaise = rounded % 100 !== 0;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: hasPaise ? 2 : 0
+  }).format(rounded / 100);
+}
+
+export function formatRupeesInput(paise) {
+  if (paise === null || paise === undefined) return '';
+  const rounded = Math.round(paise);
+  return rounded % 100 === 0 ? String(rounded / 100) : (rounded / 100).toFixed(2);
 }
 
 export function formatEventDateTime(iso) {
