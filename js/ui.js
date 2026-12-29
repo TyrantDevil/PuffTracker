@@ -1,12 +1,13 @@
 import {
-  getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees, formatRupeesInput,
+  getCounts, getActivePod, getHourlyCounts, formatHourShort, getTriggerBreakdown,
+  getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees, formatRupeesInput,
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
   getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, formatClockTime, formatShortDate, formatFriendlyDayLabel,
   formatFriendlyDateTime, formatEventSectionHeader, formatRelativeBackupTime, datetimeLocalValue,
   getPodHistoryRows, getPodHistorySummary,
   buildDailyTotalsMap, sliceGroupsByRecentDays
 } from './statistics.js';
-import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart } from './charts.js';
+import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart, renderPeakHoursClock } from './charts.js';
 import { localDateKey } from './database.js';
 import {
   getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
@@ -179,26 +180,31 @@ export function flashActionFeedback(message) {
 }
 
 function renderPeakHours(state) {
-  const container = $('peakHours');
-  container.replaceChildren();
-  const peaks = getPeakHours(state);
-  if (!peaks.length) {
-    container.append(element('p', 'muted-copy', '🌱 New timestamped entries will build this insight.'));
-    return;
+  const clockContainer = $('peakHours');
+  if (clockContainer) {
+    renderPeakHoursClock(clockContainer, getHourlyCounts(state), formatHourShort);
   }
-  const maxCount = Math.max(1, ...peaks.map(item => item.count));
-  for (const item of peaks) {
-    const row = element('div', 'peak-item');
-    const head = element('div', 'peak-row');
-    head.append(element('span', '', `${String(item.hour).padStart(2, '0')}:00–${String((item.hour + 1) % 24).padStart(2, '0')}:00`));
-    head.append(element('strong', '', `${item.count} ${item.count === 1 ? 'puff' : 'puffs'}`));
-    const track = element('div', 'peak-bar-track');
-    track.setAttribute('aria-hidden', 'true');
-    const fill = element('span', 'peak-bar-fill');
-    fill.style.width = `${Math.max(10, Math.round((item.count / maxCount) * 100))}%`;
-    track.append(fill);
-    row.append(head, track);
-    container.append(row);
+  const triggersContainer = $('triggersList');
+  if (triggersContainer) {
+    triggersContainer.replaceChildren();
+    const breakdown = getTriggerBreakdown(state, 4);
+    if (!breakdown.items.length) {
+      triggersContainer.append(element('p', 'muted-copy', 'Tag a puff to see your triggers'));
+      return;
+    }
+    for (const item of breakdown.items) {
+      const rowWrap = element('div', 'trigger-item');
+      const head = element('div', 'trigger-row');
+      head.append(element('strong', '', item.mood));
+      head.append(element('span', 'rounded-num', `${item.percent}%`));
+      const track = element('div', 'trigger-bar-track');
+      track.setAttribute('aria-hidden', 'true');
+      const fill = element('span', 'trigger-bar-fill');
+      fill.style.width = `${Math.max(8, item.percent)}%`;
+      track.append(fill);
+      rowWrap.append(head, track);
+      triggersContainer.append(rowWrap);
+    }
   }
 }
 
@@ -962,8 +968,8 @@ export function renderApp(state) {
   renderPodHistory(state);
 
   const spend = getSpendSummary(state);
-  $('weeklySpend').textContent = formatRupees(spend.weeklyPaise);
-  $('monthlySpend').textContent = formatRupees(spend.monthlyPaise);
+  if ($('weeklySpend')) $('weeklySpend').textContent = formatRupees(spend.weeklyPaise);
+  if ($('monthlySpend')) $('monthlySpend').textContent = formatRupees(spend.monthlyPaise);
   const newAlertLevels = renderBudget(state, spend);
   const jars = renderJars(state);
   const yearlyPaise = renderYearlySpend(state);

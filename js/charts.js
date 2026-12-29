@@ -415,3 +415,59 @@ export function renderHeatmapChart(gridContainer, legendContainer, heatmap) {
     }
   }
 }
+
+export function renderPeakHoursClock(container, hourlyData, formatHourFn) {
+  container.replaceChildren();
+  if (!hourlyData || hourlyData.total === 0) {
+    const msg = document.createElement('p');
+    msg.className = 'muted-copy';
+    msg.textContent = 'Log a puff to build your clock.';
+    container.append(msg);
+    return;
+  }
+
+  const size = 180;
+  const cx = size / 2;
+  const cy = size / 2;
+  const innerR = 44;
+  const minOuterR = 50;
+  const maxOuterR = 68;
+  const peakCount = Math.max(1, hourlyData.peakCount);
+  const peakText = formatHourFn(hourlyData.peakHour);
+
+  const svg = svgNode('svg', {
+    viewBox: `0 0 ${size} ${size}`,
+    class: 'peak-clock-svg',
+    role: 'img',
+    focusable: 'false',
+    'aria-label': `24-hour usage clock. Busiest hour: ${peakText} with ${hourlyData.peakCount} ${hourlyData.peakCount === 1 ? 'puff' : 'puffs'}.`
+  });
+
+  svg.append(svgNode('text', { x: cx, y: 12, 'text-anchor': 'middle', class: 'clock-axis-label' }, '12 am'));
+  svg.append(svgNode('text', { x: cx, y: size - 4, 'text-anchor': 'middle', class: 'clock-axis-label' }, '12 pm'));
+
+  for (const item of hourlyData.hours) {
+    const angle = (item.hour / 24) * Math.PI * 2 - Math.PI / 2;
+    const isPeak = item.hour === hourlyData.peakHour && item.count > 0;
+    const outerR = item.count > 0
+      ? minOuterR + (item.count / peakCount) * (maxOuterR - minOuterR)
+      : minOuterR - 2;
+    const x1 = cx + Math.cos(angle) * innerR;
+    const y1 = cy + Math.sin(angle) * innerR;
+    const x2 = cx + Math.cos(angle) * outerR;
+    const y2 = cy + Math.sin(angle) * outerR;
+    const line = svgNode('line', {
+      x1: x1.toFixed(1),
+      y1: y1.toFixed(1),
+      x2: x2.toFixed(1),
+      y2: y2.toFixed(1),
+      class: isPeak ? 'clock-bar-peak' : (item.count > 0 ? 'clock-bar-active' : 'clock-bar-zero')
+    });
+    line.append(svgNode('title', {}, `${formatHourFn(item.hour)}: ${item.count} ${item.count === 1 ? 'puff' : 'puffs'}`));
+    svg.append(line);
+  }
+
+  svg.append(svgNode('text', { x: cx, y: cy + 1, 'text-anchor': 'middle', class: 'clock-center-hour' }, peakText));
+  svg.append(svgNode('text', { x: cx, y: cy + 17, 'text-anchor': 'middle', class: 'clock-center-sub' }, 'busiest'));
+  container.append(svg);
+}

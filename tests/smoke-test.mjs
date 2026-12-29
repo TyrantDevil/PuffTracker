@@ -7,7 +7,8 @@ import {
   getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate, getPodHistoryRows,
   formatPodReplacedDate, formatLastPuffLabel, formatRupees, formatRupeesInput,
   formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime,
-  buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary
+  buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary,
+  getHourlyCounts, formatHourShort, getTriggerBreakdown
 } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
@@ -381,6 +382,31 @@ assert.equal(podSum.averagePuffs, 35);
 assert.equal(getPodHistorySummary([]).averagePuffs, null);
 const hapticsJs = readFileSync(new URL('../js/haptics.js', import.meta.url), 'utf8');
 assert.match(hapticsJs, /list-row-btn/, '[2] calmer button rows must use inline haptic overlays');
+
+// [9] 24-hour clock helper (while preserving getPeakHours top-3) and Triggers breakdown.
+const clockState = createDefaultState();
+const mkLocal = (h, mood) => {
+  const dt = new Date(2026, 11, 29, h, 15, 0);
+  return { id: `clk-${h}-${Math.random()}`, podId: clockState.activePodId, timestamp: dt.toISOString(), createdAt: dt.toISOString(), localDate: '2026-12-29', ...(mood ? { mood } : {}) };
+};
+clockState.events = [
+  mkLocal(21, 'Habit'), mkLocal(21, 'Habit'), mkLocal(21, 'Stress'),
+  mkLocal(14, 'Bored'), mkLocal(9, 'After meal'), mkLocal(18, 'Driving'), mkLocal(18)
+];
+const hourly24 = getHourlyCounts(clockState);
+assert.equal(hourly24.hours.length, 24);
+assert.equal(hourly24.peakHour, 21);
+assert.equal(hourly24.peakCount, 3);
+assert.equal(formatHourShort(21), '9 pm');
+assert.equal(formatHourShort(0), '12 am');
+assert.equal(formatHourShort(12), '12 pm');
+assert.ok(getPeakHours(clockState).length <= 3, '[9] getPeakHours must keep returning top 3');
+const triggers = getTriggerBreakdown(clockState, 4);
+assert.equal(triggers.taggedTotal, 6);
+assert.equal(triggers.items.length, 4);
+assert.equal(triggers.items[0].mood, 'Habit');
+assert.equal(triggers.items[0].percent, 33);
+assert.equal(getTriggerBreakdown(createDefaultState()).items.length, 0);
 assert.match(html, /id="limitChipButton"[^>]*\bhidden\b/, 'limitChipButton must be hidden initially when limit is unset');
 assert.match(html, /id="limitCaption"[^>]*\bhidden\b/, 'limitCaption must be hidden initially when limit is unset');
 assert.doesNotMatch(html, /id="ringStatusButton"[^>]*\bhidden\b/, 'ringStatusButton must remain visible when limit is unset');

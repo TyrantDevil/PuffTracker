@@ -101,6 +101,52 @@ export function getPeakHours(state) {
   return counts.map((count, hour) => ({ hour, count })).filter(item => item.count > 0).sort((a, b) => b.count - a.count || a.hour - b.hour).slice(0, 3);
 }
 
+export function getHourlyCounts(state) {
+  const counts = new Array(24).fill(0);
+  let total = 0;
+  for (const event of (state.events ?? [])) {
+    const hour = new Date(event.timestamp).getHours();
+    if (Number.isInteger(hour) && hour >= 0 && hour < 24) {
+      counts[hour] += 1;
+      total += 1;
+    }
+  }
+  let peakHour = null;
+  let peakCount = 0;
+  const hours = counts.map((count, hour) => {
+    if (count > peakCount) {
+      peakCount = count;
+      peakHour = hour;
+    }
+    return { hour, count };
+  });
+  return { hours, peakHour, peakCount, total };
+}
+
+export function formatHourShort(hour) {
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return '—';
+  const period = hour >= 12 ? 'pm' : 'am';
+  const h12 = hour % 12 || 12;
+  return `${h12} ${period}`;
+}
+
+export function getTriggerBreakdown(state, limit = 4) {
+  const counts = new Map();
+  let taggedTotal = 0;
+  for (const event of (state.events ?? [])) {
+    const mood = typeof event.mood === 'string' ? event.mood.trim() : '';
+    if (!mood) continue;
+    counts.set(mood, (counts.get(mood) ?? 0) + 1);
+    taggedTotal += 1;
+  }
+  if (taggedTotal === 0) return { taggedTotal: 0, items: [] };
+  const items = [...counts.entries()]
+    .map(([mood, count]) => ({ mood, count, percent: Math.round((count / taggedTotal) * 100) }))
+    .sort((a, b) => b.count - a.count || a.mood.localeCompare(b.mood))
+    .slice(0, limit);
+  return { taggedTotal, items };
+}
+
 export function getLastEvent(state) {
   return state.events.reduce((latest, event) => {
     if (!latest || Date.parse(event.timestamp) > Date.parse(latest.timestamp)) return event;

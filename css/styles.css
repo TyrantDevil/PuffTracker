@@ -661,6 +661,25 @@ h1 {
 .mini-icon { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 10px; font-size: 14px; line-height: 1; flex: 0 0 auto; border: 1px solid rgba(255, 255, 255, 0.1); }
 .mini-icon-mint { color: var(--mint); background: rgba(124, 245, 200, 0.16); }
 .mini-icon-gold { color: var(--gold); background: rgba(255, 200, 87, 0.16); }
+.peak-clock-wrap { display: grid; place-items: center; min-height: 152px; }
+.peak-clock-svg { width: 100%; max-width: 162px; height: auto; display: block; overflow: visible; }
+.clock-bar-zero { stroke: rgba(255, 255, 255, 0.12); stroke-width: 4; stroke-linecap: round; }
+.clock-bar-active { stroke: #9E88DF; stroke-width: 4.5; stroke-linecap: round; }
+.clock-bar-peak { stroke: var(--mint); stroke-width: 5.5; stroke-linecap: round; }
+.clock-axis-label { fill: var(--muted); font-size: 11px; font-weight: 700; font-family: inherit; }
+.clock-center-hour { fill: var(--text); font-size: 18px; font-weight: 850; font-family: var(--font-rounded); }
+.clock-center-sub { fill: var(--muted); font-size: 11px; font-weight: 700; font-family: inherit; }
+.triggers-list { display: flex; flex-direction: column; gap: 11px; min-height: 152px; justify-content: center; }
+.trigger-item { display: flex; flex-direction: column; gap: 5px; }
+.trigger-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--text); }
+.trigger-row strong { font-size: 12px; font-weight: 750; color: var(--text); overflow-wrap: anywhere; }
+.trigger-row span { font-size: 11px; font-weight: 750; color: var(--muted); white-space: nowrap; }
+.trigger-bar-track { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.trigger-bar-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #7C68C0, var(--violet)); }
+.compact-peaks .mini-heading,
+.compact-triggers .mini-heading { margin-bottom: 8px; }
+.compact-peaks .mini-heading strong,
+.compact-triggers .mini-heading strong { font-size: 13.5px; font-weight: 820; }
 .peak-item { margin-top: 10px; }
 .peak-item:first-child { margin-top: 2px; }
 .peak-row { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--text-soft); }
