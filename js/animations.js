@@ -323,3 +323,282 @@ export function launchConfetti(originEl = null) {
   }
   window.setTimeout(() => layer.remove(), 1600);
 }
+
+/* v1.9.10 effects. Callers only run these when a screen or window opens, or when data really changed. */
+
+const FULL_SCREEN_WINDOWS = '.sos-fullscreen, .story-fullscreen';
+const WINDOW_SCROLLERS = '.dialog-body, .fullscreen-events-list';
+const SETTLE = 'cubic-bezier(0.2, 0.85, 0.28, 1)';
+
+function canAnimate(node) {
+  return Boolean(node) && typeof node.animate === 'function' && !prefersReducedMotion();
+}
+
+// Removes a temporary node when its animation ends, or shortly after if the page was in the background.
+function removeAfter(animation, nodes, maxMs) {
+  const remove = () => nodes.forEach(node => node.remove());
+  animation.onfinish = remove;
+  animation.oncancel = remove;
+  window.setTimeout(remove, maxMs);
+}
+
+export function animateDialogOpen(dialog) {
+  if (!canAnimate(dialog)) return;
+  // ::backdrop can only be reached from CSS, so a short-lived class fades it in.
+  dialog.classList.add('is-opening');
+  window.setTimeout(() => dialog.classList.remove('is-opening'), 360);
+  if (dialog.matches(FULL_SCREEN_WINDOWS)) {
+    dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+    return;
+  }
+  dialog.firstElementChild?.animate([
+    { opacity: 0, transform: 'translateY(16px) scale(0.92)' },
+    { opacity: 1, transform: 'translateY(-3px) scale(1.018)', offset: 0.62 },
+    { opacity: 1, transform: 'translateY(0px) scale(1)' }
+  ], { duration: 340, easing: 'cubic-bezier(0.25, 0.7, 0.35, 1)' });
+}
+
+// Call before dialog.close(); run the returned function after it. The window itself closes at once,
+// and only a lifeless copy fades out.
+export function prepareDialogExit(dialog) {
+  if (typeof document === 'undefined' || !dialog?.open || !canAnimate(dialog)) return null;
+  const scrollTops = [...dialog.querySelectorAll(WINDOW_SCROLLERS)].map(node => node.scrollTop);
+  return () => {
+    const fullScreen = dialog.matches(FULL_SCREEN_WINDOWS);
+    const ghost = document.createElement('div');
+    ghost.className = `${dialog.className} dialog-ghost`;
+    ghost.classList.remove('is-opening');
+    ghost.setAttribute('open', '');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.inert = true;
+    for (const child of dialog.children) {
+      if (!child.classList.contains('dialog-ghost') && !child.classList.contains('dialog-ghost-backdrop')) ghost.append(child.cloneNode(true));
+    }
+    const selects = dialog.querySelectorAll('select');
+    ghost.querySelectorAll('select').forEach((select, index) => { select.value = selects[index].value; });
+    ghost.querySelectorAll('[id], [for]').forEach(node => {
+      node.removeAttribute('id');
+      node.removeAttribute('for');
+    });
+
+    const nodes = [ghost];
+    if (!fullScreen) {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'dialog-ghost-backdrop';
+      backdrop.setAttribute('aria-hidden', 'true');
+      nodes.unshift(backdrop);
+    }
+    // A window that is still open sits in the top layer, so the copy has to fade inside it.
+    (document.querySelector('dialog[open]') ?? document.body).append(...nodes);
+    ghost.querySelectorAll(WINDOW_SCROLLERS).forEach((node, index) => { node.scrollTop = scrollTops[index] ?? 0; });
+
+    const options = { duration: 190, easing: 'ease-out', fill: 'forwards' };
+    if (!fullScreen) nodes[0].animate([{ opacity: 1 }, { opacity: 0 }], options);
+    const exit = ghost.animate(fullScreen
+      ? [{ opacity: 1 }, { opacity: 0 }]
+      : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.96)' }], options);
+    removeAfter(exit, nodes, 400);
+  };
+}
+
+export function spinUndoGlyph(node) {
+  if (!canAnimate(node)) return;
+  node.animate([
+    { transform: 'rotate(360deg)' },
+    { transform: 'rotate(-18deg)', offset: 0.78 },
+    { transform: 'rotate(0deg)' }
+  ], { duration: 640, delay: 180, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1)', fill: 'backwards' });
+}
+
+export function animateToastPop(node) {
+  if (!canAnimate(node)) return;
+  node.animate([
+    { opacity: 0, transform: 'translate(-50%, 26px) scale(0.9)' },
+    { opacity: 1, transform: 'translate(-50%, -4px) scale(1.02)', offset: 0.62 },
+    { opacity: 1, transform: 'translate(-50%, 0px) scale(1)' }
+  ], { duration: 340, easing: 'cubic-bezier(0.25, 0.7, 0.35, 1)' });
+}
+
+export function runToastCountdown(line, duration) {
+  if (!line) return;
+  if (!canAnimate(line)) {
+    line.remove();
+    return;
+  }
+  line.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration, easing: 'linear', fill: 'forwards' });
+}
+
+const flipTargets = new WeakMap();
+
+export function flipText(node, text, animate = true) {
+  if (!node) return;
+  const pending = flipTargets.get(node);
+  if (pending === text || (pending === undefined && node.textContent === text)) return;
+  if (!animate || !canAnimate(node)) {
+    flipTargets.delete(node);
+    node.textContent = text;
+    return;
+  }
+  flipTargets.set(node, text);
+  const turnAway = node.animate([
+    { opacity: 1, transform: 'perspective(260px) rotateX(0deg)' },
+    { opacity: 0.2, transform: 'perspective(260px) rotateX(90deg)' }
+  ], { duration: 150, easing: 'ease-in', fill: 'forwards' });
+  turnAway.onfinish = () => {
+    turnAway.cancel();
+    if (flipTargets.get(node) !== text) return;
+    flipTargets.delete(node);
+    node.textContent = text;
+    node.animate([
+      { opacity: 0.2, transform: 'perspective(260px) rotateX(-90deg)' },
+      { opacity: 1, transform: 'perspective(260px) rotateX(14deg)', offset: 0.7 },
+      { opacity: 1, transform: 'perspective(260px) rotateX(0deg)' }
+    ], { duration: 280, easing: 'ease-out' });
+  };
+}
+
+// The liquid already has its new size; it is scaled from the old height about the bottle's floor.
+export function moveLiquid(liquid, surface, fromHeight, toHeight) {
+  if (fromHeight === toHeight || toHeight <= 0 || !canAnimate(liquid) || !canAnimate(surface)) return;
+  const options = { duration: 620, easing: 'cubic-bezier(0.22, 0.88, 0.28, 1)' };
+  liquid.style.transformBox = 'fill-box';
+  liquid.style.transformOrigin = 'center bottom';
+  liquid.animate([{ transform: `scaleY(${fromHeight / toHeight})` }, { transform: 'scaleY(1)' }], options);
+  surface.animate([{ transform: `translateY(${toHeight - fromHeight}px)` }, { transform: 'translateY(0px)' }], options);
+}
+
+export function launchBubbles(group, surfaceY, floorY = 102) {
+  if (!canAnimate(group)) return;
+  const rise = floorY - surfaceY - 4;
+  if (rise < 8) return;
+  for (let i = 0; i < 10; i += 1) {
+    const bubble = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    bubble.setAttribute('cx', String(20 + Math.random() * 40));
+    bubble.setAttribute('cy', String(floorY));
+    bubble.setAttribute('r', String(1.4 + Math.random() * 2.2));
+    bubble.setAttribute('class', 'pod-bubble');
+    group.append(bubble);
+    const drift = (Math.random() - 0.5) * 10;
+    const animation = bubble.animate([
+      { opacity: 0, transform: 'translate(0px, 0px)' },
+      { opacity: 0.85, transform: `translate(${drift}px, ${-rise * 0.25}px)`, offset: 0.2 },
+      { opacity: 0.7, transform: `translate(${-drift}px, ${-rise * 0.85}px)`, offset: 0.85 },
+      { opacity: 0, transform: `translate(0px, ${-rise}px)` }
+    ], { duration: 700 + Math.random() * 420, delay: i * 55, easing: 'ease-out', fill: 'both' });
+    removeAfter(animation, [bubble], 2200);
+  }
+}
+
+export function growFromLeft(bars) {
+  [...bars].forEach((bar, index) => {
+    if (!canAnimate(bar)) return;
+    bar.style.transformOrigin = 'left center';
+    bar.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
+      duration: 520, delay: Math.min(320, 60 + index * 45), easing: SETTLE, fill: 'backwards'
+    });
+  });
+}
+
+export function growClockBars(lines) {
+  [...lines].forEach((line, index) => {
+    if (!canAnimate(line)) return;
+    line.style.transformOrigin = `${line.getAttribute('x1')}px ${line.getAttribute('y1')}px`;
+    line.animate([
+      { opacity: 0, transform: 'scale(0)' },
+      { opacity: 1, transform: 'scale(1.12)', offset: 0.7 },
+      { opacity: 1, transform: 'scale(1)' }
+    ], { duration: 360, delay: index * 20, easing: 'ease-out', fill: 'backwards' });
+  });
+}
+
+// Cells arrive in rows of `weeks`. The last column never overshoots, because the container clips there.
+export function popHeatmap(cells, weeks) {
+  [...cells].forEach((cell, index) => {
+    if (cell.classList.contains('is-future') || !canAnimate(cell)) return;
+    const week = index % weeks;
+    cell.animate([
+      { opacity: 0, transform: 'scale(0.2)' },
+      { opacity: 1, transform: `scale(${week === weeks - 1 ? 1 : 1.1})`, offset: 0.7 },
+      { opacity: 1, transform: 'scale(1)' }
+    ], { duration: 280, delay: week * 28, easing: 'ease-out', fill: 'backwards' });
+    if (!cell.classList.contains('is-today')) return;
+    cell.animate([
+      { transform: 'scale(1)' },
+      { transform: 'scale(0.72)', offset: 0.45 },
+      { transform: 'scale(1)' }
+    ], { duration: 460, delay: weeks * 28 + 280, easing: 'ease-in-out' });
+  });
+}
+
+// Holds each target's bars back until it scrolls into view, then plays its effect once.
+// Returns a function that cancels whatever has not played yet.
+export function revealOnScroll(effects) {
+  if (prefersReducedMotion() || typeof IntersectionObserver !== 'function') return () => {};
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      observer.unobserve(entry.target);
+      entry.target.classList.remove('awaits-reveal');
+      effects.get(entry.target)?.(entry.target);
+    }
+  }, { threshold: 0.35, rootMargin: '0px 0px -84px 0px' });
+  for (const target of effects.keys()) {
+    target.classList.add('awaits-reveal');
+    observer.observe(target);
+  }
+  return () => {
+    observer.disconnect();
+    for (const target of effects.keys()) target.classList.remove('awaits-reveal');
+  };
+}
+
+// Row positions inside a list. Only read when a row was really added.
+export function captureRowTops(container, attrName) {
+  if (prefersReducedMotion()) return new Map();
+  return new Map([...container.querySelectorAll(`[${attrName}]`)].map(row => [row.getAttribute(attrName), row.offsetTop - container.offsetTop]));
+}
+
+export function animateRowInsert(container, attrName, newIds, previousTops) {
+  if (prefersReducedMotion()) return;
+  const tops = captureRowTops(container, attrName);
+  container.querySelectorAll(`[${attrName}]`).forEach(row => {
+    if (!canAnimate(row)) return;
+    const id = row.getAttribute(attrName);
+    if (newIds.has(id)) {
+      row.animate([
+        { opacity: 0, transform: 'translateX(-32px)' },
+        { opacity: 1, transform: 'translateX(0px)' }
+      ], { duration: 360, delay: 90, easing: SETTLE, fill: 'backwards' });
+      return;
+    }
+    const shift = (previousTops.get(id) ?? tops.get(id)) - tops.get(id);
+    if (shift) row.animate([{ transform: `translateY(${shift}px)` }, { transform: 'translateY(0px)' }], { duration: 340, easing: SETTLE });
+  });
+}
+
+// Puts a row that was just removed back in its old place, slides it out and closes the gap.
+export function slideRowOut(container, row, height, nextRow) {
+  if (!canAnimate(row)) return;
+  const slot = document.createElement('div');
+  slot.className = 'row-leaving';
+  slot.setAttribute('aria-hidden', 'true');
+  slot.inert = true;
+  slot.append(row);
+  container.insertBefore(slot, nextRow);
+  row.animate([
+    { opacity: 1, transform: 'translateX(0%)' },
+    { opacity: 0, transform: 'translateX(-100%)' }
+  ], { duration: 280, easing: 'cubic-bezier(0.5, 0, 0.8, 0.5)', fill: 'forwards' });
+  const closeGap = slot.animate([{ height: `${height}px` }, { height: '0px' }], { duration: 240, delay: 230, easing: SETTLE, fill: 'both' });
+  removeAfter(closeGap, [slot], 700);
+}
+
+export function popBadge(node) {
+  if (!canAnimate(node)) return;
+  node.animate([
+    { transform: 'scale(1)' },
+    { transform: 'scale(1.32)', offset: 0.35 },
+    { transform: 'scale(0.94)', offset: 0.7 },
+    { transform: 'scale(1)' }
+  ], { duration: 380, easing: 'ease-out' });
+}

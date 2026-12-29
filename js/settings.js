@@ -1,7 +1,9 @@
 import { updateSettings } from './puff-engine.js';
 import { normalizeSyncUrl } from './sync.js';
+import { animateDialogOpen, prepareDialogExit } from './animations.js';
 
 export function showDialog(dialog) {
+  const wasOpen = dialog.open;
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else dialog.setAttribute('open', '');
   // Guard against iOS Safari shifting scrollable ancestors when auto-focusing inside a modal.
@@ -13,11 +15,15 @@ export function showDialog(dialog) {
   };
   resetScroll();
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resetScroll);
+  if (!wasOpen) animateDialogOpen(dialog);
 }
 
+// Closes immediately, because callers check .open straight away. Only a copy fades out.
 export function closeDialog(dialog) {
+  const playExit = prepareDialogExit(dialog);
   if (typeof dialog.close === 'function') dialog.close();
   else dialog.removeAttribute('open');
+  playExit?.();
 }
 
 export async function saveSettingsFromForm(formValues) {

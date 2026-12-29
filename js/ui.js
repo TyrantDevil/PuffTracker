@@ -4,7 +4,7 @@ import {
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
   getSavedJarSummary, FULL_MONTH_NAMES, formatMonthYear, formatEventDateTime, formatClockTime, formatShortDate, formatFriendlyDayLabel,
   formatFriendlyDateTime, formatEventSectionHeader, formatRelativeBackupTime, datetimeLocalValue,
-  getPodHistoryRows, getPodHistorySummary, getPodLevelSummary, getPodUndoInfo,
+  getPodHistoryRows, getPodHistorySummary, getPodLevelSummary, getPodUndoInfo, formatPodHeadline,
   buildDailyTotalsMap, sliceGroupsByRecentDays
 } from './statistics.js';
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart, renderPeakHoursClock } from './charts.js';
@@ -19,13 +19,16 @@ import { enhanceHapticControls, syncHapticOverlays } from './haptics.js';
 import {
   animateNumber, prefersReducedMotion, launchSmokeBurst, sweepRingArc, sweepBars, sweepHorizontalBars,
   wobbleJar, animateCoinDrop, animateCoinsExitBurst, launchCoinRain,
-  animateNewRows, launchConfetti
+  animateNewRows, launchConfetti, spinUndoGlyph, animateToastPop, runToastCountdown, flipText, moveLiquid,
+  launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
+  slideRowOut, popBadge
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
 export const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const RING_STATES = ['is-unset', 'is-under', 'is-near', 'is-reached', 'is-over'];
+const HEATMAP_WEEKS = 15;
 const RING_RADIUS = 100;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const PUFF_EMOJIS = [
@@ -55,7 +58,11 @@ let previousRingOffset = null;
 let previousMoneyCoinCount = null;
 let previousSavedCoinCount = null;
 let previousSavedPaise = null;
-let previousEventIds = null;
+let previousGroupCounts = null;
+let previousTopEventIds = new Set();
+let previousPodRowIds = null;
+let previousPodLevel = null;
+let cancelReveals = () => {};
 let previousExpenseIds = null;
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
@@ -112,8 +119,12 @@ export function toast(message, isError = false, { onUndo = null, replaceUndo = f
       hideToast();
       onUndo();
     });
-    node.replaceChildren(element('span', 'toast-text', message), button);
+    const line = element('span', 'toast-undo-line');
+    line.setAttribute('aria-hidden', 'true');
+    node.replaceChildren(element('span', 'toast-text', message), button, line);
     enhanceHapticControls(node);
+    animateToastPop(node);
+    runToastCountdown(line, UNDO_TOAST_MS);
   } else {
     node.textContent = message;
   }
@@ -179,7 +190,10 @@ function nextUndoEmoji() {
 }
 
 export function popUndoRingEmoji() {
-  const stage = $('ringEmojiStage');
+  return popUndoEmoji($('ringEmojiStage'));
+}
+
+function popUndoEmoji(stage) {
   if (!stage) return null;
   const emoji = nextUndoEmoji();
   const node = element('span', 'ring-emoji-pop', emoji);
@@ -190,6 +204,29 @@ export function popUndoRingEmoji() {
   while (stage.children.length > 8) stage.firstElementChild?.remove();
   window.setTimeout(() => node.remove(), 980);
   return emoji;
+}
+
+// Bottle effects for a replaced or undone pod. The level, count and pill follow the data in renderApp.
+export function playPodChange({ undo = false } = {}) {
+  if ($('screenHistory').hidden) return;
+  wobbleJar($('podBottleSvg'));
+  launchBubbles($('podBottleContents'), Number($('podBottleSurface').getAttribute('cy')));
+  if (undo) popUndoEmoji($('podEmojiStage'));
+}
+
+// Runs once each time a screen opens, never on a refresh.
+export function playScreenIntro(screenId) {
+  cancelReveals();
+  cancelReveals = () => {};
+  if (screenId === 'history') {
+    growFromLeft($('podHistoryList').querySelectorAll('.history-bar-fill'));
+  } else if (screenId === 'trends') {
+    popHeatmap($('heatmapGrid').querySelectorAll('.heatmap-cell'), HEATMAP_WEEKS);
+    cancelReveals = revealOnScroll(new Map([
+      [$('peakHours'), node => growClockBars(node.querySelectorAll('line'))],
+      [$('triggersList'), node => growFromLeft(node.querySelectorAll('.trigger-bar-fill'))]
+    ]));
+  }
 }
 
 export function popRingEmoji() {
@@ -340,15 +377,28 @@ function renderEvents(state) {
   const latestThree = groups.slice(0, 3);
   const dailyMap = cachedDailyTotalsMap instanceof Map ? cachedDailyTotalsMap : buildDailyTotalsMap(state);
   const container = $('eventsList');
+  const animate = previousGroupCounts !== null && !$('screenHistory').hidden;
+  // A group is named after its first puff, so deleting that puff renames the row without making it new.
+  const newIds = new Set(animate
+    ? latestThree.filter(group => !previousGroupCounts.has(group.id) && !group.eventIds.some(id => previousTopEventIds.has(id))).map(group => group.id)
+    : []);
+  const previousTops = newIds.size ? captureRowTops(container, 'data-event-id') : null;
   container.replaceChildren();
   $('entryCountLabel').textContent = `${groups.length.toLocaleString()} ${groups.length === 1 ? 'entry' : 'entries'}`;
   if (!latestThree.length) {
     container.append(element('p', 'muted-copy empty-state', '💨 Timestamped entries will appear here. Imported totals remain in aggregate form.'));
   } else {
     appendGroupedByDay(container, latestThree, dailyMap);
-    animateNewRows(container, previousEventIds, 'data-event-id');
+    if (newIds.size) animateRowInsert(container, 'data-event-id', newIds, previousTops);
+    if (animate) {
+      const badgeRows = container.querySelectorAll('[data-event-id]');
+      latestThree.forEach((group, index) => {
+        if (group.count > (previousGroupCounts.get(group.id) ?? group.count)) popBadge(badgeRows[index].querySelector('.event-count-badge'));
+      });
+    }
   }
-  previousEventIds = new Set(groups.map(item => item.id));
+  previousGroupCounts = new Map(groups.map(group => [group.id, group.count]));
+  previousTopEventIds = new Set(latestThree.flatMap(group => group.eventIds));
 
   $('allEventsTitle').textContent = `All puff entries (${groups.length.toLocaleString()})`;
   const allDialog = $('allEventsDialog');
@@ -361,10 +411,35 @@ function renderEvents(state) {
   $('legacyNote').hidden = !legacyCount;
 }
 
+function podRowId(record) {
+  return record.kind === 'pod' ? record.podId : `legacy-${record.legacyIndex}`;
+}
+
 function renderPodHistory(state) {
   const container = $('podHistoryList');
-  container.replaceChildren();
   const rows = getPodHistoryRows(state);
+  const rowIds = new Set(rows.map(podRowId));
+  const animate = previousPodRowIds !== null && !$('screenHistory').hidden;
+  const newIds = new Set(animate ? [...rowIds].filter(id => !previousPodRowIds.has(id)) : []);
+  const goneIds = animate ? [...previousPodRowIds].filter(id => !rowIds.has(id)) : [];
+  previousPodRowIds = rowIds;
+  const previousTops = newIds.size ? captureRowTops(container, 'data-pod-row') : null;
+  const previousRows = [...container.querySelectorAll('[data-pod-row]')];
+  // One pod gone means it was undone. More than that is a restored backup, which simply redraws.
+  const leavingIndex = goneIds.length === 1 ? previousRows.findIndex(row => row.dataset.podRow === goneIds[0]) : -1;
+  const leavingRow = previousRows[leavingIndex];
+  const leavingHeight = leavingRow?.offsetHeight ?? 0;
+
+  container.replaceChildren();
+  fillPodHistory(container, state, rows);
+  if (newIds.size) animateRowInsert(container, 'data-pod-row', newIds, previousTops);
+  if (leavingRow) {
+    const nextRow = container.querySelectorAll('[data-pod-row]')[leavingIndex] ?? container.querySelector('.empty-state, .history-show-more-wrap');
+    slideRowOut(container, leavingRow, leavingHeight, nextRow);
+  }
+}
+
+function fillPodHistory(container, state, rows) {
   const summary = getPodHistorySummary(rows);
   const avgLabel = $('podHistoryAvgLabel');
   if (avgLabel) {
@@ -381,6 +456,7 @@ function renderPodHistory(state) {
   for (const record of visible) {
     const btn = element('button', 'history-row-btn list-row-btn');
     btn.type = 'button';
+    btn.dataset.podRow = podRowId(record);
     if (record.kind === 'pod') btn.dataset.editPod = record.podId;
     else btn.dataset.editLegacyPod = String(record.legacyIndex);
     const countLabel = record.numericPuffs !== null ? record.numericPuffs.toLocaleString() : '—';
@@ -807,7 +883,7 @@ function renderTrends(state, forceAnimate = false) {
 
   const heatmapGrid = $('heatmapGrid');
   if (heatmapGrid) {
-    const heatmap = getHeatmapSeries(state, { weeks: 15, now: new Date(), dailyTotalsMap: cachedDailyTotalsMap, limit });
+    const heatmap = getHeatmapSeries(state, { weeks: HEATMAP_WEEKS, now: new Date(), dailyTotalsMap: cachedDailyTotalsMap, limit });
     renderHeatmapChart(heatmapGrid, $('heatmapLegend'), heatmap);
     if ($('heatmapMeta')) {
       $('heatmapMeta').textContent = heatmap.hasLimit ? `Limit ${heatmap.limit}` : 'Daily puffs';
@@ -1051,10 +1127,12 @@ export function renderApp(state) {
   if ($('lastPuffInline')) $('lastPuffInline').textContent = lastEvent ? formatLastPuffLabel(lastEvent.timestamp) : '';
   $('lastPuffFoot').textContent = lastEvent ? formatFriendlyDateTime(lastEvent.timestamp) : 'No timestamped events yet';
   $('undoButton').disabled = state.events.length === 0;
-  $('currentPodLabel').textContent = `Pod ${activePod?.number ?? counts.podsUsed}`;
+  const historyVisible = !$('screenHistory').hidden;
+  flipText($('currentPodLabel'), `Pod ${activePod?.number ?? counts.podsUsed}`, historyVisible && previousNumbers !== null);
   const podLevel = getPodLevelSummary(state, new Date(), cachedDailyTotalsMap);
   const headlineEl = $('podUsageLarge');
-  headlineEl.textContent = podLevel.headline;
+  const prevLeft = historyVisible ? (previousPodLevel?.left ?? podLevel.left) : podLevel.left;
+  animateNumber(headlineEl, prevLeft, podLevel.left, v => formatPodHeadline(Math.round(v), podLevel.capacity), { duration: 620 });
   headlineEl.classList.toggle('is-red', podLevel.tone === 'red');
   headlineEl.classList.toggle('is-gold', podLevel.tone === 'gold');
   if ($('podBottleSub')) $('podBottleSub').textContent = podLevel.sub;
@@ -1075,6 +1153,8 @@ export function renderApp(state) {
     liquid.setAttribute('fill', gradId);
     surface.setAttribute('cy', String(topY));
     surface.setAttribute('opacity', fillH > 4 ? '1' : '0');
+    if (historyVisible && previousPodLevel) moveLiquid(liquid, surface, previousPodLevel.fillH, fillH);
+    previousPodLevel = { left: podLevel.left, fillH };
     bottleSvg.classList.remove('is-green', 'is-gold', 'is-red');
     bottleSvg.classList.add(`is-${podLevel.tone}`);
   }
@@ -1203,6 +1283,10 @@ export function resetExpenseFormForAdd() {
   $('expenseNoteInput').disabled = false;
   $('expenseFormHelp').textContent = 'Pod costs entered when you replace a pod are already included in spending and the Money jar.';
   $('expenseDateInput').value = localDateKey();
+}
+
+export function playPodUndoCardIntro() {
+  if (!$('podUndoCard').hidden) spinUndoGlyph($('podUndoGlyph'));
 }
 
 function fillPodUndoCard(info) {

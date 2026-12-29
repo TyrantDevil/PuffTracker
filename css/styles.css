@@ -771,6 +771,8 @@ h1 {
 .clock-axis-label { fill: var(--muted); font-size: 11px; font-weight: 700; font-family: inherit; }
 .clock-center-hour { fill: var(--text); font-size: 18px; font-weight: 850; font-family: var(--font-rounded); }
 .clock-center-sub { fill: var(--muted); font-size: 11px; font-weight: 700; font-family: inherit; }
+.awaits-reveal line,
+.awaits-reveal .trigger-bar-fill { opacity: 0; }
 .triggers-list { display: flex; flex-direction: column; gap: 11px; min-height: 152px; justify-content: center; }
 .trigger-item { display: flex; flex-direction: column; gap: 5px; }
 .trigger-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--text); }
@@ -841,12 +843,11 @@ h1 {
   align-items: center;
   gap: 16px;
 }
-.pod-bottle-visual { width: 78px; height: 112px; display: grid; place-items: center; }
+.pod-bottle-visual { position: relative; width: 78px; height: 112px; display: grid; place-items: center; }
 .pod-bottle-svg { width: 78px; height: 112px; overflow: visible; }
 .pod-bottle-cap { fill: #5E4E86; stroke: var(--border-strong); stroke-width: 1.5; }
 .pod-bottle-glass { fill: rgba(255, 255, 255, 0.04); stroke: rgba(220, 213, 244, 0.45); stroke-width: 2; }
-.pod-bottle-liquid { transition: y .45s cubic-bezier(.22, .88, .28, 1), height .45s cubic-bezier(.22, .88, .28, 1); }
-.pod-bottle-surface { transition: cy .45s cubic-bezier(.22, .88, .28, 1); }
+.pod-bubble { fill: rgba(255, 255, 255, 0.72); }
 .pod-bottle-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pod-bottle-headline { font-family: var(--font-rounded); font-size: clamp(22px, 6vw, 27px); font-weight: 850; line-height: 1.1; letter-spacing: -0.6px; color: var(--text); }
 .pod-bottle-headline.is-red { color: #FF9494; }
@@ -1002,6 +1003,7 @@ h1 {
 }
 .history-bar-track { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .history-bar-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), #FF9F5A); }
+.row-leaving { overflow: hidden; pointer-events: none; }
 .history-count-text { font-size: 13px; font-weight: 850; color: var(--text); white-space: nowrap; text-align: right; }
 .history-show-more-wrap { padding: 8px 0 12px; }
 .expense-row-btn {
@@ -1137,6 +1139,14 @@ html[data-keyboard-open] .app-dialog {
   max-height: calc(var(--vv-height, 100dvh) - max(10px, env(safe-area-inset-top)) - 10px);
 }
 .app-dialog::backdrop { background: rgba(12, 8, 24, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.app-dialog.is-opening::backdrop { animation: backdrop-in .26s ease-out; }
+@keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+/* Lifeless copy of a window that has already closed, fading out */
+.dialog-ghost { z-index: 45; pointer-events: none; }
+.dialog-ghost * { animation: none !important; }
+.dialog-ghost.sos-fullscreen { background: #0B141D; }
+.dialog-ghost.story-fullscreen { background: #100C1F; }
+.dialog-ghost-backdrop { position: fixed; inset: 0; z-index: 44; pointer-events: none; background: rgba(12, 8, 24, 0.78); }
 .dialog-form,
 .dialog-card {
   width: 100%;
@@ -1390,6 +1400,7 @@ select.form-input::picker-icon { display: none; }
   text-align: left;
 }
 .toast.has-undo.visible { pointer-events: auto; }
+.toast-undo-line { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--gold); transform-origin: left center; }
 .toast.error { border-color: rgba(255, 122, 122, 0.52); background: #4E2236; }
 
 /* Phase 4: SOS, Quit Plan, Nicotine rough guess, Comparison, Badges & Event tags */

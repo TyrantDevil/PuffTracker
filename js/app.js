@@ -14,7 +14,7 @@ import {
   syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
   announceSr, flashActionFeedback,
   setTrendMode, renderDayDetail, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
-  renderStorySlide
+  renderStorySlide, playPodChange, playPodUndoCardIntro, playScreenIntro
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
@@ -107,6 +107,7 @@ function undoPodReplacement(podId) {
     const result = await removePodReplacement(podId);
     currentState = result.state;
     applyRender(currentState);
+    playPodChange({ undo: true });
     scheduleSync();
     toast(formatPodUndoMessage(result), false, { replaceUndo: true });
   });
@@ -250,6 +251,7 @@ function showScreen(id) {
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  if (changed) playScreenIntro(valid);
   window.scrollTo({ top: 0, behavior: 'auto' });
   syncRingSmokePause();
   if (valid === 'spend') {
@@ -468,6 +470,7 @@ function bindEvents() {
       currentState = result.state;
       closeDialog($('podDialog'));
       applyRender(currentState);
+      playPodChange();
       scheduleSync();
       toast(`📦 Pod ${result.newPodNumber} started. Pod ${result.oldPodNumber} archived at ${result.finalPuffs} 💨 puffs.`, false, {
         onUndo: () => undoPodReplacement(result.oldPodId)
@@ -660,6 +663,7 @@ function bindEvents() {
       const purchase = currentState?.podPurchases.find(item => item.podId === pod.id) ?? null;
       openEditPodDialog(currentState, pod, purchase);
       showDialog($('editPodDialog'));
+      playPodUndoCardIntro();
       enhanceHapticControls($('editPodDialog'));
       return;
     }
@@ -1055,6 +1059,14 @@ function bindEvents() {
 
   document.querySelectorAll('[data-close]').forEach(button => {
     button.addEventListener('click', () => closeDialog($(button.dataset.close)));
+  });
+  // The Escape key closes a window the same way as its Close button.
+  document.querySelectorAll('dialog').forEach(dialog => {
+    dialog.addEventListener('cancel', event => {
+      if (event.target !== dialog) return;
+      event.preventDefault();
+      closeDialog(dialog);
+    });
   });
 
   $('exportJsonButton').addEventListener('click', () => enqueue(async () => {

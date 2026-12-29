@@ -14,6 +14,8 @@ import {
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getSosStepState, getRingSmokeState, getStoryPeriod, buildStoryCards, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs } from '../js/grouping.js';
+import * as motion from '../js/animations.js';
+import { closeDialog } from '../js/settings.js';
 import {
   applyEditReplacedPod, applyEditLegacyPod, applyEditPodPurchase, applyDeletePodPurchase, applyRemovePodReplacement,
   applyUndoLastPuff, applyDeletePuffEvent, applyDeleteGroupPuffEvents, applyEditPuffEvent
@@ -499,7 +501,9 @@ assert.match(undoHandlerMatch[0], /announceSr\('Puff undone'\)/, 'undo handler m
 const uiJs = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
 const popUndoFnMatch = uiJs.match(/export function popUndoRingEmoji\(\)[\s\S]*?\n\}/);
 assert.ok(popUndoFnMatch, 'popUndoRingEmoji must be exported from ui.js');
-assert.doesNotMatch(popUndoFnMatch[0], /launchSmokeBurst|triggerRingPulse/, 'undo emoji burst must not emit smoke');
+const popUndoSharedMatch = uiJs.match(/function popUndoEmoji\(stage\)[\s\S]*?\n\}/);
+assert.ok(popUndoSharedMatch, 'ring and bottle share one undo emoji helper');
+assert.doesNotMatch(popUndoFnMatch[0] + popUndoSharedMatch[0], /launchSmokeBurst|triggerRingPulse/, 'undo emoji burst must not emit smoke');
 assert.match(uiJs, /chip\.hidden = true;/, 'renderDailyRing must hide limitChipButton when unset');
 assert.match(uiJs, /\$\('limitCaption'\)\.hidden = true;/, 'renderDailyRing must hide limitCaption when unset');
 
@@ -941,5 +945,80 @@ assert.match(css, /\.toast\s*\{[^}]*width:\s*max-content/);
 assert.match(uiJs, /UNDO_TOAST_MS = 8000/);
 assert.match(appJs, /control\.hasAttribute\('data-pod-undo'\)[^\n]*\n\s*triggerHaptic\('undo'/, '[4] every new Undo button uses the undo haptic');
 assert.match(puffEngineJs, /export async function removePodReplacement\(podId\) \{\s*try \{ await saveSnapshot\(/, '[4] a snapshot is saved first');
+
+// v1.9.10 [7] Every new effect respects prefers-reduced-motion, and windows close immediately.
+let reducedMotion = true;
+let played = 0;
+globalThis.window = {
+  matchMedia: query => ({ matches: query.includes('prefers-reduced-motion') && reducedMotion }),
+  setTimeout: () => 0
+};
+const makeMotionNode = (attrs = {}) => ({
+  style: {}, dataset: {}, textContent: 'old', offsetTop: 0, removed: false,
+  classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+  getAttribute: name => attrs[name] ?? '0',
+  matches: () => false,
+  querySelectorAll: () => [],
+  get firstElementChild() { return makeMotionNode(); },
+  append() { throw new Error('nothing may be added to the page under reduced motion'); },
+  insertBefore() { throw new Error('nothing may be added to the page under reduced motion'); },
+  remove() { this.removed = true; },
+  animate() { played += 1; return { cancel() {} }; }
+});
+const effectCalls = {
+  animateDialogOpen: () => motion.animateDialogOpen(makeMotionNode()),
+  spinUndoGlyph: () => motion.spinUndoGlyph(makeMotionNode()),
+  animateToastPop: () => motion.animateToastPop(makeMotionNode()),
+  moveLiquid: () => motion.moveLiquid(makeMotionNode(), makeMotionNode(), 10, 40),
+  growFromLeft: () => motion.growFromLeft([makeMotionNode()]),
+  growClockBars: () => motion.growClockBars([makeMotionNode({ x1: '5', y1: '6' })]),
+  popHeatmap: () => motion.popHeatmap([makeMotionNode()], 15),
+  popBadge: () => motion.popBadge(makeMotionNode()),
+  animateRowInsert: () => {
+    const row = makeMotionNode({ 'data-row': 'new' });
+    motion.animateRowInsert({ offsetTop: 0, querySelectorAll: () => [row] }, 'data-row', new Set(['new']), new Map());
+  }
+};
+for (const [name, run] of Object.entries(effectCalls)) {
+  played = 0;
+  reducedMotion = true;
+  run();
+  assert.equal(played, 0, `[7] ${name} must not animate under prefers-reduced-motion`);
+  reducedMotion = false;
+  run();
+  assert.ok(played > 0, `[7] ${name} must animate otherwise`);
+}
+reducedMotion = true;
+played = 0;
+motion.launchBubbles(makeMotionNode(), 20);
+motion.slideRowOut(makeMotionNode(), makeMotionNode(), 48, null);
+assert.equal(motion.captureRowTops({ querySelectorAll() { throw new Error('no layout reads under reduced motion'); } }, 'data-row').size, 0);
+motion.revealOnScroll(new Map([[makeMotionNode(), () => { throw new Error('must not play'); }]]))();
+const reducedLine = makeMotionNode();
+motion.runToastCountdown(reducedLine, 8000);
+assert.equal(reducedLine.removed, true, '[7] the countdown line is left out under reduced motion');
+const reducedPill = makeMotionNode();
+motion.flipText(reducedPill, 'Pod 5');
+assert.equal(reducedPill.textContent, 'Pod 5', '[7] the pill changes at once under reduced motion');
+assert.equal(played, 0);
+
+const calls = [];
+const fakeDialog = { ...makeMotionNode(), open: true, close() { this.open = false; calls.push('close'); } };
+closeDialog(fakeDialog);
+assert.equal(fakeDialog.open, false, '[7] closeDialog closes the window immediately');
+reducedMotion = false;
+fakeDialog.open = true;
+globalThis.document = { createElement() { calls.push('copy'); throw new Error('stop here'); } };
+assert.throws(() => closeDialog(fakeDialog), /stop here/);
+assert.equal(fakeDialog.open, false, '[7] the window closes before its copy is made, whatever the copy does');
+assert.deepEqual(calls, ['close', 'close', 'copy']);
+delete globalThis.document;
+delete globalThis.window;
+
+assert.match(uiJs, /const animate = previousGroupCounts !== null && !\$\('screenHistory'\)\.hidden;/, '[7] lists check the hidden attribute');
+const renderAppFn = uiJs.slice(uiJs.indexOf('export function renderApp('), uiJs.indexOf('export function fillPodCost('));
+assert.doesNotMatch(renderAppFn, /offsetParent|getBoundingClientRect|playScreenIntro|playPodChange/, '[7] redraws neither measure layout nor replay effects');
+assert.match(appJs, /if \(changed\) playScreenIntro\(valid\);/, '[7] screen effects play only when the screen changes');
+assert.doesNotMatch(css, /\.pod-bottle-(?:liquid|surface)\s*\{[^}]*transition/, '[7] the liquid moves by transform only');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

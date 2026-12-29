@@ -50,6 +50,12 @@ export function getCurrentPodPuffs(state) {
   return (active?.basePuffs ?? 0) + state.events.reduce((sum, event) => sum + (event.podId === state.activePodId ? 1 : 0), 0);
 }
 
+export function formatPodHeadline(left, capacity) {
+  return left >= 0
+    ? `About ${left.toLocaleString()} left`
+    : `${Math.abs(left).toLocaleString()} over your usual ${capacity.toLocaleString()}`;
+}
+
 export function getPodLevelSummary(state, now = new Date(), dailyTotalsMap = null) {
   const used = getCurrentPodPuffs(state);
   const capacity = Math.max(1, Number.isSafeInteger(state.settings?.puffsPerPod) && state.settings.puffsPerPod > 0 ? state.settings.puffsPerPod : 200);
@@ -74,9 +80,7 @@ export function getPodLevelSummary(state, now = new Date(), dailyTotalsMap = nul
     ? Math.max(1, Math.round(left / avgDaily))
     : null;
 
-  const headline = left >= 0
-    ? `About ${left.toLocaleString()} left`
-    : `${Math.abs(left).toLocaleString()} over your usual ${capacity.toLocaleString()}`;
+  const headline = formatPodHeadline(left, capacity);
   const sub = `${used.toLocaleString()} of about ${capacity.toLocaleString()} puffs used.`;
   const daysText = daysLeft !== null
     ? `Lasts roughly ${daysLeft.toLocaleString()} more ${daysLeft === 1 ? 'day' : 'days'}.`
