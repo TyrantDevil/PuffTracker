@@ -558,6 +558,14 @@ assert.doesNotMatch(todayCellRule[1], /outline/, '[2] today cell must not use an
 assert.match(css, /\.heatmap-cell\s*\{[^}]*border-radius:\s*50%/, '[2] heat-map cells must be true circles');
 assert.match(css, /\.heatmap-container\s*\{[^}]*overflow-x:\s*clip/, '[2] heat map must keep overflow-x: clip');
 
+// v1.9.10 [3] The frosted strip starts hidden and only fades in after 2px of scrolling.
+assert.match(html, /class="status-bar-frost" aria-hidden="true"/, '[3] strip must not start with the scrolled class');
+assert.match(css, /\.status-bar-frost\s*\{[^}]*opacity:\s*0;/, '[3] strip must start hidden');
+assert.match(css, /\.status-bar-frost\.is-scrolled\s*\{[^}]*opacity:\s*1/);
+assert.match(appJs, /classList\.toggle\('is-scrolled', window\.scrollY > 2\)/);
+assert.match(appJs, /addEventListener\('scroll', update, \{ passive: true \}\)/, '[3] scroll listener must be passive');
+assert.match(css, /\nh1\s*\{[^}]*transform:\s*translateY\(-0\.02em\)/, '[3] title offset must be -0.02em');
+
 // Sync helpers: HTTPS enforcement, active-pod-at-timestamp assignment, and tombstone handling.
 assert.equal(normalizeSyncUrl('https://my-worker.example.workers.dev/'), 'https://my-worker.example.workers.dev');
 assert.equal(normalizeSyncUrl(''), '');

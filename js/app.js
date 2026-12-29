@@ -167,6 +167,14 @@ function bindViewportAndZoomGuards() {
   window.addEventListener('orientationchange', () => window.setTimeout(updateViewportVars, 180));
 }
 
+function bindStatusBarFrost() {
+  const frost = document.querySelector('.status-bar-frost');
+  if (!frost) return;
+  const update = () => frost.classList.toggle('is-scrolled', window.scrollY > 2);
+  update();
+  window.addEventListener('scroll', update, { passive: true });
+}
+
 function updateConnectionStatus() {
   const status = $('connectionStatus');
   const offline = !navigator.onLine;
@@ -1117,6 +1125,7 @@ function applyWaitingUpdate() {
 
 async function boot() {
   bindViewportAndZoomGuards();
+  bindStatusBarFrost();
   bindEvents();
   bindNavigation();
   initHaptics();
