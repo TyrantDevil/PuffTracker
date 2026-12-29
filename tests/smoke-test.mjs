@@ -9,7 +9,7 @@ import {
   formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime,
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary
 } from '../js/statistics.js';
-import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
+import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
 import {
@@ -204,6 +204,21 @@ assert.equal(countDaysOverLimit([{ total: 10, hasData: true }, { total: 27, hasD
 assert.equal(countDaysOverLimit([{ total: 30, hasData: true }], null), 0);
 assert.deepEqual(formatPeriodDeltaCopy({ mode: '7d', previousHasData: true, previousTotal: 160, currentTotal: 135, delta: -25, deltaPercent: -16 }), { text: '16% fewer than last week', tone: 'down' });
 assert.deepEqual(formatPeriodDeltaCopy({ mode: '30d', previousHasData: true, previousTotal: 500, currentTotal: 560, delta: 60, deltaPercent: 12 }), { text: '12% more than prior 30 days', tone: 'up' });
+
+// [4] 15-week heat map helper (with limit and without limit 4-shade mode).
+const hmLimit = getHeatmapSeries(streakState, { weeks: 15, now: new Date(2026, 11, 26), limit: 15 });
+assert.equal(hmLimit.cells.length, 105);
+assert.equal(hmLimit.hasLimit, true);
+assert.equal(hmLimit.cells.find(c => c.date === '2026-12-23').level, 'close', '15/15 is 100% -> close');
+assert.equal(hmLimit.cells.find(c => c.date === '2026-12-24').level, 'under', '10/15 is 67% -> under');
+assert.equal(hmLimit.cells.find(c => c.date === '2026-12-22').level, 'nodata', 'before first record -> nodata');
+assert.equal(hmLimit.cells.find(c => c.date === '2026-12-26').isToday, true);
+const hmOver = getHeatmapSeries(streakState, { weeks: 15, now: new Date(2026, 11, 26), limit: 10 });
+assert.equal(hmOver.cells.find(c => c.date === '2026-12-23').level, 'over', '15/10 -> over');
+const hmNoLimit = getHeatmapSeries(streakState, { weeks: 15, now: new Date(2026, 11, 26), limit: null });
+assert.equal(hmNoLimit.hasLimit, false);
+assert.equal(hmNoLimit.cells.find(c => c.date === '2026-12-23').level, 'shade-3');
+assert.equal(hmNoLimit.cells.find(c => c.date === '2026-12-25').level, 'shade-0');
 assert.equal(getFirstRecordDate(streakState), '2026-12-23');
 assert.equal(comp.currentSeries.find(item => item.date === '2026-12-22').hasData, false, 'days before first record must show no data');
 assert.equal(comp.currentSeries.find(item => item.date === '2026-12-23').hasData, true);

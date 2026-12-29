@@ -815,6 +815,18 @@ function bindEvents() {
     }
   });
 
+  // Single delegated handler for all 105 heat-map cells (no per-cell haptic overlays).
+  $('heatmapGrid').addEventListener('click', event => {
+    const cell = event.target.closest?.('[data-heatmap-date]');
+    if (!cell || !currentState) return;
+    const dateKey = cell.dataset.heatmapDate;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+    renderDayDetail(currentState, dateKey);
+    showDialog($('dayDetailDialog'));
+    enhanceHapticControls($('dayDetailDialog'));
+    triggerHaptic('light', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn() });
+  });
+
   const parseGroupIds = raw => {
     try {
       const parsed = JSON.parse(raw);

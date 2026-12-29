@@ -333,3 +333,85 @@ export function renderHourlyChart(container, hours) {
   });
   container.append(svg);
 }
+
+export function renderHeatmapChart(gridContainer, legendContainer, heatmap) {
+  gridContainer.replaceChildren();
+  if (legendContainer) legendContainer.replaceChildren();
+  if (!heatmap || !Array.isArray(heatmap.cells)) return;
+
+  const weekdaysFull = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const weekdaysAxis = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
+
+  const monthRow = document.createElement('div');
+  monthRow.className = 'heatmap-months';
+  monthRow.setAttribute('aria-hidden', 'true');
+  monthRow.append(document.createElement('span'));
+  let lastShownWeek = -3;
+  for (const mh of heatmap.monthHeaders) {
+    const lbl = document.createElement('span');
+    lbl.className = 'heatmap-month-label';
+    if (mh.label && (mh.week - lastShownWeek) >= 3) {
+      lbl.textContent = mh.label;
+      lastShownWeek = mh.week;
+    }
+    monthRow.append(lbl);
+  }
+  gridContainer.append(monthRow);
+
+  const body = document.createElement('div');
+  body.className = 'heatmap-body';
+  for (let r = 0; r < 7; r += 1) {
+    const axis = document.createElement('span');
+    axis.className = 'heatmap-day-label';
+    axis.setAttribute('aria-hidden', 'true');
+    axis.textContent = weekdaysAxis[r];
+    body.append(axis);
+    for (let w = 0; w < heatmap.weeks; w += 1) {
+      const cell = heatmap.cells[w * 7 + r];
+      if (!cell || cell.isFuture) {
+        const spacer = document.createElement('span');
+        spacer.className = 'heatmap-cell is-future';
+        spacer.setAttribute('aria-hidden', 'true');
+        body.append(spacer);
+        continue;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `heatmap-cell haptic-no-wrap is-${cell.level}${cell.isToday ? ' is-today' : ''}`;
+      btn.dataset.heatmapDate = cell.date;
+      const statusText = !cell.hasData
+        ? 'no data'
+        : (heatmap.hasLimit
+          ? `${cell.total} ${cell.total === 1 ? 'puff' : 'puffs'} (${cell.level === 'over' ? 'over limit' : (cell.level === 'close' ? 'close to limit' : 'under limit')})`
+          : `${cell.total} ${cell.total === 1 ? 'puff' : 'puffs'}`);
+      btn.setAttribute('aria-label', `${weekdaysFull[r]} ${cell.date}: ${statusText}${cell.isToday ? ', today' : ''}`);
+      body.append(btn);
+    }
+  }
+  gridContainer.append(body);
+
+  if (legendContainer) {
+    if (heatmap.hasLimit) {
+      for (const [cls, text] of [['is-under', 'Under limit'], ['is-close', 'Close'], ['is-over', 'Over']]) {
+        const item = document.createElement('span');
+        item.className = 'heatmap-legend-item';
+        const sw = document.createElement('span');
+        sw.className = `heatmap-swatch ${cls}`;
+        item.append(sw, document.createTextNode(text));
+        legendContainer.append(item);
+      }
+    } else {
+      const less = document.createElement('span');
+      less.textContent = 'Less';
+      legendContainer.append(less);
+      for (const cls of ['is-shade-0', 'is-shade-1', 'is-shade-2', 'is-shade-3']) {
+        const sw = document.createElement('span');
+        sw.className = `heatmap-swatch ${cls}`;
+        legendContainer.append(sw);
+      }
+      const more = document.createElement('span');
+      more.textContent = 'More';
+      legendContainer.append(more);
+    }
+  }
+}

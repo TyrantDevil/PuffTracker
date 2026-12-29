@@ -6,11 +6,11 @@ import {
   getPodHistoryRows, getPodHistorySummary,
   buildDailyTotalsMap, sliceGroupsByRecentDays
 } from './statistics.js';
-import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart } from './charts.js';
+import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart } from './charts.js';
 import { localDateKey } from './database.js';
 import {
   getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
-  countDaysOverLimit, formatPeriodDeltaCopy,
+  countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries,
   getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges, getMonthRecap
 } from './features.js';
 import { enhanceHapticControls, syncHapticOverlays } from './haptics.js';
@@ -712,6 +712,15 @@ function renderTrends(state, forceAnimate = false) {
       }
     }
     if (changed) sweepBars(chartContainer);
+  }
+
+  const heatmapGrid = $('heatmapGrid');
+  if (heatmapGrid) {
+    const heatmap = getHeatmapSeries(state, { weeks: 15, now: new Date(), dailyTotalsMap: cachedDailyTotalsMap, limit });
+    renderHeatmapChart(heatmapGrid, $('heatmapLegend'), heatmap);
+    if ($('heatmapMeta')) {
+      $('heatmapMeta').textContent = heatmap.hasLimit ? `Limit ${heatmap.limit}` : 'Daily puffs';
+    }
   }
 }
 

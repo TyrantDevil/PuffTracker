@@ -2,7 +2,7 @@
 // week/month period comparisons, hourly day breakdowns, and rough-guess nicotine estimates.
 
 import { localDateKey } from './database.js';
-import { countPuffs, buildDailyTotalsMap, getDailySeries, getFirstRecordDate, getSavedJarSummary, getSpendSummary, FULL_MONTH_NAMES, formatShortDate } from './statistics.js';
+import { countPuffs, buildDailyTotalsMap, getDailySeries, getFirstRecordDate, getSavedJarSummary, getSpendSummary, FULL_MONTH_NAMES, SHORT_MONTH_NAMES, formatShortDate } from './statistics.js';
 
 export const MOOD_TAGS = ['Stress', 'Bored', 'Social', 'Habit', 'After meal', 'Driving', 'Other'];
 
@@ -164,6 +164,73 @@ export function formatPeriodDeltaCopy(comp) {
     return { text: `${comp.deltaPercent}% more than ${periodLabel}`, tone: 'up' };
   }
   return { text: `Same as ${periodLabel}`, tone: 'neutral' };
+}
+
+export function getHeatmapSeries(state, { weeks = 15, now = new Date(), dailyTotalsMap = null, limit = undefined } = {}) {
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
+  const firstDate = getFirstRecordDate(state);
+  const effectiveLimit = limit === undefined ? getEffectiveDailyLimit(state, now).limit : limit;
+  const hasLimit = effectiveLimit !== null && Number.isFinite(effectiveLimit) && effectiveLimit > 0;
+  const todayKey = localDateKey(now);
+  const todayDowMon = (now.getDay() + 6) % 7; // Mon=0..Sun=6
+  const startOffsetDays = todayDowMon + (weeks - 1) * 7;
+  const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - startOffsetDays);
+
+  const cells = [];
+  let maxCount = 0;
+  for (let w = 0; w < weeks; w += 1) {
+    for (let r = 0; r < 7; r += 1) {
+      const dt = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + w * 7 + r);
+      const dateKey = localDateKey(dt);
+      const isFuture = dateKey > todayKey;
+      const isToday = dateKey === todayKey;
+      const hasData = !isFuture && Boolean(firstDate && dateKey >= firstDate);
+      const total = hasData ? (map.get(dateKey) ?? 0) : 0;
+      if (hasData && total > maxCount) maxCount = total;
+      cells.push({
+        week: w,
+        row: r,
+        date: dateKey,
+        month: dt.getMonth(),
+        year: dt.getFullYear(),
+        monthLabel: SHORT_MONTH_NAMES[dt.getMonth()],
+        total,
+        hasData,
+        isFuture,
+        isToday,
+        level: isFuture ? 'future' : (!hasData ? 'nodata' : 'pending')
+      });
+    }
+  }
+
+  for (const cell of cells) {
+    if (cell.isFuture || !cell.hasData) continue;
+    if (hasLimit) {
+      if (cell.total > effectiveLimit) cell.level = 'over';
+      else if (cell.total >= effectiveLimit * 0.75) cell.level = 'close';
+      else cell.level = 'under';
+    } else {
+      if (cell.total === 0 || maxCount === 0) cell.level = 'shade-0';
+      else if (cell.total / maxCount <= 0.33) cell.level = 'shade-1';
+      else if (cell.total / maxCount <= 0.66) cell.level = 'shade-2';
+      else cell.level = 'shade-3';
+    }
+  }
+
+  const monthHeaders = [];
+  let prevMonthKey = null;
+  for (let w = 0; w < weeks; w += 1) {
+    const monCell = cells[w * 7];
+    const mk = `${monCell.year}-${monCell.month}`;
+    if (mk !== prevMonthKey) {
+      monthHeaders.push({ week: w, label: monCell.monthLabel });
+      prevMonthKey = mk;
+    } else {
+      monthHeaders.push({ week: w, label: '' });
+    }
+  }
+
+  return { weeks, hasLimit, limit: hasLimit ? effectiveLimit : null, maxCount, monthHeaders, cells };
 }
 
 export function getMonthRecap(state, now = new Date(), dailyTotalsMap = null) {
