@@ -50,6 +50,41 @@ export function getCurrentPodPuffs(state) {
   return (active?.basePuffs ?? 0) + state.events.reduce((sum, event) => sum + (event.podId === state.activePodId ? 1 : 0), 0);
 }
 
+export function getPodLevelSummary(state, now = new Date(), dailyTotalsMap = null) {
+  const used = getCurrentPodPuffs(state);
+  const capacity = Math.max(1, Number.isSafeInteger(state.settings?.puffsPerPod) && state.settings.puffsPerPod > 0 ? state.settings.puffsPerPod : 200);
+  const left = capacity - used;
+  const remainingRatio = Math.max(0, Math.min(1, left / capacity));
+  const tone = remainingRatio > 0.4 ? 'green' : (remainingRatio >= 0.15 ? 'gold' : 'red');
+
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
+  const firstDate = getFirstRecordDate(state);
+  let finishedSum = 0;
+  let finishedDays = 0;
+  for (let offset = 1; offset <= 7; offset += 1) {
+    const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+    const key = localDateKey(dt);
+    if (firstDate && key >= firstDate) {
+      finishedDays += 1;
+      finishedSum += map.get(key) ?? 0;
+    }
+  }
+  const avgDaily = finishedDays > 0 ? finishedSum / finishedDays : 0;
+  const daysLeft = left > 0 && finishedDays > 0 && avgDaily > 0
+    ? Math.max(1, Math.round(left / avgDaily))
+    : null;
+
+  const headline = left >= 0
+    ? `About ${left.toLocaleString()} left`
+    : `${Math.abs(left).toLocaleString()} over your usual ${capacity.toLocaleString()}`;
+  const sub = `${used.toLocaleString()} of about ${capacity.toLocaleString()} puffs used.`;
+  const daysText = daysLeft !== null
+    ? `Lasts roughly ${daysLeft.toLocaleString()} more ${daysLeft === 1 ? 'day' : 'days'}.`
+    : '';
+
+  return { used, capacity, left, remainingRatio, tone, avgDaily, daysLeft, headline, sub, daysText };
+}
+
 export function getCounts(state, dailyTotalsMap = null) {
   return {
     today: countPuffs(state, localDateKey(), dailyTotalsMap),

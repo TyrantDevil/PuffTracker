@@ -398,12 +398,46 @@
       <div class="app-screen" data-screen="history" id="screenHistory" hidden>
         <section id="history" class="section-block section-first">
           <div class="section-heading"><div><h2><span aria-hidden="true">📦 </span>Pod Management</h2></div><span id="currentPodLabel" class="section-meta">Pod 1</span></div>
-          <div class="panel pod-panel">
-            <div class="pod-summary"><div><span class="muted-copy">Current pod usage</span><strong id="podUsageLarge" class="rounded-num">0 💨 puffs</strong></div><div class="pod-symbol" aria-hidden="true">💨</div></div>
-            <div class="haptic-wrap haptic-wrap-full">
-              <button id="changePodButton" class="secondary-button" type="button">Record pod replacement <span aria-hidden="true">→</span></button>
-              <input id="hapticSwitchPod" class="haptic-switch-input" type="checkbox" switch tabindex="-1" aria-hidden="true">
-              <label class="haptic-overlay" for="hapticSwitchPod" data-haptic-for="changePodButton" aria-hidden="true"></label>
+          <div class="panel pod-panel pod-bottle-panel">
+            <div class="pod-bottle-layout">
+              <div class="pod-bottle-visual" aria-hidden="true">
+                <svg id="podBottleSvg" class="pod-bottle-svg is-green" viewBox="0 0 80 112">
+                  <defs>
+                    <clipPath id="podBottleClip">
+                      <path d="M24 22 L56 22 Q68 24 68 38 L68 92 Q68 106 54 106 L26 106 Q12 106 12 92 L12 38 Q12 24 24 22 Z"/>
+                    </clipPath>
+                    <linearGradient id="podLiquidGreen" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stop-color="#7CF5C8"/>
+                      <stop offset="100%" stop-color="#3DB590"/>
+                    </linearGradient>
+                    <linearGradient id="podLiquidGold" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stop-color="#FFE082"/>
+                      <stop offset="100%" stop-color="#D99B29"/>
+                    </linearGradient>
+                    <linearGradient id="podLiquidRed" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stop-color="#FF9A9A"/>
+                      <stop offset="100%" stop-color="#D94B57"/>
+                    </linearGradient>
+                  </defs>
+                  <g clip-path="url(#podBottleClip)">
+                    <rect id="podBottleLiquid" x="10" y="64" width="60" height="44" fill="url(#podLiquidGreen)" class="pod-bottle-liquid"/>
+                    <ellipse id="podBottleSurface" cx="40" cy="64" rx="30" ry="4" fill="rgba(255,255,255,0.22)" class="pod-bottle-surface"/>
+                  </g>
+                  <rect x="28" y="6" width="24" height="14" rx="4" class="pod-bottle-cap"/>
+                  <path d="M24 22 L56 22 Q68 24 68 38 L68 92 Q68 106 54 106 L26 106 Q12 106 12 92 L12 38 Q12 24 24 22 Z" class="pod-bottle-glass"/>
+                  <path d="M21 36 L21 90" class="jar-sheen"/>
+                </svg>
+              </div>
+              <div class="pod-bottle-info">
+                <strong id="podUsageLarge" class="pod-bottle-headline rounded-num">—</strong>
+                <span id="podBottleSub" class="pod-bottle-sub">0 of about 200 puffs used.</span>
+                <span id="podBottleDays" class="pod-bottle-days" hidden></span>
+                <div class="haptic-wrap haptic-wrap-full pod-replace-wrap">
+                  <button id="changePodButton" class="secondary-button pod-replace-btn" type="button">Replace pod</button>
+                  <input id="hapticSwitchPod" class="haptic-switch-input" type="checkbox" switch tabindex="-1" aria-hidden="true">
+                  <label class="haptic-overlay" for="hapticSwitchPod" data-haptic-for="changePodButton" aria-hidden="true"></label>
+                </div>
+              </div>
             </div>
           </div>
         </section>

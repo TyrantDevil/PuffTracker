@@ -4,7 +4,7 @@ import {
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
   getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, formatClockTime, formatShortDate, formatFriendlyDayLabel,
   formatFriendlyDateTime, formatEventSectionHeader, formatRelativeBackupTime, datetimeLocalValue,
-  getPodHistoryRows, getPodHistorySummary,
+  getPodHistoryRows, getPodHistorySummary, getPodLevelSummary,
   buildDailyTotalsMap, sliceGroupsByRecentDays
 } from './statistics.js';
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart, renderPeakHoursClock } from './charts.js';
@@ -956,7 +956,32 @@ export function renderApp(state) {
   $('lastPuffFoot').textContent = lastEvent ? formatFriendlyDateTime(lastEvent.timestamp) : 'No timestamped events yet';
   $('undoButton').disabled = state.events.length === 0;
   $('currentPodLabel').textContent = `Pod ${activePod?.number ?? counts.podsUsed}`;
-  $('podUsageLarge').textContent = `${counts.currentPod.toLocaleString()} 💨 ${counts.currentPod === 1 ? 'puff' : 'puffs'}`;
+  const podLevel = getPodLevelSummary(state, new Date(), cachedDailyTotalsMap);
+  const headlineEl = $('podUsageLarge');
+  headlineEl.textContent = podLevel.headline;
+  headlineEl.classList.toggle('is-red', podLevel.tone === 'red');
+  headlineEl.classList.toggle('is-gold', podLevel.tone === 'gold');
+  if ($('podBottleSub')) $('podBottleSub').textContent = podLevel.sub;
+  const daysEl = $('podBottleDays');
+  if (daysEl) {
+    daysEl.textContent = podLevel.daysText;
+    daysEl.hidden = !podLevel.daysText;
+  }
+  const liquid = $('podBottleLiquid');
+  const surface = $('podBottleSurface');
+  const bottleSvg = $('podBottleSvg');
+  if (liquid && surface && bottleSvg) {
+    const fillH = Math.round(podLevel.remainingRatio * 82);
+    const topY = 106 - fillH;
+    const gradId = podLevel.tone === 'green' ? 'url(#podLiquidGreen)' : (podLevel.tone === 'gold' ? 'url(#podLiquidGold)' : 'url(#podLiquidRed)');
+    liquid.setAttribute('y', String(topY));
+    liquid.setAttribute('height', String(fillH));
+    liquid.setAttribute('fill', gradId);
+    surface.setAttribute('cy', String(topY));
+    surface.setAttribute('opacity', fillH > 4 ? '1' : '0');
+    bottleSvg.classList.remove('is-green', 'is-gold', 'is-red');
+    bottleSvg.classList.add(`is-${podLevel.tone}`);
+  }
 
   renderDailyRing(state, counts.today);
   renderQuitPlan(state);

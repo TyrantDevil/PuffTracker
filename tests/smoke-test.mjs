@@ -8,7 +8,7 @@ import {
   formatPodReplacedDate, formatLastPuffLabel, formatRupees, formatRupeesInput,
   formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime,
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary,
-  getHourlyCounts, formatHourShort, getTriggerBreakdown
+  getHourlyCounts, formatHourShort, getTriggerBreakdown, getPodLevelSummary
 } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
@@ -407,6 +407,28 @@ assert.equal(triggers.items.length, 4);
 assert.equal(triggers.items[0].mood, 'Habit');
 assert.equal(triggers.items[0].percent, 33);
 assert.equal(getTriggerBreakdown(createDefaultState()).items.length, 0);
+
+// [5] Pod level bottle summary: green >40%, gold 15-40%, red <15%, past zero, and days-left guard.
+const bottleState = createDefaultState();
+bottleState.settings.puffsPerPod = 260;
+bottleState.pods[0].basePuffs = 168;
+bottleState.legacy.dailyTotals = { '2026-12-27': 18, '2026-12-28': 18 };
+const lvlGreen = getPodLevelSummary(bottleState, new Date(2026, 11, 29), buildDailyTotalsMap(bottleState));
+assert.equal(lvlGreen.left, 92);
+assert.equal(lvlGreen.tone, 'gold', '92/260 = 35.4% -> gold (15-40%)');
+assert.equal(lvlGreen.headline, 'About 92 left');
+assert.equal(lvlGreen.sub, '168 of about 260 puffs used.');
+assert.equal(lvlGreen.daysText, 'Lasts roughly 5 more days.');
+bottleState.pods[0].basePuffs = 100;
+assert.equal(getPodLevelSummary(bottleState, new Date(2026, 11, 29)).tone, 'green', '160/260 = 61.5% -> green');
+bottleState.pods[0].basePuffs = 240;
+assert.equal(getPodLevelSummary(bottleState, new Date(2026, 11, 29)).tone, 'red', '20/260 = 7.7% -> red');
+bottleState.pods[0].basePuffs = 272;
+const lvlOver = getPodLevelSummary(bottleState, new Date(2026, 11, 29));
+assert.equal(lvlOver.headline, '12 over your usual 260');
+assert.equal(lvlOver.daysText, '', 'hide days-left when past zero');
+const noHistoryPod = createDefaultState();
+assert.equal(getPodLevelSummary(noHistoryPod, new Date(2026, 11, 29)).daysText, '', 'hide days-left with insufficient data');
 assert.match(html, /id="limitChipButton"[^>]*\bhidden\b/, 'limitChipButton must be hidden initially when limit is unset');
 assert.match(html, /id="limitCaption"[^>]*\bhidden\b/, 'limitCaption must be hidden initially when limit is unset');
 assert.doesNotMatch(html, /id="ringStatusButton"[^>]*\bhidden\b/, 'ringStatusButton must remain visible when limit is unset');

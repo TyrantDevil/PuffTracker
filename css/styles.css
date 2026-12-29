@@ -733,6 +733,27 @@ h1 {
 
 /* Pod Management, Puff Entries (latest 3 + Maximize), History & Backup */
 .pod-panel { padding: 17px; }
+.pod-bottle-layout {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.pod-bottle-visual { width: 78px; height: 112px; display: grid; place-items: center; }
+.pod-bottle-svg { width: 78px; height: 112px; overflow: visible; }
+.pod-bottle-cap { fill: #5E4E86; stroke: var(--border-strong); stroke-width: 1.5; }
+.pod-bottle-glass { fill: rgba(255, 255, 255, 0.04); stroke: rgba(220, 213, 244, 0.45); stroke-width: 2; }
+.pod-bottle-liquid { transition: y .45s cubic-bezier(.22, .88, .28, 1), height .45s cubic-bezier(.22, .88, .28, 1); }
+.pod-bottle-surface { transition: cy .45s cubic-bezier(.22, .88, .28, 1); }
+.pod-bottle-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pod-bottle-headline { font-family: var(--font-rounded); font-size: clamp(22px, 6vw, 27px); font-weight: 850; line-height: 1.1; letter-spacing: -0.6px; color: var(--text); }
+.pod-bottle-headline.is-red { color: #FF9494; }
+.pod-bottle-headline.is-gold { color: var(--gold); }
+.pod-bottle-sub,
+.pod-bottle-days { font-size: 12px; line-height: 1.35; color: var(--muted); }
+.pod-bottle-days[hidden] { display: none; }
+.pod-replace-wrap { margin-top: 10px; }
+.pod-panel .pod-replace-btn { justify-content: center; text-align: center; min-height: 44px; font-size: 12.5px; }
 .pod-summary { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .pod-summary > div:first-child { display: flex; flex-direction: column; gap: 4px; }
 .pod-summary strong { font-size: 26px; font-weight: 840; letter-spacing: -0.6px; }
