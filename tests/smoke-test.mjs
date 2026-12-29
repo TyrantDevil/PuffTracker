@@ -13,7 +13,7 @@ import {
 } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getSosStepState, getRingSmokeState, getStoryPeriod, buildStoryCards, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
-import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
+import { groupPuffs } from '../js/grouping.js';
 import {
   applyEditReplacedPod, applyEditLegacyPod, applyEditPodPurchase, applyDeletePodPurchase, applyRemovePodReplacement,
   applyUndoLastPuff, applyDeletePuffEvent, applyDeleteGroupPuffEvents, applyEditPuffEvent
@@ -384,12 +384,12 @@ assert.equal(formatRupeesInput(4910), '49.10');
 const backupJs = readFileSync(new URL('../js/backup.js', import.meta.url), 'utf8');
 assert.match(backupJs, /amountPaise \/ 100\)\.toFixed\(2\)/, '[12] CSV export formatting must remain unchanged');
 
-// [11] Unified date/time style: Today/Yesterday with lowercase am/pm, 21 Dec (year only if not this year), relative backup.
+// [11] Unified date/time style: Today/Yesterday with capital AM/PM, 21 Dec (year only if not this year), relative backup.
 const dateNow = new Date(2026, 11, 29, 19, 0, 0);
-assert.equal(formatClockTime(new Date(2026, 11, 29, 18, 12, 0)), '6:12 pm');
-assert.equal(formatClockTime(new Date(2026, 11, 29, 0, 5, 0)), '12:05 am');
-assert.equal(formatFriendlyDateTime(new Date(2026, 11, 29, 18, 12, 0).toISOString(), dateNow), 'Today, 6:12 pm');
-assert.equal(formatFriendlyDateTime(new Date(2026, 11, 28, 21, 40, 0).toISOString(), dateNow), 'Yesterday, 9:40 pm');
+assert.equal(formatClockTime(new Date(2026, 11, 29, 18, 12, 0)), '6:12 PM');
+assert.equal(formatClockTime(new Date(2026, 11, 29, 0, 5, 0)), '12:05 AM');
+assert.equal(formatFriendlyDateTime(new Date(2026, 11, 29, 18, 12, 0).toISOString(), dateNow), 'Today, 6:12 PM');
+assert.equal(formatFriendlyDateTime(new Date(2026, 11, 28, 21, 40, 0).toISOString(), dateNow), 'Yesterday, 9:40 PM');
 assert.equal(formatFriendlyDateTime(new Date(2026, 11, 21, 14, 0, 0).toISOString(), dateNow), '21 Dec');
 assert.equal(formatFriendlyDateTime(new Date(2025, 11, 21, 14, 0, 0).toISOString(), dateNow), '21 Dec 2025');
 assert.equal(formatShortDate('2026-12-21', dateNow), '21 Dec');
@@ -448,9 +448,9 @@ const hourly24 = getHourlyCounts(clockState);
 assert.equal(hourly24.hours.length, 24);
 assert.equal(hourly24.peakHour, 21);
 assert.equal(hourly24.peakCount, 3);
-assert.equal(formatHourShort(21), '9 pm');
-assert.equal(formatHourShort(0), '12 am');
-assert.equal(formatHourShort(12), '12 pm');
+assert.equal(formatHourShort(21), '9 PM');
+assert.equal(formatHourShort(0), '12 AM');
+assert.equal(formatHourShort(12), '12 PM');
 assert.ok(getPeakHours(clockState).length <= 3, '[9] getPeakHours must keep returning top 3');
 const triggers = getTriggerBreakdown(clockState, 4);
 assert.equal(triggers.taggedTotal, 6);
@@ -672,7 +672,18 @@ assert.deepEqual(burstGroups[1].eventIds, ['e-00', 'e-20', 'e-40', 'e-59']);
 assert.equal(burstGroups[1].podNumber, 1);
 assert.equal(burstGroups[1].sharedMood, 'Stress');
 assert.equal(burstGroups[1].sharedNote, 'Same note');
-assert.match(formatGroupTimeRange(burstGroups[1].oldestTimestamp, burstGroups[1].newestTimestamp), /–/, 'range formatting uses en-dash');
+// v1.9.10 [5] Rows show one time without seconds (the first puff of the group), then the count.
+assert.equal(burstGroups[1].oldestTimestamp, '2026-12-28T10:07:05.000Z', '[5] a group is timed by its first puff');
+assert.match(formatClockTime(burstGroups[1].oldestTimestamp), /^\d{1,2}:\d{2} (AM|PM)$/, '[5] time has no seconds and no range');
+const eventRowFn = uiJs.match(/function buildEventRow\(group\) \{[\s\S]*?\n\}/)?.[0] ?? '';
+assert.match(eventRowFn, /formatClockTime\(group\.oldestTimestamp\)/);
+assert.match(eventRowFn, /'event-count-badge' : 'event-count-single'/, '[5] groups keep the badge, single puffs show plain text');
+assert.match(eventRowFn, /group\.count === 1 \? 'puff' : 'puffs'/);
+assert.doesNotMatch(eventRowFn, /element\([^\n]*podLabel/, '[5] the pod is not shown in the row');
+assert.equal((eventRowFn.match(/aria-label'[^\n]*podLabel/g) ?? []).length, 2, '[5] the pod stays in both aria-labels');
+assert.match(chartsJs, /'12 AM'[\s\S]*'12 PM'/, '[5] clock labels use capitals');
+assert.doesNotMatch(readFileSync(new URL('../js/grouping.js', import.meta.url), 'utf8'), /formatGroup(?:Date)?TimeRange/, '[5] unused range helpers are deleted');
+assert.match(backupJs, /new Date\(event\.timestamp\)\.toLocaleTimeString\(\)/, '[5] CSV export keeps exact times');
 
 const splitByPodAndDay = [
   mkEv('p1-d1', 0, 'pod-1', '2026-12-28'),

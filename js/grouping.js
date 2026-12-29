@@ -3,55 +3,6 @@
 
 export const GROUP_WINDOW_MS = 60000;
 
-function extractDayPeriod(parts) {
-  const part = parts.find(item => item.type === 'dayPeriod');
-  return part ? part.value : '';
-}
-
-function stripDayPeriod(parts) {
-  let out = '';
-  for (let i = 0; i < parts.length; i += 1) {
-    if (parts[i].type === 'dayPeriod') {
-      out = out.trimEnd();
-      continue;
-    }
-    if (parts[i].type === 'literal' && parts[i + 1]?.type === 'dayPeriod') continue;
-    if (parts[i].type === 'literal' && parts[i - 1]?.type === 'dayPeriod') continue;
-    out += parts[i].value;
-  }
-  return out.trim();
-}
-
-export function formatGroupTimeRange(startISO, endISO) {
-  const startDate = new Date(startISO);
-  const endDate = new Date(endISO ?? startISO);
-  if (Number.isNaN(startDate.getTime())) return '—';
-  const formatter = new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-    second: '2-digit'
-  });
-  if (Number.isNaN(endDate.getTime()) || startDate.getTime() === endDate.getTime()) {
-    return formatter.format(startDate);
-  }
-  const startParts = formatter.formatToParts(startDate);
-  const endParts = formatter.formatToParts(endDate);
-  const startPeriod = extractDayPeriod(startParts);
-  const endPeriod = extractDayPeriod(endParts);
-  const endText = formatter.format(endDate);
-  if (startPeriod && endPeriod && startPeriod === endPeriod) {
-    return `${stripDayPeriod(startParts)}–${endText}`;
-  }
-  return `${formatter.format(startDate)}–${endText}`;
-}
-
-export function formatGroupDateTimeRange(startISO, endISO) {
-  const startDate = new Date(startISO);
-  if (Number.isNaN(startDate.getTime())) return '—';
-  const dateText = startDate.toLocaleDateString(undefined, { dateStyle: 'medium' });
-  return `${dateText} · ${formatGroupTimeRange(startISO, endISO)}`;
-}
-
 function buildGroup(items, podMap) {
   const oldest = items[0];
   const newest = items[items.length - 1];

@@ -976,8 +976,9 @@ h1 {
   min-width: 0;
   flex: 1 1 auto;
 }
-.event-row-time { font-size: 12px; font-weight: 750; color: var(--text); white-space: nowrap; }
-.event-row-pod { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.event-row-time { min-width: 62px; font-size: 12px; font-weight: 750; color: var(--text); white-space: nowrap; }
+/* 9px = the count badge's border and padding, so single and grouped counts line up. */
+.event-count-single { padding-left: 9px; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .event-row-right { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
 .event-count-badge {
   display: inline-flex;

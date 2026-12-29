@@ -160,7 +160,7 @@ export function getHourlyCounts(state) {
 
 export function formatHourShort(hour) {
   if (!Number.isInteger(hour) || hour < 0 || hour > 23) return '—';
-  const period = hour >= 12 ? 'pm' : 'am';
+  const period = hour >= 12 ? 'PM' : 'AM';
   const h12 = hour % 12 || 12;
   return `${h12} ${period}`;
 }
@@ -289,7 +289,7 @@ export function formatClockTime(isoOrDate) {
   const d = parseDateValue(isoOrDate);
   if (!d) return '—';
   const h24 = d.getHours();
-  const period = h24 >= 12 ? 'pm' : 'am';
+  const period = h24 >= 12 ? 'PM' : 'AM';
   const h12 = h24 % 12 || 12;
   const min = String(d.getMinutes()).padStart(2, '0');
   return `${h12}:${min} ${period}`;

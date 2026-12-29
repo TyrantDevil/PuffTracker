@@ -21,7 +21,7 @@ import {
   wobbleJar, animateCoinDrop, animateCoinsExitBurst, launchCoinRain,
   animateNewRows, launchConfetti
 } from './animations.js';
-import { groupPuffs, formatGroupTimeRange } from './grouping.js';
+import { groupPuffs } from './grouping.js';
 
 export const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -252,50 +252,27 @@ function renderPeakHours(state) {
   }
 }
 
-function buildEventRow(group, state) {
-  if (!group.isGroup) {
-    const event = group.events[0];
-    const pod = state.pods.find(item => item.id === event.podId);
-    const timeText = formatClockTime(event.timestamp);
-    const dayText = formatFriendlyDayLabel(event.localDate);
-    const podLabel = `Pod ${pod?.number ?? '—'}`;
-    const btn = element('button', 'event-row-btn list-row-btn');
-    btn.type = 'button';
-    btn.dataset.eventId = event.id;
-    btn.dataset.editEvent = event.id;
-    const ariaParts = [`${dayText}, ${timeText}`, podLabel];
-    if (event.mood) ariaParts.push(event.mood);
-    if (event.note) ariaParts.push(event.note);
-    btn.setAttribute('aria-label', `Edit puff entry: ${ariaParts.join(', ')}`);
-
-    const main = element('span', 'event-row-main');
-    main.append(element('span', 'event-row-time rounded-num', timeText));
-    main.append(element('span', 'event-row-pod', podLabel));
-    const right = element('span', 'event-row-right');
-    if (event.mood) right.append(element('span', 'event-tag-pill', event.mood));
-    const chev = element('span', 'row-chevron', '›');
-    chev.setAttribute('aria-hidden', 'true');
-    right.append(chev);
-    btn.append(main, right);
-    return btn;
-  }
-
-  const rangeTime = formatGroupTimeRange(group.oldestTimestamp, group.newestTimestamp).replace(/\b(AM|PM)\b/g, m => m.toLowerCase());
-  const dayText = formatFriendlyDayLabel(group.localDate);
+function buildEventRow(group) {
+  const timeText = formatClockTime(group.oldestTimestamp);
+  const countText = `${group.count} ${group.count === 1 ? 'puff' : 'puffs'}`;
+  const when = `${formatFriendlyDayLabel(group.localDate)}, ${timeText}`;
   const podLabel = `Pod ${group.podNumber ?? '—'}`;
-  const serializedIds = JSON.stringify(group.eventIds);
-  const btn = element('button', 'event-row-btn event-row-group list-row-btn');
+  const btn = element('button', `event-row-btn${group.isGroup ? ' event-row-group' : ''} list-row-btn`);
   btn.type = 'button';
   btn.dataset.eventId = group.id;
-  btn.dataset.eventGroupIds = serializedIds;
-  btn.dataset.editGroup = serializedIds;
-  const ariaParts = [`${group.count} puffs`, `${dayText}, ${rangeTime}`, podLabel, ...group.moods];
-  btn.setAttribute('aria-label', `Edit group: ${ariaParts.join(', ')}`);
+  if (group.isGroup) {
+    const serializedIds = JSON.stringify(group.eventIds);
+    btn.dataset.eventGroupIds = serializedIds;
+    btn.dataset.editGroup = serializedIds;
+    btn.setAttribute('aria-label', `Edit group: ${[countText, when, podLabel, ...group.moods].join(', ')}`);
+  } else {
+    btn.dataset.editEvent = group.id;
+    btn.setAttribute('aria-label', `Edit puff entry: ${[when, countText, podLabel, ...group.moods, ...group.notes].join(', ')}`);
+  }
 
   const main = element('span', 'event-row-main');
-  main.append(element('span', 'event-row-time rounded-num', rangeTime));
-  main.append(element('span', 'event-count-badge rounded-num', `${group.count} puffs`));
-  main.append(element('span', 'event-row-pod', podLabel));
+  main.append(element('span', 'event-row-time rounded-num', timeText));
+  main.append(element('span', `${group.isGroup ? 'event-count-badge' : 'event-count-single'} rounded-num`, countText));
   const right = element('span', 'event-row-right');
   if (group.moods.length) right.append(element('span', 'event-tag-pill', group.moods[0]));
   const chev = element('span', 'row-chevron', '›');
@@ -305,7 +282,7 @@ function buildEventRow(group, state) {
   return btn;
 }
 
-function appendGroupedByDay(container, groups, state, dailyMap) {
+function appendGroupedByDay(container, groups, dailyMap) {
   let currentDay = null;
   for (const group of groups) {
     const dayKey = group.localDate ?? '';
@@ -317,7 +294,7 @@ function appendGroupedByDay(container, groups, state, dailyMap) {
       header.append(element('span', 'rounded-num', `${dayTotal.toLocaleString()} ${dayTotal === 1 ? 'puff' : 'puffs'}`));
       container.append(header);
     }
-    container.append(buildEventRow(group, state));
+    container.append(buildEventRow(group));
   }
 }
 
@@ -335,7 +312,7 @@ export function renderAllEventsModal(state, { resetDays = false, preserveScroll 
     return;
   }
   const sliced = sliceGroupsByRecentDays(groups, allEventsDayLimit);
-  appendGroupedByDay(allContainer, sliced.visibleGroups, state, dailyMap);
+  appendGroupedByDay(allContainer, sliced.visibleGroups, dailyMap);
   if (sliced.hasMore) {
     const moreBtn = element('button', 'show-more-button', 'Show more');
     moreBtn.type = 'button';
@@ -368,7 +345,7 @@ function renderEvents(state) {
   if (!latestThree.length) {
     container.append(element('p', 'muted-copy empty-state', '💨 Timestamped entries will appear here. Imported totals remain in aggregate form.'));
   } else {
-    appendGroupedByDay(container, latestThree, state, dailyMap);
+    appendGroupedByDay(container, latestThree, dailyMap);
     animateNewRows(container, previousEventIds, 'data-event-id');
   }
   previousEventIds = new Set(groups.map(item => item.id));

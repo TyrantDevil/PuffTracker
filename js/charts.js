@@ -446,8 +446,8 @@ export function renderPeakHoursClock(container, hourlyData, formatHourFn) {
     'aria-label': `24-hour usage clock. Busiest hour: ${peakText} with ${hourlyData.peakCount} ${hourlyData.peakCount === 1 ? 'puff' : 'puffs'}.`
   });
 
-  svg.append(svgNode('text', { x: cx, y: 12, 'text-anchor': 'middle', class: 'clock-axis-label' }, '12 am'));
-  svg.append(svgNode('text', { x: cx, y: size - 4, 'text-anchor': 'middle', class: 'clock-axis-label' }, '12 pm'));
+  svg.append(svgNode('text', { x: cx, y: 12, 'text-anchor': 'middle', class: 'clock-axis-label' }, '12 AM'));
+  svg.append(svgNode('text', { x: cx, y: size - 4, 'text-anchor': 'middle', class: 'clock-axis-label' }, '12 PM'));
 
   for (const item of hourlyData.hours) {
     const angle = (item.hour / 24) * Math.PI * 2 - Math.PI / 2;
