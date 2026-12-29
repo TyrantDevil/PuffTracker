@@ -83,6 +83,23 @@ export function formatElapsed(from, now = Date.now()) {
   return `${days}d ${hours % 24}h`;
 }
 
+export function formatLastPuffLabel(from, now = Date.now()) {
+  if (!from) return '';
+  const fromMs = Date.parse(from);
+  if (!Number.isFinite(fromMs)) return '';
+  const minutes = Math.max(0, Math.floor((now - fromMs) / 60000));
+  if (minutes < 1) return 'Last puff just now';
+  if (minutes < 60) return `Last puff ${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const remMin = minutes % 60;
+    return remMin === 0 ? `Last puff ${hours} h ago` : `Last puff ${hours} h ${remMin} min ago`;
+  }
+  const days = Math.floor(hours / 24);
+  const remHr = hours % 24;
+  return remHr === 0 ? `Last puff ${days} d ago` : `Last puff ${days} d ${remHr} h ago`;
+}
+
 export function sumSpend(state, startDate, endDate) {
   const podSpend = state.podPurchases.reduce((sum, purchase) => {
     return purchase.localDate >= startDate && purchase.localDate <= endDate ? sum + purchase.amountPaise : sum;

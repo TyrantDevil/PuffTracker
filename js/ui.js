@@ -1,5 +1,5 @@
 import {
-  getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatRupees,
+  getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees,
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
   getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, datetimeLocalValue, getPodHistoryRows
 } from './statistics.js';
@@ -844,6 +844,7 @@ export function renderApp(state) {
   animateNumber($('currentPodCount'), prevPod, counts.currentPod, v => Math.round(v).toLocaleString(), { duration: 400 });
   $('podsUsedCount').textContent = counts.podsUsed.toLocaleString();
   $('sinceLastPuff').textContent = lastEvent ? formatElapsed(lastEvent.timestamp) : '—';
+  if ($('lastPuffInline')) $('lastPuffInline').textContent = lastEvent ? formatLastPuffLabel(lastEvent.timestamp) : '';
   $('lastPuffFoot').textContent = lastEvent ? new Date(lastEvent.timestamp).toLocaleString() : 'No timestamped events yet';
   $('undoButton').disabled = state.events.length === 0;
   $('currentPodLabel').textContent = `Pod ${activePod?.number ?? counts.podsUsed}`;

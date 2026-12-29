@@ -1094,6 +1094,10 @@ select.form-input::picker-icon { display: none; }
   margin-top: 8px;
 }
 .action-feedback-row .action-feedback { margin: 0; }
+.action-feedback:empty { display: none; }
+.last-puff-inline { min-height: 15px; font-size: 11px; font-weight: 700; color: var(--mint); margin: 0; }
+.last-puff-inline:empty,
+#actionFeedback:not(:empty) + #lastPuffInline { display: none; }
 .tag-last-btn {
   border: 1px solid rgba(124, 245, 200, 0.34);
   background: rgba(124, 245, 200, 0.1);
