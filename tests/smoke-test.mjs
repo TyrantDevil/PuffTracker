@@ -9,7 +9,7 @@ import {
   formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime,
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary
 } from '../js/statistics.js';
-import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
+import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
 import {
@@ -198,6 +198,12 @@ assert.equal(wBuckets[0].daysCount, 4, '[13] oldest 60D bucket is partial (60 % 
 assert.equal(wBuckets[0].isPartial, true);
 assert.doesNotMatch(wBuckets[0].label, /^W\d+$/, '[13] weekly label must be first date, not W1');
 assert.equal(wBuckets[wBuckets.length - 1].label, '23 Dec');
+
+// [3] Limit line over-limit day count and merged comparison pill wording.
+assert.equal(countDaysOverLimit([{ total: 10, hasData: true }, { total: 27, hasData: true }, { total: 30, hasData: false }], 25), 1);
+assert.equal(countDaysOverLimit([{ total: 30, hasData: true }], null), 0);
+assert.deepEqual(formatPeriodDeltaCopy({ mode: '7d', previousHasData: true, previousTotal: 160, currentTotal: 135, delta: -25, deltaPercent: -16 }), { text: '16% fewer than last week', tone: 'down' });
+assert.deepEqual(formatPeriodDeltaCopy({ mode: '30d', previousHasData: true, previousTotal: 500, currentTotal: 560, delta: 60, deltaPercent: 12 }), { text: '12% more than prior 30 days', tone: 'up' });
 assert.equal(getFirstRecordDate(streakState), '2026-12-23');
 assert.equal(comp.currentSeries.find(item => item.date === '2026-12-22').hasData, false, 'days before first record must show no data');
 assert.equal(comp.currentSeries.find(item => item.date === '2026-12-23').hasData, true);
@@ -288,6 +294,7 @@ assert.match(nicSectionMatch[0], /aria-label="Nicotine estimate"/);
 assert.match(nicSectionMatch[0], /NICOTINE TODAY/);
 assert.equal((nicSectionMatch[0].match(/Rough guess/gi) || []).length, 1, '[14] Rough guess must appear exactly once');
 const lastPuffTagMatch = html.match(/<p[^>]*id="lastPuffInline"[^>]*>/);
+assert.doesNotMatch(html, /class="panel comparison-card"/, '[3] separate comparison card must be merged into trend card');
 assert.ok(lastPuffTagMatch, '[15] lastPuffInline element must exist');
 assert.doesNotMatch(lastPuffTagMatch[0], /aria-live/i, '[15] lastPuffInline must NOT have aria-live');
 const refNowMs = Date.parse('2026-12-29T18:12:00.000Z');

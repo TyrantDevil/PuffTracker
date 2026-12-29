@@ -220,23 +220,17 @@
             <button id="range1yBtn" class="range-chip" type="button" data-compare-mode="1y">1Y</button>
           </div>
 
-          <div class="panel comparison-card" aria-live="polite">
-            <div>
-              <span id="comparisonLabel" class="eyebrow">LAST 7 DAYS VS PRIOR 7 DAYS</span>
-              <div class="comparison-nums">
-                <strong id="comparisonCurrent" class="rounded-num">0</strong>
-                <span id="comparisonPrevious" class="comparison-prev">vs 0 prior</span>
-              </div>
-            </div>
-            <span id="comparisonDeltaBadge" class="comparison-badge">—</span>
-          </div>
-
           <div class="panel trend-panel">
-            <div class="chart-heading">
-              <div><strong id="trendChartTitle">Last 7 days</strong><span id="trendChartHint">Tap any bar for hourly breakdown</span></div>
-              <strong id="sevenDayTotal" class="chart-total rounded-num">0</strong>
+            <div class="trend-summary-head">
+              <div class="trend-summary-left">
+                <strong id="sevenDayTotal" class="trend-big-total rounded-num">0</strong>
+                <span id="trendChartTitle" class="trend-sub-copy">puffs in the last 7 days</span>
+              </div>
+              <span id="comparisonDeltaBadge" class="comparison-badge">—</span>
             </div>
             <div id="chart7" class="chart-container" role="group" aria-label="Puff totals for selected trend range"></div>
+            <p id="trendOverLimitNote" class="trend-over-note" hidden></p>
+            <p id="trendChartHint" class="trend-hint-note">Tap any bar for hourly breakdown</p>
             <p id="chartNoDataNote" class="chart-nodata-note" hidden><span aria-hidden="true">ℹ️ </span>Days before your first recorded entry show <strong>no data</strong> instead of zero.</p>
           </div>
         </section>

@@ -10,6 +10,7 @@ import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, r
 import { localDateKey } from './database.js';
 import {
   getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
+  countDaysOverLimit, formatPeriodDeltaCopy,
   getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges, getMonthRecap
 } from './features.js';
 import { enhanceHapticControls, syncHapticOverlays } from './haptics.js';
@@ -652,53 +653,64 @@ export function setTrendMode(mode, state) {
 
 function renderTrends(state, forceAnimate = false) {
   const comp = getPeriodComparison(state, trendMode, new Date(), cachedDailyTotalsMap);
+  const { limit } = getEffectiveDailyLimit(state);
   const titles = {
-    '7d': ['Last 7 days', 'LAST 7 DAYS VS PRIOR 7 DAYS', 'Daily', 'Tap any bar for hourly breakdown'],
-    '30d': ['Last 30 days', 'LAST 30 DAYS VS PRIOR 30 DAYS', 'Daily', 'Tap any bar for hourly breakdown'],
-    '60d': ['Last 60 days', 'LAST 60 DAYS VS PRIOR 60 DAYS', 'Weekly', 'Each bar is 7 days, labelled by its first day'],
-    '90d': ['Last 90 days', 'LAST 90 DAYS VS PRIOR 90 DAYS', 'Weekly', 'Each bar is 7 days, labelled by its first day'],
-    '1y': ['Last 12 months', 'LAST 12 MONTHS VS PRIOR YEAR', 'Monthly', 'Full calendar months']
+    '7d': ['puffs in the last 7 days', 'Daily', 'Tap any bar for hourly breakdown'],
+    '30d': ['puffs in the last 30 days', 'Daily', 'Tap any bar for hourly breakdown'],
+    '60d': ['puffs in the last 60 days', 'Weekly', 'Each bar is 7 days, labelled by its first day'],
+    '90d': ['puffs in the last 90 days', 'Weekly', 'Each bar is 7 days, labelled by its first day'],
+    '1y': ['puffs in the last 12 months', 'Monthly', 'Full calendar months']
   };
-  const [chartTitle, compLabel, granLabel, hint] = titles[comp.mode] ?? titles['7d'];
+  const [chartTitle, granLabel, hint] = titles[comp.mode] ?? titles['7d'];
   $('trendChartTitle').textContent = chartTitle;
   $('trendChartHint').textContent = hint;
   $('trendGranularityBadge').textContent = granLabel;
-  $('comparisonLabel').textContent = compLabel;
-  $('comparisonCurrent').textContent = comp.currentTotal.toLocaleString();
-  $('comparisonPrevious').textContent = comp.previousHasData
-    ? `vs ${comp.previousTotal.toLocaleString()} prior`
-    : 'no prior data';
+
+  const deltaCopy = formatPeriodDeltaCopy(comp);
   const badge = $('comparisonDeltaBadge');
   badge.classList.remove('is-down', 'is-up');
-  if (!comp.previousHasData || comp.previousTotal === 0) {
-    badge.textContent = comp.currentTotal > 0 ? 'First period' : 'no data';
-  } else if (comp.delta < 0) {
-    badge.textContent = `${comp.deltaPercent}% ↓`;
-    badge.classList.add('is-down');
-  } else if (comp.delta > 0) {
-    badge.textContent = `+${comp.deltaPercent}% ↑`;
-    badge.classList.add('is-up');
-  } else {
-    badge.textContent = '0%';
-  }
+  badge.textContent = deltaCopy.text;
+  if (deltaCopy.tone === 'down') badge.classList.add('is-down');
+  else if (deltaCopy.tone === 'up') badge.classList.add('is-up');
 
   $('sevenDayTotal').textContent = comp.currentTotal.toLocaleString();
-  const sig = JSON.stringify([comp.mode, comp.currentSeries]);
+  const sig = JSON.stringify([comp.mode, comp.currentSeries, limit]);
   const changed = forceAnimate || (previousTrendSignature !== null && previousTrendSignature !== sig);
   previousTrendSignature = sig;
   const chartContainer = $('chart7');
   const hasNoData = comp.currentSeries.some(item => item.hasData === false);
   if ($('chartNoDataNote')) $('chartNoDataNote').hidden = !hasNoData;
+  const overNote = $('trendOverLimitNote');
   if (comp.mode === '1y') {
+    if (overNote) overNote.hidden = true;
     renderHorizontalSeriesChart(chartContainer, comp.currentSeries);
     if (changed) sweepHorizontalBars(chartContainer);
   } else {
     const isDaily = comp.granularity === 'daily';
+    const chartLimit = isDaily && limit !== null && limit > 0 ? limit : null;
     renderBarChart(chartContainer, comp.currentSeries, {
       compact: comp.mode === '30d',
       animate: false,
-      interactive: isDaily
+      interactive: isDaily,
+      limit: chartLimit,
+      weekdayLabels: comp.mode === '7d'
     });
+    if (overNote) {
+      if (chartLimit !== null) {
+        const overCount = countDaysOverLimit(comp.currentSeries, chartLimit);
+        const scope = comp.mode === '7d' ? 'this week' : 'in the last 30 days';
+        overNote.replaceChildren();
+        const dot = element('span', `trend-over-dot${overCount === 0 ? ' is-clear' : ''}`);
+        dot.setAttribute('aria-hidden', 'true');
+        const text = overCount === 0
+          ? `No days over your limit ${scope}`
+          : `${overCount} ${overCount === 1 ? 'day' : 'days'} over your limit ${scope}`;
+        overNote.append(dot, element('span', '', text));
+        overNote.hidden = false;
+      } else {
+        overNote.hidden = true;
+      }
+    }
     if (changed) sweepBars(chartContainer);
   }
 }

@@ -592,6 +592,40 @@ h1 {
 .chart-label-active { fill: var(--gold); font-size: 11px; font-family: inherit; font-weight: 800; }
 .chart-axis-label { fill: var(--muted-2); font-size: 11px; font-family: inherit; }
 .chart-value { fill: var(--text); font-size: 11px; font-weight: 750; font-family: inherit; }
+.trend-summary-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trend-summary-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.trend-big-total {
+  font-size: clamp(28px, 7.5vw, 34px);
+  font-weight: 850;
+  line-height: 1.05;
+  letter-spacing: -1px;
+  color: var(--text);
+}
+.trend-sub-copy { font-size: 11px; font-weight: 600; color: var(--muted); }
+.trend-over-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 2px 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+.trend-over-note[hidden] { display: none; }
+.trend-over-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; background: #F2686E; }
+.trend-over-dot.is-clear { background: #4FBF9B; }
+.trend-hint-note { margin: 6px 2px 0; font-size: 11px; color: var(--muted); }
+.chart-bar-under { fill: #4FBF9B; }
+.chart-bar-over { fill: #F2686E; }
+.chart-bar-today { fill: #7CF5C8; }
+.chart-limit-line { stroke: rgba(220, 213, 244, 0.72); stroke-width: 1.3; stroke-dasharray: 4 4; }
+.chart-limit-label { fill: var(--text-soft); font-size: 11px; font-weight: 700; font-family: inherit; }
 .chart-bar { fill: var(--mint); }
 .chart-bar-muted { fill: #5E4E8E; }
 .chart-bar-partial { fill: rgba(140, 120, 198, 0.52); }

@@ -140,6 +140,32 @@ export function getPeriodComparison(state, mode = '7d', now = new Date(), dailyT
   return { mode: normalized, days, granularity, currentTotal, previousTotal, previousHasData, delta, deltaPercent, currentSeries: series };
 }
 
+export function countDaysOverLimit(series, limit) {
+  if (!Array.isArray(series) || limit === null || !Number.isFinite(limit) || limit < 0) return 0;
+  return series.reduce((sum, item) => sum + (item.hasData !== false && (Number(item.total) || 0) > limit ? 1 : 0), 0);
+}
+
+export function formatPeriodDeltaCopy(comp) {
+  if (!comp) return { text: 'no data', tone: 'neutral' };
+  const periodLabel = {
+    '7d': 'last week',
+    '30d': 'prior 30 days',
+    '60d': 'prior 60 days',
+    '90d': 'prior 90 days',
+    '1y': 'prior year'
+  }[comp.mode] ?? 'prior period';
+  if (!comp.previousHasData || comp.previousTotal === 0) {
+    return { text: comp.currentTotal > 0 ? 'First period' : 'no data', tone: 'neutral' };
+  }
+  if (comp.delta < 0) {
+    return { text: `${Math.abs(comp.deltaPercent)}% fewer than ${periodLabel}`, tone: 'down' };
+  }
+  if (comp.delta > 0) {
+    return { text: `${comp.deltaPercent}% more than ${periodLabel}`, tone: 'up' };
+  }
+  return { text: `Same as ${periodLabel}`, tone: 'neutral' };
+}
+
 export function getMonthRecap(state, now = new Date(), dailyTotalsMap = null) {
   const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const spend = getSpendSummary(state, now);

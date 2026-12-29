@@ -15,28 +15,31 @@ function chartMaximum(value) {
   return step * magnitude;
 }
 
-export function renderBarChart(container, series, { compact = false, showEvery = false, animate = false, interactive = true } = {}) {
+export function renderBarChart(container, series, { compact = false, showEvery = false, animate = false, interactive = true, limit = null, weekdayLabels = false } = {}) {
   container.replaceChildren();
   if (!Array.isArray(series) || series.length === 0) {
     container.setAttribute('aria-label', 'No usage data is available for this period.');
     return;
   }
 
+  const hasLimit = limit !== null && Number.isFinite(limit) && limit > 0;
   const width = 390;
-  const height = compact ? 124 : 158;
-  const padding = { top: 18, right: 8, bottom: 30, left: 36 };
+  const height = compact ? 132 : 168;
+  const padding = { top: hasLimit ? 26 : 18, right: 8, bottom: 30, left: 36 };
   const innerWidth = width - padding.left - padding.right;
   const innerHeight = height - padding.top - padding.bottom;
   const maxTotal = Math.max(0, ...series.map(item => item.hasData === false ? 0 : (Number(item.total) || 0)));
-  const max = chartMaximum(maxTotal);
+  const scalePeak = hasLimit ? Math.max(maxTotal, limit) : maxTotal;
+  const max = chartMaximum(scalePeak);
   const slot = innerWidth / series.length;
-  const barWidth = Math.max(2, Math.min(compact ? 10 : 26, slot * (compact ? 0.58 : 0.54)));
+  const barWidth = Math.max(2, Math.min(compact ? 10 : 28, slot * (compact ? 0.58 : 0.6)));
   const lastDate = series[series.length - 1]?.date;
+  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const svg = svgNode('svg', {
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
     focusable: 'false',
-    'aria-label': `Usage totals. Highest: ${maxTotal} puffs.`
+    'aria-label': `Usage totals. Highest: ${maxTotal} puffs.${hasLimit ? ` Daily limit: ${limit}.` : ''}`
   });
 
   const tickValues = [...new Set([0, Math.round(max / 2), max])];
@@ -76,7 +79,14 @@ export function renderBarChart(container, series, { compact = false, showEvery =
     } else {
       const barHeight = total > 0 ? Math.max(3, (total / max) * innerHeight) : 1.5;
       const isLast = item.date === lastDate;
-      const barTone = isLast ? 'chart-bar' : (item.isPartial ? 'chart-bar-partial' : 'chart-bar-muted');
+      let barTone;
+      if (hasLimit) {
+        if (total > limit) barTone = 'chart-bar-over';
+        else if (isLast) barTone = 'chart-bar-today';
+        else barTone = 'chart-bar-under';
+      } else {
+        barTone = isLast ? 'chart-bar' : (item.isPartial ? 'chart-bar-partial' : 'chart-bar-muted');
+      }
       const attrs = {
         x: center - barWidth / 2,
         y: padding.top + innerHeight - barHeight,
@@ -105,12 +115,34 @@ export function renderBarChart(container, series, { compact = false, showEvery =
 
     const shouldLabel = showEvery || series.length <= 13 || index === 0 || index === series.length - 1 || index % labelEvery === 0;
     if (shouldLabel) {
-      const label = compact && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && series.length > 13 ? item.date.slice(8) : item.label;
+      let label = item.label;
+      if (weekdayLabels && /^\d{4}-\d{2}-\d{2}$/.test(item.date)) {
+        if (index === series.length - 1) {
+          label = 'Today';
+        } else {
+          const [y, m, d] = item.date.split('-').map(Number);
+          label = weekdays[new Date(y, m - 1, d).getDay()];
+        }
+      } else if (compact && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && series.length > 13) {
+        label = item.date.slice(8);
+      }
       svg.append(svgNode('text', {
-        x: center, y: height - 8, 'text-anchor': 'middle', class: noData ? 'chart-nodata-axis' : 'chart-label'
+        x: center, y: height - 8, 'text-anchor': 'middle', class: noData ? 'chart-nodata-axis' : (weekdayLabels && index === series.length - 1 ? 'chart-label-active' : 'chart-label')
       }, label));
     }
   });
+
+  if (hasLimit) {
+    const limitY = padding.top + innerHeight * (1 - limit / max);
+    svg.append(svgNode('line', {
+      x1: padding.left, y1: limitY, x2: width - padding.right, y2: limitY,
+      class: 'chart-limit-line'
+    }));
+    svg.append(svgNode('text', {
+      x: padding.left + 2, y: Math.max(11, limitY - 6),
+      'text-anchor': 'start', class: 'chart-limit-label'
+    }, `Limit ${limit.toLocaleString()}`));
+  }
 
   container.append(svg);
 }
