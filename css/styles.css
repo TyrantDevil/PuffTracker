@@ -1495,7 +1495,7 @@ select.form-input::picker-icon { display: none; }
   min-width: 0;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 50%;
   background: rgba(255, 255, 255, 0.06);
   display: grid;
   place-items: center;
@@ -1518,7 +1518,7 @@ select.form-input::picker-icon { display: none; }
 .heatmap-cell.is-shade-1 { background: rgba(124, 245, 200, 0.34); }
 .heatmap-cell.is-shade-2 { background: rgba(124, 245, 200, 0.62); }
 .heatmap-cell.is-shade-3 { background: #7CF5C8; }
-.heatmap-cell.is-today { outline: 2px solid var(--text); outline-offset: -1px; }
+.heatmap-cell.is-today { box-shadow: inset 0 0 0 2px var(--text); }
 .heatmap-legend {
   display: flex;
   align-items: center;

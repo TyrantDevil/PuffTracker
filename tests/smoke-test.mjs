@@ -550,6 +550,14 @@ assert.match(uiJs, /renderJars\(state, monthLabel\)/);
 assert.match(uiJs, /\$\('moneyJarMonthLabel'\)\.textContent = monthLabel;/);
 assert.match(uiJs, /\$\('budgetMonthLabel'\)\.textContent = monthLabel;/);
 
+// v1.9.10 [2] Today's ring is drawn inside the circle, so overflow-x: clip can never cut it.
+const todayCellRule = css.match(/\.heatmap-cell\.is-today\s*\{([^}]*)\}/);
+assert.ok(todayCellRule, '[2] today heat-map cell rule must exist');
+assert.match(todayCellRule[1], /box-shadow:\s*inset 0 0 0 2px var\(--text\)/);
+assert.doesNotMatch(todayCellRule[1], /outline/, '[2] today cell must not use an outline');
+assert.match(css, /\.heatmap-cell\s*\{[^}]*border-radius:\s*50%/, '[2] heat-map cells must be true circles');
+assert.match(css, /\.heatmap-container\s*\{[^}]*overflow-x:\s*clip/, '[2] heat map must keep overflow-x: clip');
+
 // Sync helpers: HTTPS enforcement, active-pod-at-timestamp assignment, and tombstone handling.
 assert.equal(normalizeSyncUrl('https://my-worker.example.workers.dev/'), 'https://my-worker.example.workers.dev');
 assert.equal(normalizeSyncUrl(''), '');
