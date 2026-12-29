@@ -592,6 +592,34 @@ export function getPodHistoryRows(state) {
   return rows;
 }
 
+// Copy for the "Added Pod N by mistake?" card. Null when the pod has no replacement to undo.
+export function getPodUndoInfo(state, podId) {
+  const sorted = (state?.pods ?? []).slice().sort((a, b) => a.number - b.number);
+  const index = sorted.findIndex(item => item.id === podId);
+  const pod = sorted[index];
+  const next = sorted[index + 1];
+  if (!pod?.endedAt || !next) return null;
+  const isCurrent = next.id === state.activePodId;
+  const costPaise = (state.podPurchases ?? []).reduce((sum, item) => sum + (item.podId === next.id ? item.amountPaise : 0), 0);
+  const action = isCurrent
+    ? `Undo it to keep Pod ${pod.number} running.`
+    : `Undo it to join Pod ${pod.number} and Pod ${next.number} into one pod.`;
+  return {
+    podId,
+    isCurrent,
+    title: `Added Pod ${next.number} by mistake?`,
+    text: `${action} No puffs are lost.${costPaise > 0 ? ` The ${formatRupees(costPaise)} cost is removed.` : ''}`,
+    confirmText: isCurrent
+      ? null
+      : `Join Pod ${pod.number} and Pod ${next.number} into one pod? They can't be split again. Later pods move down one number.`
+  };
+}
+
+export function formatPodUndoMessage({ podNumber, nextNumber, isCurrent, costPaise }) {
+  const outcome = isCurrent ? `Pod ${podNumber} is running again.` : `Pod ${podNumber} and Pod ${nextNumber} joined.`;
+  return `↩️ ${outcome}${costPaise > 0 ? ` ${formatRupees(costPaise)} cost removed.` : ''}`;
+}
+
 export function datetimeLocalValue(iso) {
   const date = new Date(iso);
   const pad = value => String(value).padStart(2, '0');

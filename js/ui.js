@@ -4,7 +4,7 @@ import {
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
   getSavedJarSummary, FULL_MONTH_NAMES, formatMonthYear, formatEventDateTime, formatClockTime, formatShortDate, formatFriendlyDayLabel,
   formatFriendlyDateTime, formatEventSectionHeader, formatRelativeBackupTime, datetimeLocalValue,
-  getPodHistoryRows, getPodHistorySummary, getPodLevelSummary,
+  getPodHistoryRows, getPodHistorySummary, getPodLevelSummary, getPodUndoInfo,
   buildDailyTotalsMap, sliceGroupsByRecentDays
 } from './statistics.js';
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart, renderPeakHoursClock } from './charts.js';
@@ -74,13 +74,56 @@ function element(tag, className = '', text = null) {
   return node;
 }
 
-export function toast(message, isError = false) {
+const TOAST_MS = 2800;
+export const UNDO_TOAST_MS = 8000;
+let undoToastOpen = false;
+let heldToast = null;
+
+function hideToast() {
   const node = $('toast');
-  node.textContent = message;
+  node.classList.remove('visible');
+  window.clearTimeout(toast.timer);
+  undoToastOpen = false;
+  // After this tap has finished, so its haptic still plays.
+  const button = node.querySelector('[data-pod-undo]');
+  if (button) window.setTimeout(() => { button.disabled = true; }, 0);
+}
+
+// `onUndo` adds an Undo button and keeps the message up for 8 seconds. Routine messages wait their
+// turn meanwhile; errors, a new undo message and `replaceUndo` (the result of an undo) go straight through.
+export function toast(message, isError = false, { onUndo = null, replaceUndo = false } = {}) {
+  if (undoToastOpen && !isError && !onUndo && !replaceUndo) {
+    heldToast = message;
+    return;
+  }
+  const node = $('toast');
+  undoToastOpen = Boolean(onUndo);
+  heldToast = null;
   node.classList.toggle('error', isError);
+  node.classList.toggle('has-undo', undoToastOpen);
+  if (onUndo) {
+    const button = element('button', 'pod-undo-button', 'Undo');
+    button.type = 'button';
+    button.dataset.podUndo = '';
+    let used = false;
+    button.addEventListener('click', () => {
+      if (used) return;
+      used = true;
+      hideToast();
+      onUndo();
+    });
+    node.replaceChildren(element('span', 'toast-text', message), button);
+    enhanceHapticControls(node);
+  } else {
+    node.textContent = message;
+  }
   node.classList.add('visible');
   window.clearTimeout(toast.timer);
-  toast.timer = window.setTimeout(() => node.classList.remove('visible'), 2800);
+  toast.timer = window.setTimeout(() => {
+    const next = heldToast;
+    hideToast();
+    if (next) toast(next);
+  }, onUndo ? UNDO_TOAST_MS : TOAST_MS);
 }
 
 export function syncLimitPresets(value) {
@@ -1185,7 +1228,14 @@ export function resetExpenseFormForAdd() {
   $('expenseDateInput').value = localDateKey();
 }
 
-export function openEditPodDialog(pod, purchase = null) {
+function fillPodUndoCard(info) {
+  $('podUndoCard').hidden = !info;
+  $('podUndoTitle').textContent = info?.title ?? '';
+  $('podUndoText').textContent = info?.text ?? '';
+}
+
+export function openEditPodDialog(state, pod, purchase = null) {
+  fillPodUndoCard(getPodUndoInfo(state, pod.id));
   $('editPodKind').value = 'pod';
   $('editPodId').value = pod.id;
   $('editLegacyPodIndex').value = '';
@@ -1217,6 +1267,7 @@ export function openEditLegacyPodDialog(index, record) {
   const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dateStr);
   const parsedMs = !isDateOnly && dateStr ? Date.parse(dateStr) : NaN;
 
+  fillPodUndoCard(null);
   $('editPodKind').value = 'legacy';
   $('editPodId').value = '';
   $('editLegacyPodIndex').value = String(index);

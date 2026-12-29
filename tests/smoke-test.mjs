@@ -8,13 +8,14 @@ import {
   formatPodReplacedDate, formatLastPuffLabel, formatRupees, formatRupeesInput,
   formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime,
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary,
-  getHourlyCounts, formatHourShort, getTriggerBreakdown, getPodLevelSummary, formatMonthYear
+  getHourlyCounts, formatHourShort, getTriggerBreakdown, getPodLevelSummary, formatMonthYear,
+  getPodUndoInfo, formatPodUndoMessage
 } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getSosStepState, getRingSmokeState, getStoryPeriod, buildStoryCards, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
 import {
-  applyEditReplacedPod, applyEditLegacyPod, applyEditPodPurchase, applyDeletePodPurchase,
+  applyEditReplacedPod, applyEditLegacyPod, applyEditPodPurchase, applyDeletePodPurchase, applyRemovePodReplacement,
   applyUndoLastPuff, applyDeletePuffEvent, applyDeleteGroupPuffEvents, applyEditPuffEvent
 } from '../js/puff-engine.js';
 
@@ -818,5 +819,112 @@ applyServerSync(deltaState, {
 });
 assert.equal(deltaState.pods[0].finalPuffs, 48, 'sync reassignment into p1 raises p1 finalPuffs by 1');
 assert.equal(deltaState.pods[1].finalPuffs, 28, 'sync reassignment out of p2 lowers p2 finalPuffs by 1');
+
+// v1.9.10 [4] Undo an accidental pod.
+const podUndoNow = '2026-12-29T10:00:00.000Z';
+const makePodUndoState = () => {
+  const draft = createDefaultState();
+  draft.pods = [
+    { id: 'u1', number: 1, basePuffs: 0, startedAt: '2026-12-01T00:00:00.000Z', endedAt: '2026-12-05T00:00:00.000Z', finalPuffs: 2, updatedAt: '2026-12-05T00:00:00.000Z' },
+    { id: 'u2', number: 2, basePuffs: 0, startedAt: '2026-12-05T00:00:00.000Z', endedAt: '2026-12-10T00:00:00.000Z', finalPuffs: 1, updatedAt: '2026-12-10T00:00:00.000Z' },
+    { id: 'u3', number: 3, basePuffs: 0, startedAt: '2026-12-10T00:00:00.000Z', endedAt: '2026-12-20T00:00:00.000Z', finalPuffs: 2, updatedAt: '2026-12-20T00:00:00.000Z' },
+    { id: 'u4', number: 4, basePuffs: 0, startedAt: '2026-12-20T00:00:00.000Z', endedAt: null, finalPuffs: null, updatedAt: '2026-12-20T00:00:00.000Z' }
+  ];
+  draft.activePodId = 'u4';
+  draft.events = [['a', 'u1', '02'], ['b', 'u1', '03'], ['c', 'u2', '06'], ['d', 'u3', '11'], ['e', 'u3', '12'], ['f', 'u4', '21']].map(([id, podId, day]) => ({
+    id, podId, timestamp: `2026-12-${day}T10:00:00.000Z`, createdAt: `2026-12-${day}T10:00:00.000Z`,
+    updatedAt: `2026-12-${day}T10:00:00.000Z`, localDate: `2026-12-${day}`
+  }));
+  draft.podPurchases = [['u2', 2, 60000, '05'], ['u3', 3, 62000, '10'], ['u4', 4, 65000, '20']].map(([podId, podNumber, amountPaise, day]) => ({
+    id: `cost-${podId}`, podId, podNumber, amountPaise, purchasedAt: `2026-12-${day}T00:00:00.000Z`, localDate: `2026-12-${day}`
+  }));
+  assert.equal(validateAppState(draft), true);
+  return draft;
+};
+const eventsExceptPod = draft => draft.events.map(({ podId, ...rest }) => rest);
+
+// Undo the latest pod: Pod 3 runs again, its cost goes, no puff is lost or touched.
+const undoLatest = makePodUndoState();
+const latestEventsBefore = eventsExceptPod(undoLatest);
+const latestCountsBefore = getCounts(undoLatest);
+const latestSpendBefore = getSpendSummary(undoLatest, new Date(2026, 11, 29)).monthlyPaise;
+const latestInfo = getPodUndoInfo(undoLatest, 'u3');
+assert.equal(latestInfo.title, 'Added Pod 4 by mistake?');
+assert.equal(latestInfo.text, 'Undo it to keep Pod 3 running. No puffs are lost. The ₹650 cost is removed.');
+assert.equal(latestInfo.confirmText, null, '[4] undoing the latest pod must not ask');
+const latestResult = applyRemovePodReplacement(undoLatest, 'u3', podUndoNow);
+assert.equal(validateAppState(undoLatest), true);
+assert.equal(formatPodUndoMessage(latestResult), '↩️ Pod 3 is running again. ₹650 cost removed.');
+assert.equal(undoLatest.activePodId, 'u3');
+const reopened = undoLatest.pods.find(p => p.id === 'u3');
+assert.deepEqual([reopened.endedAt, reopened.finalPuffs, reopened.basePuffs, reopened.updatedAt], [null, null, 0, podUndoNow]);
+assert.equal(undoLatest.pods.some(p => p.id === 'u4'), false);
+assert.equal(getCurrentPodPuffs(undoLatest), 3, '[4] Pod 3 keeps its 2 puffs and gains the 1 from Pod 4');
+assert.deepEqual(eventsExceptPod(undoLatest), latestEventsBefore, '[4] moved puffs must keep updatedAt and every other field');
+assert.equal(getCounts(undoLatest).lifetime, latestCountsBefore.lifetime);
+assert.equal(getCounts(undoLatest).today, latestCountsBefore.today);
+assert.deepEqual(undoLatest.podPurchases.map(p => p.id), ['cost-u2', 'cost-u3']);
+assert.equal(getSpendSummary(undoLatest, new Date(2026, 11, 29)).monthlyPaise, latestSpendBefore - 65000);
+assert.equal(undoLatest.pods.find(p => p.id === 'u1').updatedAt, '2026-12-05T00:00:00.000Z', '[4] untouched pods keep updatedAt');
+assert.throws(() => applyRemovePodReplacement(undoLatest, 'u3', podUndoNow), /already running/);
+assert.throws(() => applyRemovePodReplacement(undoLatest, 'missing', podUndoNow), /no longer exists/);
+
+// A total corrected by hand survives, together with the later pod's own base count.
+const undoCorrected = makePodUndoState();
+undoCorrected.pods[2].finalPuffs = 90;
+undoCorrected.pods[3].basePuffs = 4;
+applyRemovePodReplacement(undoCorrected, 'u3', podUndoNow);
+assert.equal(undoCorrected.pods.find(p => p.id === 'u3').basePuffs, 92, '[4] 90 - 2 logged + 4 base');
+assert.equal(getCurrentPodPuffs(undoCorrected), 95);
+assert.equal(validateAppState(undoCorrected), true);
+const undoLowered = makePodUndoState();
+undoLowered.pods[2].finalPuffs = 0;
+applyRemovePodReplacement(undoLowered, 'u3', podUndoNow);
+assert.equal(undoLowered.pods.find(p => p.id === 'u3').basePuffs, 0, '[4] base count never goes below 0');
+assert.equal(validateAppState(undoLowered), true);
+
+// Join two older pods: totals add up, later pods and their costs move down one number.
+const undoOlder = makePodUndoState();
+undoOlder.pods[0].finalPuffs = 50;
+const olderEventsBefore = eventsExceptPod(undoOlder);
+const olderInfo = getPodUndoInfo(undoOlder, 'u1');
+assert.equal(olderInfo.title, 'Added Pod 2 by mistake?');
+assert.equal(olderInfo.text, 'Undo it to join Pod 1 and Pod 2 into one pod. No puffs are lost. The ₹600 cost is removed.');
+assert.equal(olderInfo.confirmText, "Join Pod 1 and Pod 2 into one pod? They can't be split again. Later pods move down one number.");
+const olderResult = applyRemovePodReplacement(undoOlder, 'u1', podUndoNow);
+assert.equal(validateAppState(undoOlder), true);
+assert.equal(formatPodUndoMessage(olderResult), '↩️ Pod 1 and Pod 2 joined. ₹600 cost removed.');
+const joined = undoOlder.pods.find(p => p.id === 'u1');
+assert.deepEqual([joined.number, joined.finalPuffs, joined.endedAt], [1, 51, '2026-12-10T00:00:00.000Z']);
+assert.equal(undoOlder.activePodId, 'u4', '[4] joining older pods leaves the current pod running');
+assert.deepEqual(undoOlder.pods.map(p => [p.id, p.number, p.updatedAt]), [['u1', 1, podUndoNow], ['u3', 2, podUndoNow], ['u4', 3, podUndoNow]]);
+assert.deepEqual(undoOlder.podPurchases.map(p => [p.podId, p.podNumber]), [['u3', 2], ['u4', 3]]);
+assert.deepEqual(eventsExceptPod(undoOlder), olderEventsBefore, '[4] moved puffs must keep updatedAt');
+assert.equal(undoOlder.events.filter(e => e.podId === 'u1').length, 3);
+
+// No recorded cost: the cost text is left out everywhere.
+const undoFree = makePodUndoState();
+undoFree.podPurchases = [];
+assert.equal(getPodUndoInfo(undoFree, 'u3').text, 'Undo it to keep Pod 3 running. No puffs are lost.');
+assert.equal(formatPodUndoMessage(applyRemovePodReplacement(undoFree, 'u3', podUndoNow)), '↩️ Pod 3 is running again.');
+assert.equal(validateAppState(undoFree), true);
+assert.equal(getPodUndoInfo(undoFree, 'u3'), null, '[4] a running pod has nothing to undo');
+
+// Deleting a moved puff from the widget wins on the next sync, because the move did not bump updatedAt.
+const undoSynced = makePodUndoState();
+applyRemovePodReplacement(undoSynced, 'u3', podUndoNow);
+const undoSyncResult = applyServerSync(undoSynced, {
+  serverTime: '2026-12-29T10:01:00.000Z',
+  events: [{ id: 'f', deletedAt: '2026-12-22T00:00:00.000Z', updatedAt: '2026-12-22T00:00:00.000Z' }]
+});
+assert.equal(undoSyncResult.removedCount, 1, '[4] a puff undone from the widget must not come back');
+
+assert.match(editPodDialogMatch[0], /id="podUndoCard"[^>]*hidden[\s\S]*id="podUndoButton"[^>]*type="button" data-pod-undo>Undo</);
+assert.match(uiJs, /fillPodUndoCard\(null\);\s*\$\('editPodKind'\)\.value = 'legacy'/, '[4] imported pods must hide the undo card');
+assert.match(css, /\.pod-undo-button\s*\{[^}]*min-height:\s*44px/, '[4] Undo must be at least 44pt tall');
+assert.match(css, /\.toast\s*\{[^}]*width:\s*max-content/);
+assert.match(uiJs, /UNDO_TOAST_MS = 8000/);
+assert.match(appJs, /control\.hasAttribute\('data-pod-undo'\)[^\n]*\n\s*triggerHaptic\('undo'/, '[4] every new Undo button uses the undo haptic');
+assert.match(puffEngineJs, /export async function removePodReplacement\(podId\) \{\s*try \{ await saveSnapshot\(/, '[4] a snapshot is saved first');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

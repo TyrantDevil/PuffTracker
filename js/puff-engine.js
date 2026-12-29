@@ -196,7 +196,7 @@ export async function changePod(costPaise = null) {
         localDate: localDateKey(now)
       });
     }
-    return { oldPodNumber: oldPod.number, finalPuffs, newPodNumber: newPod.number, purchaseRecorded: Number.isSafeInteger(appliedCost) && appliedCost > 0 };
+    return { oldPodId: oldPod.id, oldPodNumber: oldPod.number, finalPuffs, newPodNumber: newPod.number, purchaseRecorded: Number.isSafeInteger(appliedCost) && appliedCost > 0 };
   });
   return { state: result.state, ...result.output };
 }
@@ -329,6 +329,69 @@ export function applyEditReplacedPod(state, podId, {
 export async function editReplacedPod(podId, options = {}) {
   try { await saveSnapshot(await getState(), 'before-pod-edit'); } catch (error) { console.warn('Pre-edit pod snapshot was not created:', error); }
   const result = await mutateState(state => applyEditReplacedPod(state, podId, options));
+  return { state: result.state, ...result.output };
+}
+
+function podTotal(state, pod) {
+  if (Number.isSafeInteger(pod.finalPuffs)) return pod.finalPuffs;
+  return (pod.basePuffs ?? 0) + state.events.filter(event => event.podId === pod.id).length;
+}
+
+// Undo the replacement of `podId`: that pod and the one after it become one pod again.
+// Moved puffs keep their updatedAt, so a puff deleted from the widget is never revived by the next sync.
+export function applyRemovePodReplacement(state, podId, nowISO = new Date().toISOString()) {
+  const sortedPods = state.pods.slice().sort((a, b) => a.number - b.number);
+  const idx = sortedPods.findIndex(item => item.id === podId);
+  if (idx < 0) throw new Error('This pod record no longer exists.');
+  const pod = sortedPods[idx];
+  const nextPod = sortedPods[idx + 1];
+  if (!pod.endedAt || !nextPod) throw new Error('This pod is already running.');
+
+  const isCurrent = nextPod.id === state.activePodId;
+  const nextNumber = nextPod.number;
+  const total = podTotal(state, pod);
+
+  if (isCurrent) {
+    const ownPuffs = state.events.filter(event => event.podId === pod.id).length;
+    pod.basePuffs = Math.max(0, total - ownPuffs) + (nextPod.basePuffs ?? 0);
+    pod.endedAt = null;
+    pod.finalPuffs = null;
+    state.activePodId = pod.id;
+  } else {
+    pod.finalPuffs = total + podTotal(state, nextPod);
+    pod.endedAt = nextPod.endedAt;
+  }
+  pod.updatedAt = nowISO;
+
+  let movedCount = 0;
+  for (const event of state.events) {
+    if (event.podId !== nextPod.id) continue;
+    event.podId = pod.id;
+    movedCount += 1;
+  }
+
+  let costPaise = 0;
+  state.podPurchases = state.podPurchases.filter(item => {
+    if (item.podId !== nextPod.id) return true;
+    costPaise += item.amountPaise;
+    return false;
+  });
+
+  state.pods = state.pods.filter(item => item.id !== nextPod.id);
+  for (const later of sortedPods.slice(idx + 2)) {
+    later.number -= 1;
+    later.updatedAt = nowISO;
+    for (const purchase of state.podPurchases) {
+      if (purchase.podId === later.id) purchase.podNumber = later.number;
+    }
+  }
+
+  return { podId: pod.id, podNumber: pod.number, nextNumber, isCurrent, costPaise, movedCount };
+}
+
+export async function removePodReplacement(podId) {
+  try { await saveSnapshot(await getState(), 'before-pod-undo'); } catch (error) { console.warn('Pre-undo pod snapshot was not created:', error); }
+  const result = await mutateState(state => applyRemovePodReplacement(state, podId));
   return { state: result.state, ...result.output };
 }
 

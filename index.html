@@ -712,6 +712,11 @@
         <input id="editPodOriginalEndedAt" type="hidden">
         <input id="editPodOriginalDateInput" type="hidden">
         <input id="editPodPuffsEdited" type="hidden" value="0">
+        <div id="podUndoCard" class="pod-undo-card" hidden>
+          <span id="podUndoGlyph" class="pod-undo-glyph" aria-hidden="true">↩️</span>
+          <div class="pod-undo-copy"><strong id="podUndoTitle"></strong><span id="podUndoText"></span></div>
+          <button id="podUndoButton" class="pod-undo-button" type="button" data-pod-undo>Undo</button>
+        </div>
         <p class="dialog-copy">Correcting puffs changes only this pod's count and leaves Today, Lifetime, Trends, and the widget unchanged.</p>
         <label class="field-label" for="editPodPuffsInput">Puffs on this pod</label>
         <input id="editPodPuffsInput" class="form-input" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="0" required>

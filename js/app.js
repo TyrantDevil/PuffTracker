@@ -1,6 +1,6 @@
 import { DB_NAME, getState, listSnapshots, localDateKey, mutateState } from './database.js';
 import {
-  recordPuff, undoLastPuff, changePod, editPuffEvent, deletePuffEvent,
+  recordPuff, undoLastPuff, changePod, removePodReplacement, editPuffEvent, deletePuffEvent,
   editGroupPuffEvents, deleteGroupPuffEvents,
   editReplacedPod, editLegacyPod, editPodPurchase, deletePodPurchase,
   addExpense, editExpense, deleteExpense, updateQuitPlan, markBadgesUnlocked,
@@ -17,7 +17,7 @@ import {
   renderStorySlide
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
-import { getCounts, formatRupees, localInputToISO } from './statistics.js';
+import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
 import { getEffectiveDailyLimit, getSosStepState, getStoryPeriod, buildStoryCards } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import { animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion } from './animations.js';
@@ -100,6 +100,16 @@ function soundOn() {
 
 function playOnSilentOn() {
   return Boolean(currentState?.settings?.playOnSilent);
+}
+
+function undoPodReplacement(podId) {
+  return enqueue(async () => {
+    const result = await removePodReplacement(podId);
+    currentState = result.state;
+    applyRender(currentState);
+    scheduleSync();
+    toast(formatPodUndoMessage(result), false, { replaceUndo: true });
+  });
 }
 
 async function performSync({ notify = false } = {}) {
@@ -403,7 +413,7 @@ function bindEvents() {
     const sound = control.closest('#settingsForm') ? $('soundEnabledInput').checked : soundOn();
     const haptic = control.closest('#settingsForm') ? $('hapticsEnabledInput').checked : hapticsOn();
     const silent = control.closest('#settingsForm') ? $('playOnSilentInput').checked : playOnSilentOn();
-    if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.id === 'expenseDeleteBtn' || control.hasAttribute('data-delete-expense') || control.hasAttribute('data-delete-event') || control.hasAttribute('data-delete-group')) {
+    if (control.id === 'undoButton' || control.id === 'deleteEventButton' || control.id === 'expenseDeleteBtn' || control.hasAttribute('data-pod-undo') || control.hasAttribute('data-delete-expense') || control.hasAttribute('data-delete-event') || control.hasAttribute('data-delete-group')) {
       triggerHaptic('undo', haptic, { soundEnabled: sound, playOnSilent: silent });
       quickShake(control);
       return;
@@ -459,7 +469,9 @@ function bindEvents() {
       closeDialog($('podDialog'));
       applyRender(currentState);
       scheduleSync();
-      toast(`📦 Pod ${result.newPodNumber} started. Pod ${result.oldPodNumber} archived at ${result.finalPuffs} 💨 puffs.`);
+      toast(`📦 Pod ${result.newPodNumber} started. Pod ${result.oldPodNumber} archived at ${result.finalPuffs} 💨 puffs.`, false, {
+        onUndo: () => undoPodReplacement(result.oldPodId)
+      });
     });
   });
 
@@ -646,7 +658,7 @@ function bindEvents() {
       const pod = currentState?.pods.find(item => item.id === editPodBtn.dataset.editPod);
       if (!pod) return;
       const purchase = currentState?.podPurchases.find(item => item.podId === pod.id) ?? null;
-      openEditPodDialog(pod, purchase);
+      openEditPodDialog(currentState, pod, purchase);
       showDialog($('editPodDialog'));
       enhanceHapticControls($('editPodDialog'));
       return;
@@ -660,6 +672,15 @@ function bindEvents() {
       showDialog($('editPodDialog'));
       enhanceHapticControls($('editPodDialog'));
     }
+  });
+
+  $('podUndoButton').addEventListener('click', () => {
+    const info = getPodUndoInfo(currentState, $('editPodId').value);
+    if (!info || !$('editPodDialog').open) return;
+    if (info.confirmText && !window.confirm(info.confirmText)) return;
+    closeDialog($('editPodDialog'));
+    window.scrollTo({ top: 0 });
+    undoPodReplacement(info.podId);
   });
 
   $('editPodPuffsInput').addEventListener('input', () => {

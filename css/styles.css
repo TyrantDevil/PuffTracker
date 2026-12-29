@@ -1324,6 +1324,38 @@ select.form-input::picker-icon { display: none; }
 .switch-control input:checked + .switch-track .switch-thumb { transform: translateX(20px); background: #132524; }
 .switch-control input:focus-visible + .switch-track { outline: 2px solid var(--mint); outline-offset: -2px; }
 
+/* Undo an accidental pod: card in Edit Pod and button in the message */
+.pod-undo-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 11px 12px 11px 14px;
+  border: 1px solid rgba(255, 200, 87, 0.36);
+  border-radius: 16px;
+  background: rgba(255, 200, 87, 0.12);
+}
+.pod-undo-card[hidden] { display: none; }
+.pod-undo-glyph { flex: 0 0 auto; font-size: 23px; line-height: 1; }
+.pod-undo-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pod-undo-copy strong { font-size: 13px; font-weight: 800; color: var(--text); }
+.pod-undo-copy span { font-size: 11.5px; line-height: 1.4; color: var(--text-soft); }
+.pod-undo-card .haptic-wrap,
+.toast .haptic-wrap { flex: 0 0 auto; }
+.pod-undo-button {
+  min-width: 72px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 200, 87, 0.26);
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 850;
+  transition: transform .12s ease;
+}
+.pod-undo-button:active, .pod-undo-button.is-pressed { transform: scale(.92); }
+
 /* Toast */
 .toast {
   position: fixed;
@@ -1333,6 +1365,7 @@ select.form-input::picker-icon { display: none; }
   transform: translate(-50%, 16px);
   opacity: 0;
   pointer-events: none;
+  width: max-content;
   max-width: calc(100vw - 32px);
   border: 1px solid var(--border-strong);
   border-radius: 16px;
@@ -1346,6 +1379,16 @@ select.form-input::picker-icon { display: none; }
   text-align: center;
 }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+.toast.has-undo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 20px);
+  padding: 7px 7px 8px 16px;
+  overflow: hidden;
+  text-align: left;
+}
+.toast.has-undo.visible { pointer-events: auto; }
 .toast.error { border-color: rgba(255, 122, 122, 0.52); background: #4E2236; }
 
 /* Phase 4: SOS, Quit Plan, Nicotine rough guess, Comparison, Badges & Event tags */
