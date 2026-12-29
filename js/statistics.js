@@ -4,7 +4,42 @@ export function getActivePod(state) {
   return state.pods.find(pod => pod.id === state.activePodId) ?? state.pods[state.pods.length - 1];
 }
 
-export function countPuffs(state, dateKey = localDateKey()) {
+export function buildDailyTotalsMap(state) {
+  const map = new Map();
+  for (const [dateKey, total] of Object.entries(state.legacy?.dailyTotals ?? {})) {
+    map.set(dateKey, (map.get(dateKey) ?? 0) + (Number(total) || 0));
+  }
+  for (const event of (state.events ?? [])) {
+    if (!event?.localDate) continue;
+    map.set(event.localDate, (map.get(event.localDate) ?? 0) + 1);
+  }
+  return map;
+}
+
+export function sliceGroupsByRecentDays(groups, dayLimit = 7) {
+  if (!Array.isArray(groups) || groups.length === 0) {
+    return { visibleGroups: [], totalDays: 0, shownDays: 0, hasMore: false };
+  }
+  const seenDays = [];
+  const allowed = new Set();
+  for (const group of groups) {
+    const day = group.localDate ?? '';
+    if (!allowed.has(day)) {
+      seenDays.push(day);
+      if (seenDays.length <= dayLimit) allowed.add(day);
+    }
+  }
+  const visibleGroups = groups.filter(group => allowed.has(group.localDate ?? ''));
+  return {
+    visibleGroups,
+    totalDays: seenDays.length,
+    shownDays: Math.min(dayLimit, seenDays.length),
+    hasMore: seenDays.length > dayLimit
+  };
+}
+
+export function countPuffs(state, dateKey = localDateKey(), dailyTotalsMap = null) {
+  if (dailyTotalsMap instanceof Map) return dailyTotalsMap.get(dateKey) ?? 0;
   const legacy = state.legacy.dailyTotals[dateKey] ?? 0;
   const events = state.events.reduce((sum, event) => sum + (event.localDate === dateKey ? 1 : 0), 0);
   return legacy + events;
@@ -15,9 +50,9 @@ export function getCurrentPodPuffs(state) {
   return (active?.basePuffs ?? 0) + state.events.reduce((sum, event) => sum + (event.podId === state.activePodId ? 1 : 0), 0);
 }
 
-export function getCounts(state) {
+export function getCounts(state, dailyTotalsMap = null) {
   return {
-    today: countPuffs(state),
+    today: countPuffs(state, localDateKey(), dailyTotalsMap),
     lifetime: state.legacy.lifetimePuffs + state.events.length,
     currentPod: getCurrentPodPuffs(state),
     podsUsed: Math.max(state.legacy.podsUsed, getActivePod(state)?.number ?? 1)
@@ -39,7 +74,8 @@ export function getFirstRecordDate(state) {
   return earliest;
 }
 
-export function getDailySeries(state, days = 7, now = new Date()) {
+export function getDailySeries(state, days = 7, now = new Date(), dailyTotalsMap = null) {
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const firstDate = getFirstRecordDate(state);
   const result = [];
   for (let offset = days - 1; offset >= 0; offset -= 1) {
@@ -49,7 +85,7 @@ export function getDailySeries(state, days = 7, now = new Date()) {
     result.push({
       date: key,
       label: date.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }),
-      total: countPuffs(state, key),
+      total: map.get(key) ?? 0,
       hasData
     });
   }
@@ -308,7 +344,7 @@ export function getMoneyJarSummary(state, now = new Date()) {
   };
 }
 
-export function getSavedJarSummary(state, now = new Date()) {
+export function getSavedJarSummary(state, now = new Date(), dailyTotalsMap = null) {
   const usualDailyPuffs = state.settings.usualDailyPuffs ?? null;
   const puffsPerPod = state.settings.puffsPerPod ?? 200;
   const defaultPodCostPaise = state.settings.defaultPodCostPaise ?? null;
@@ -326,18 +362,14 @@ export function getSavedJarSummary(state, now = new Date()) {
       puffsPerPod
     };
   }
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const today = localDateKey(now);
-  const finishedDays = new Set();
-  for (const dateKey of Object.keys(state.legacy.dailyTotals ?? {})) {
-    if (dateKey < today) finishedDays.add(dateKey);
-  }
-  for (const event of state.events) {
-    if (event.localDate < today) finishedDays.add(event.localDate);
-  }
   const costPerPuffPaise = defaultPodCostPaise / puffsPerPod;
   let totalSavedPuffs = 0;
-  for (const dateKey of finishedDays) {
-    const actual = countPuffs(state, dateKey);
+  let finishedDaysCount = 0;
+  for (const [dateKey, actual] of map.entries()) {
+    if (dateKey >= today) continue;
+    finishedDaysCount += 1;
     totalSavedPuffs += Math.max(0, usualDailyPuffs - actual);
   }
   const totalSavedPaise = Math.max(0, Math.round(totalSavedPuffs * costPerPuffPaise));
@@ -345,7 +377,7 @@ export function getSavedJarSummary(state, now = new Date()) {
     configured: true,
     totalSavedPaise,
     totalSavedPuffs,
-    finishedDaysCount: finishedDays.size,
+    finishedDaysCount,
     costPerPuffPaise,
     usualDailyPuffs,
     puffsPerPod

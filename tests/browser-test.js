@@ -150,6 +150,19 @@ async function run() {
     appDocument.querySelector('[data-close="settingsDialog"]').click();
   });
 
+  check('allEventsList stays empty while dialog is closed and populates on open', async () => {
+    const dialog = appDocument.getElementById('allEventsDialog');
+    const list = appDocument.getElementById('allEventsList');
+    assert(!dialog.open, 'allEventsDialog should be closed initially');
+    assert(list.children.length === 0, `expected empty #allEventsList while closed, got ${list.children.length}`);
+    appDocument.getElementById('maximizeEventsButton').click();
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert(dialog.open && list.children.length > 0, 'allEventsList should populate when dialog opens');
+    appDocument.querySelector('[data-close="allEventsDialog"]').click();
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert(!dialog.open && list.children.length === 0, 'allEventsList should clear when dialog closes');
+  });
+
   check('service worker has the complete v32 offline shell cached', async () => {
     const worker = frame.contentWindow.navigator.serviceWorker;
     assert(worker, 'service workers are unavailable in this browser context');

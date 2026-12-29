@@ -13,7 +13,7 @@ import {
   openEditPodDialog, openEditLegacyPodDialog, resetExpenseFormForAdd,
   syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
   announceSr, flashActionFeedback,
-  setTrendMode, renderDayDetail, renderMonthExpensesModal
+  setTrendMode, renderDayDetail, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, localInputToISO } from './statistics.js';
@@ -457,8 +457,10 @@ function bindEvents() {
   $('configureSavedJarButton').addEventListener('click', () => openSettings({ focusUsual: true }));
   $('maximizeEventsButton').addEventListener('click', () => {
     showDialog($('allEventsDialog'));
+    renderAllEventsModal(currentState, { resetDays: true, preserveScroll: false });
     enhanceHapticControls($('allEventsDialog'));
   });
+  $('allEventsDialog').addEventListener('close', clearAllEventsModal);
 
   // Focused Budget Prompt handlers
   document.querySelectorAll('[data-budget-preset]').forEach(chip => {

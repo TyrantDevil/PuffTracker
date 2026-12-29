@@ -2,7 +2,8 @@ import {
   getCounts, getActivePod, getPeakHours, getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees, formatRupeesInput,
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
   getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, formatShortDate, formatFriendlyDayLabel,
-  formatFriendlyDateTime, formatRelativeBackupTime, datetimeLocalValue, getPodHistoryRows
+  formatFriendlyDateTime, formatRelativeBackupTime, datetimeLocalValue, getPodHistoryRows,
+  buildDailyTotalsMap, sliceGroupsByRecentDays
 } from './statistics.js';
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart } from './charts.js';
 import { localDateKey } from './database.js';
@@ -52,6 +53,8 @@ let previousSavedCoinCount = null;
 let previousSavedPaise = null;
 let previousEventIds = null;
 let previousExpenseIds = null;
+let allEventsDayLimit = 7;
+let cachedDailyTotalsMap = null;
 
 function svgEl(tag, attrs = {}) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -260,12 +263,48 @@ function buildEventRow(group, state, { includeDelete = false } = {}) {
   return row;
 }
 
+export function renderAllEventsModal(state, { resetDays = false, preserveScroll = true } = {}) {
+  const allContainer = $('allEventsList');
+  if (!allContainer) return;
+  if (resetDays) allEventsDayLimit = 7;
+  const groups = groupPuffs(state.events, state.pods);
+  $('allEventsTitle').textContent = `All puff entries (${groups.length.toLocaleString()})`;
+  const prevScroll = preserveScroll && !resetDays ? allContainer.scrollTop : 0;
+  allContainer.replaceChildren();
+  if (!groups.length) {
+    allContainer.append(element('p', 'muted-copy empty-state', '💨 No timestamped puff entries yet.'));
+    return;
+  }
+  const sliced = sliceGroupsByRecentDays(groups, allEventsDayLimit);
+  for (const group of sliced.visibleGroups) {
+    allContainer.append(buildEventRow(group, state, { includeDelete: true }));
+  }
+  if (sliced.hasMore) {
+    const moreBtn = element('button', 'show-more-button', 'Show more');
+    moreBtn.type = 'button';
+    moreBtn.id = 'allEventsShowMoreButton';
+    moreBtn.addEventListener('click', () => {
+      allEventsDayLimit += 14;
+      renderAllEventsModal(state, { resetDays: false, preserveScroll: true });
+      enhanceHapticControls(allContainer);
+    });
+    allContainer.append(moreBtn);
+  }
+  enhanceHapticControls(allContainer);
+  allContainer.scrollTop = prevScroll;
+}
+
+export function clearAllEventsModal() {
+  const allContainer = $('allEventsList');
+  if (allContainer) allContainer.replaceChildren();
+}
+
 function renderEvents(state) {
   const groups = groupPuffs(state.events, state.pods);
   const latestThree = groups.slice(0, 3);
   const container = $('eventsList');
   container.replaceChildren();
-  $('entryCountLabel').textContent = `${groups.length} ${groups.length === 1 ? 'entry' : 'entries'}`;
+  $('entryCountLabel').textContent = `${groups.length.toLocaleString()} ${groups.length === 1 ? 'entry' : 'entries'}`;
   if (!latestThree.length) {
     container.append(element('p', 'muted-copy empty-state', '💨 Timestamped entries will appear here. Imported totals remain in aggregate form.'));
   } else {
@@ -274,15 +313,12 @@ function renderEvents(state) {
   }
   previousEventIds = new Set(groups.map(item => item.id));
 
-  const allContainer = $('allEventsList');
-  if (allContainer) {
-    allContainer.replaceChildren();
-    $('allEventsTitle').textContent = `All puff entries (${groups.length})`;
-    if (!groups.length) {
-      allContainer.append(element('p', 'muted-copy empty-state', '💨 No timestamped puff entries yet.'));
-    } else {
-      for (const group of groups) allContainer.append(buildEventRow(group, state, { includeDelete: true }));
-    }
+  $('allEventsTitle').textContent = `All puff entries (${groups.length.toLocaleString()})`;
+  const allDialog = $('allEventsDialog');
+  if (allDialog?.open) {
+    renderAllEventsModal(state, { resetDays: false, preserveScroll: true });
+  } else {
+    clearAllEventsModal();
   }
   const legacyCount = state.legacy.lifetimePuffs > 0 || Object.keys(state.legacy.dailyTotals).length > 0 || state.legacy.podHistory.length > 0;
   $('legacyNote').hidden = !legacyCount;
@@ -385,7 +421,7 @@ function renderJars(state) {
   }
   previousMoneyCoinCount = renderJarCoins($('moneyJarCoins'), $('moneyJarSvg'), money.targetCoinCount, 'gold', previousMoneyCoinCount);
 
-  const saved = getSavedJarSummary(state);
+  const saved = getSavedJarSummary(state, new Date(), cachedDailyTotalsMap);
   const prevSaved = previousNumbers?.savedJarPaise ?? saved.totalSavedPaise;
   animateNumber($('savedJarTotal'), prevSaved, saved.totalSavedPaise, formatRupees);
   animateNumber($('savedTeaserAmount'), prevSaved, saved.totalSavedPaise, formatRupees);
@@ -544,7 +580,7 @@ function renderYearlySpend(state) {
 }
 
 function renderMonthRecap(state) {
-  const recap = getMonthRecap(state);
+  const recap = getMonthRecap(state, new Date(), cachedDailyTotalsMap);
   $('recapMonthLabel').textContent = recap.monthLabel;
   $('recapSpend').textContent = recap.budgetPaise
     ? `${formatRupees(recap.spentPaise)} / ${formatRupees(recap.budgetPaise)}`
@@ -575,7 +611,7 @@ export function setTrendMode(mode, state) {
 }
 
 function renderTrends(state, forceAnimate = false) {
-  const comp = getPeriodComparison(state, trendMode);
+  const comp = getPeriodComparison(state, trendMode, new Date(), cachedDailyTotalsMap);
   const titles = {
     '7d': ['Last 7 days', 'LAST 7 DAYS VS PRIOR 7 DAYS', 'Daily', 'Tap any bar for hourly breakdown'],
     '30d': ['Last 30 days', 'LAST 30 DAYS VS PRIOR 30 DAYS', 'Daily', 'Tap any bar for hourly breakdown'],
@@ -634,7 +670,7 @@ export function renderDayDetail(state, dateKey) {
 }
 
 function renderStreaksAndBadges(state) {
-  const data = getStreaksAndBadges(state);
+  const data = getStreaksAndBadges(state, new Date(), cachedDailyTotalsMap);
   $('currentStreakValue').textContent = `${data.currentStreak}d`;
   $('bestStreakValue').textContent = `${data.bestStreak}d`;
   $('badgeCountLabel').textContent = `${data.unlockedIds.length} / ${data.badges.length}`;
@@ -826,7 +862,8 @@ export function updateSyncStatusLabel(state, overrideText = null) {
 }
 
 export function renderApp(state) {
-  const counts = getCounts(state);
+  cachedDailyTotalsMap = buildDailyTotalsMap(state);
+  const counts = getCounts(state, cachedDailyTotalsMap);
   const activePod = getActivePod(state);
   const lastEvent = getLastEvent(state);
   const todayNode = $('todayCount');

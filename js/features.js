@@ -2,7 +2,7 @@
 // week/month period comparisons, hourly day breakdowns, and rough-guess nicotine estimates.
 
 import { localDateKey } from './database.js';
-import { countPuffs, getDailySeries, getFirstRecordDate, getSavedJarSummary, getSpendSummary, FULL_MONTH_NAMES } from './statistics.js';
+import { countPuffs, buildDailyTotalsMap, getDailySeries, getFirstRecordDate, getSavedJarSummary, getSpendSummary, FULL_MONTH_NAMES } from './statistics.js';
 
 export const MOOD_TAGS = ['Stress', 'Bored', 'Social', 'Habit', 'After meal', 'Driving', 'Other'];
 
@@ -83,7 +83,8 @@ function buildWeeklyBuckets(dailySeries) {
   return buckets;
 }
 
-function buildMonthlyBuckets(state, now = new Date()) {
+function buildMonthlyBuckets(state, now = new Date(), dailyTotalsMap = null) {
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const firstDate = getFirstRecordDate(state);
   const firstMonth = firstDate ? firstDate.slice(0, 7) : null;
   const buckets = [];
@@ -93,14 +94,9 @@ function buildMonthlyBuckets(state, now = new Date()) {
     const hasData = Boolean(firstMonth && monthKey >= firstMonth);
     let total = 0;
     if (hasData) {
-      const seenDates = new Set();
-      for (const k of Object.keys(state.legacy?.dailyTotals ?? {})) {
-        if (k.startsWith(monthKey)) seenDates.add(k);
+      for (const [k, count] of map.entries()) {
+        if (k.startsWith(monthKey)) total += count;
       }
-      for (const ev of (state.events ?? [])) {
-        if (ev.localDate.startsWith(monthKey)) seenDates.add(ev.localDate);
-      }
-      for (const k of seenDates) total += countPuffs(state, k);
     }
     buckets.push({
       date: monthKey,
@@ -114,13 +110,14 @@ function buildMonthlyBuckets(state, now = new Date()) {
   return buckets;
 }
 
-export function getPeriodComparison(state, mode = '7d', now = new Date()) {
+export function getPeriodComparison(state, mode = '7d', now = new Date(), dailyTotalsMap = null) {
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const normalized = mode === 'week' ? '7d' : (mode === 'month' ? '30d' : mode);
   const daysMap = { '7d': 7, '30d': 30, '60d': 60, '90d': 90, '1y': 365 };
   const days = daysMap[normalized] ?? 7;
-  const dailyCurrent = getDailySeries(state, days, now);
+  const dailyCurrent = getDailySeries(state, days, now, map);
   const prevEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
-  const dailyPrev = getDailySeries(state, days, prevEnd);
+  const dailyPrev = getDailySeries(state, days, prevEnd, map);
   const currentTotal = dailyCurrent.reduce((sum, item) => sum + item.total, 0);
   const previousTotal = dailyPrev.reduce((sum, item) => sum + item.total, 0);
   const previousHasData = dailyPrev.some(item => item.hasData);
@@ -132,26 +129,22 @@ export function getPeriodComparison(state, mode = '7d', now = new Date()) {
     series = buildWeeklyBuckets(dailyCurrent);
     granularity = 'weekly';
   } else if (normalized === '1y') {
-    series = buildMonthlyBuckets(state, now);
+    series = buildMonthlyBuckets(state, now, map);
     granularity = 'monthly';
   }
   return { mode: normalized, days, granularity, currentTotal, previousTotal, previousHasData, delta, deltaPercent, currentSeries: series };
 }
 
-export function getMonthRecap(state, now = new Date()) {
+export function getMonthRecap(state, now = new Date(), dailyTotalsMap = null) {
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const spend = getSpendSummary(state, now);
   const monthKey = spend.monthKey;
   const monthName = FULL_MONTH_NAMES[now.getMonth()];
-  const seenDates = new Set();
-  for (const k of Object.keys(state.legacy?.dailyTotals ?? {})) {
-    if (k.startsWith(monthKey)) seenDates.add(k);
-  }
-  for (const ev of (state.events ?? [])) {
-    if (ev.localDate.startsWith(monthKey)) seenDates.add(ev.localDate);
-  }
   let totalPuffs = 0;
-  for (const k of seenDates) totalPuffs += countPuffs(state, k);
-  const streaks = getStreaksAndBadges(state, now);
+  for (const [k, count] of map.entries()) {
+    if (k.startsWith(monthKey)) totalPuffs += count;
+  }
+  const streaks = getStreaksAndBadges(state, now, map);
   return {
     monthKey,
     monthLabel: `${monthName} ${now.getFullYear()}`,
@@ -219,20 +212,18 @@ const BADGE_DEFS = [
   { id: 'saved-1000', icon: '🚀', title: 'Saved ₹1,000', desc: '₹1,000+ in your Saved jar' }
 ];
 
-export function getStreaksAndBadges(state, now = new Date()) {
+export function getStreaksAndBadges(state, now = new Date(), dailyTotalsMap = null) {
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const today = localDateKey(now);
   const { limit } = getEffectiveDailyLimit(state, now);
   const allDates = new Set();
-  for (const key of Object.keys(state.legacy.dailyTotals ?? {})) {
+  for (const key of map.keys()) {
     if (key < today) allDates.add(key);
-  }
-  for (const event of state.events) {
-    if (event.localDate < today) allDates.add(event.localDate);
   }
   const sortedDates = [...allDates].sort();
 
   const meetsGoal = dateKey => {
-    const count = countPuffs(state, dateKey);
+    const count = map.get(dateKey) ?? 0;
     if (limit !== null && limit >= 0) return count <= limit;
     return count === 0;
   };
@@ -242,7 +233,7 @@ export function getStreaksAndBadges(state, now = new Date()) {
   let previousKey = null;
   let hasZeroDay = false;
   for (const key of sortedDates) {
-    if (countPuffs(state, key) === 0) hasZeroDay = true;
+    if ((map.get(key) ?? 0) === 0) hasZeroDay = true;
     if (meetsGoal(key)) {
       if (previousKey && addDaysToKey(previousKey, 1) === key) running += 1;
       else running = 1;
@@ -263,7 +254,7 @@ export function getStreaksAndBadges(state, now = new Date()) {
     }
   }
 
-  const saved = getSavedJarSummary(state, now);
+  const saved = getSavedJarSummary(state, now, map);
   const totalLogged = state.legacy.lifetimePuffs + state.events.length;
   const checks = {
     'first-log': totalLogged >= 1,

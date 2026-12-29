@@ -6,7 +6,8 @@ import {
   getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary,
   getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate, getPodHistoryRows,
   formatPodReplacedDate, formatLastPuffLabel, formatRupees, formatRupeesInput,
-  formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime
+  formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime,
+  buildDailyTotalsMap, sliceGroupsByRecentDays
 } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
@@ -316,6 +317,23 @@ assert.equal(formatRelativeBackupTime(new Date(dateNow.getTime() - 2 * 86400000)
 assert.equal(formatRelativeBackupTime(new Date(dateNow.getTime() - 86400000).toISOString(), dateNow), '1 day ago');
 assert.equal(formatPodReplacedDate('2026-12-21', dateNow), '21 Dec');
 assert.equal(formatPodReplacedDate('2025-12-21', dateNow), '21 Dec 2025');
+
+// [1] Shared daily totals map + 7-day slicing helper for lazy All Puff Entries.
+const mapState = createDefaultState();
+mapState.legacy.dailyTotals = { '2026-12-20': 5 };
+mapState.events = [
+  { id: 'm1', podId: mapState.activePodId, timestamp: '2026-12-20T10:00:00.000Z', createdAt: '2026-12-20T10:00:00.000Z', localDate: '2026-12-20' },
+  { id: 'm2', podId: mapState.activePodId, timestamp: '2026-12-21T10:00:00.000Z', createdAt: '2026-12-21T10:00:00.000Z', localDate: '2026-12-21' }
+];
+const dailyMap = buildDailyTotalsMap(mapState);
+assert.equal(dailyMap.get('2026-12-20'), 6);
+assert.equal(countPuffs(mapState, '2026-12-20', dailyMap), 6);
+const manyDayGroups = Array.from({ length: 10 }, (_, idx) => ({ localDate: `2026-12-${String(29 - idx).padStart(2, '0')}`, id: `g-${idx}` }));
+const sliced7 = sliceGroupsByRecentDays(manyDayGroups, 7);
+assert.equal(sliced7.visibleGroups.length, 7);
+assert.equal(sliced7.hasMore, true);
+assert.equal(sliced7.totalDays, 10);
+assert.equal(sliceGroupsByRecentDays(manyDayGroups, 10).hasMore, false);
 assert.match(html, /id="limitChipButton"[^>]*\bhidden\b/, 'limitChipButton must be hidden initially when limit is unset');
 assert.match(html, /id="limitCaption"[^>]*\bhidden\b/, 'limitCaption must be hidden initially when limit is unset');
 assert.doesNotMatch(html, /id="ringStatusButton"[^>]*\bhidden\b/, 'ringStatusButton must remain visible when limit is unset');
