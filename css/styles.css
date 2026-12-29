@@ -594,6 +594,7 @@ h1 {
 .chart-value { fill: var(--text); font-size: 11px; font-weight: 750; font-family: inherit; }
 .chart-bar { fill: var(--mint); }
 .chart-bar-muted { fill: #5E4E8E; }
+.chart-bar-partial { fill: rgba(140, 120, 198, 0.52); }
 .spend-bar-current { fill: var(--gold); }
 .spend-bar-muted { fill: #63528F; }
 .chart-gridline { stroke: rgba(190, 176, 240, 0.16); stroke-dasharray: 3 5; }

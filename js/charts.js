@@ -51,7 +51,7 @@ export function renderBarChart(container, series, { compact = false, showEvery =
     }, value));
   }
 
-  const labelEvery = series.length <= 12 ? 1 : (series.length <= 16 ? 2 : 5);
+  const labelEvery = series.length <= 7 ? 1 : (series.length <= 16 ? 2 : 5);
   series.forEach((item, index) => {
     const noData = item.hasData === false;
     const total = noData ? 0 : Math.max(0, Number(item.total) || 0);
@@ -75,13 +75,15 @@ export function renderBarChart(container, series, { compact = false, showEvery =
       }
     } else {
       const barHeight = total > 0 ? Math.max(3, (total / max) * innerHeight) : 1.5;
+      const isLast = item.date === lastDate;
+      const barTone = isLast ? 'chart-bar' : (item.isPartial ? 'chart-bar-partial' : 'chart-bar-muted');
       const attrs = {
         x: center - barWidth / 2,
         y: padding.top + innerHeight - barHeight,
         width: barWidth,
         height: barHeight,
         rx: Math.min(4, barWidth / 2),
-        class: `${item.date === lastDate ? 'chart-bar' : 'chart-bar-muted'}${animate ? ' chart-bar-animate' : ''}${interactive ? ' chart-bar-interactive' : ''}`
+        class: `${barTone}${animate ? ' chart-bar-animate' : ''}${interactive ? ' chart-bar-interactive' : ''}`
       };
       if (interactive) {
         attrs['data-day-date'] = item.date;
@@ -192,9 +194,11 @@ export function renderMonthlySpendChart(container, monthlyTotals, { animate = fa
 export function renderHorizontalSeriesChart(container, series) {
   container.replaceChildren();
   const maxVal = Math.max(1, ...series.map(item => item.hasData ? (item.total || 0) : 0));
-  const list = document.createElement('div');
-  list.className = 'hbar-list hbar-list-mint';
-  for (const item of series) {
+  const withData = series.filter(item => item.hasData);
+  const withoutData = series.filter(item => !item.hasData);
+  const expanded = container.dataset.showAllTrendMonths === '1';
+
+  const makeRow = item => {
     const row = document.createElement('div');
     row.className = `hbar-row hbar-row-static${item.isCurrent ? ' is-current' : ''}`;
 
@@ -217,9 +221,41 @@ export function renderHorizontalSeriesChart(container, series) {
     val.textContent = item.hasData ? item.total.toLocaleString() : 'no data';
 
     row.append(name, track, val);
-    list.append(row);
+    return row;
+  };
+
+  if (withData.length > 0) {
+    const activeList = document.createElement('div');
+    activeList.className = 'hbar-list hbar-list-mint';
+    for (const item of withData) activeList.append(makeRow(item));
+    container.append(activeList);
+  } else {
+    const emptyMsg = document.createElement('p');
+    emptyMsg.className = 'muted-copy hbar-empty';
+    emptyMsg.textContent = 'No usage recorded in the last 12 months yet.';
+    container.append(emptyMsg);
   }
-  container.append(list);
+
+  if (withoutData.length > 0) {
+    const hiddenList = document.createElement('div');
+    hiddenList.className = 'hbar-list hbar-list-mint hbar-empty-months';
+    hiddenList.hidden = !expanded;
+    for (const item of withoutData) hiddenList.append(makeRow(item));
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'show-more-button';
+    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    toggle.textContent = expanded ? 'Hide empty months' : 'Show all months';
+    toggle.addEventListener('click', () => {
+      const next = container.dataset.showAllTrendMonths !== '1';
+      container.dataset.showAllTrendMonths = next ? '1' : '0';
+      hiddenList.hidden = !next;
+      toggle.setAttribute('aria-expanded', next ? 'true' : 'false');
+      toggle.textContent = next ? 'Hide empty months' : 'Show all months';
+    });
+    container.append(hiddenList, toggle);
+  }
 }
 
 export function renderHourlyChart(container, hours) {

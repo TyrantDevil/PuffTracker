@@ -9,7 +9,7 @@ import {
   formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime,
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary
 } from '../js/statistics.js';
-import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
+import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
 import {
@@ -188,6 +188,16 @@ assert.equal(comp.previousTotal, 0);
 assert.equal(getPeriodComparison(streakState, '60d', new Date(2026, 11, 26)).granularity, 'weekly');
 assert.equal(getPeriodComparison(streakState, '90d', new Date(2026, 11, 26)).granularity, 'weekly');
 assert.equal(getPeriodComparison(streakState, '1y', new Date(2026, 11, 26)).granularity, 'monthly');
+// [13] Weekly buckets count backward from today: newest bar is 7 days, oldest partial bar is lighter, labels are first day (not W1).
+const sixtyDays = getDailySeries(streakState, 60, new Date(2026, 11, 29));
+const wBuckets = buildWeeklyBuckets(sixtyDays, new Date(2026, 11, 29));
+assert.equal(wBuckets.length, 9);
+assert.equal(wBuckets[wBuckets.length - 1].daysCount, 7, '[13] newest weekly bucket must be full 7 days');
+assert.equal(wBuckets[wBuckets.length - 1].isPartial, false);
+assert.equal(wBuckets[0].daysCount, 4, '[13] oldest 60D bucket is partial (60 % 7 = 4 days)');
+assert.equal(wBuckets[0].isPartial, true);
+assert.doesNotMatch(wBuckets[0].label, /^W\d+$/, '[13] weekly label must be first date, not W1');
+assert.equal(wBuckets[wBuckets.length - 1].label, '23 Dec');
 assert.equal(getFirstRecordDate(streakState), '2026-12-23');
 assert.equal(comp.currentSeries.find(item => item.date === '2026-12-22').hasData, false, 'days before first record must show no data');
 assert.equal(comp.currentSeries.find(item => item.date === '2026-12-23').hasData, true);

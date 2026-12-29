@@ -2,7 +2,7 @@
 // week/month period comparisons, hourly day breakdowns, and rough-guess nicotine estimates.
 
 import { localDateKey } from './database.js';
-import { countPuffs, buildDailyTotalsMap, getDailySeries, getFirstRecordDate, getSavedJarSummary, getSpendSummary, FULL_MONTH_NAMES } from './statistics.js';
+import { countPuffs, buildDailyTotalsMap, getDailySeries, getFirstRecordDate, getSavedJarSummary, getSpendSummary, FULL_MONTH_NAMES, formatShortDate } from './statistics.js';
 
 export const MOOD_TAGS = ['Stress', 'Bored', 'Social', 'Habit', 'After meal', 'Driving', 'Other'];
 
@@ -63,19 +63,24 @@ export function getEffectiveDailyLimit(state, now = new Date()) {
   return { limit: fixed, source: fixed ? 'manual' : 'none' };
 }
 
-function buildWeeklyBuckets(dailySeries) {
+export function buildWeeklyBuckets(dailySeries, now = new Date()) {
+  if (!Array.isArray(dailySeries) || dailySeries.length === 0) return [];
   const buckets = [];
-  for (let i = 0; i < dailySeries.length; i += 7) {
-    const slice = dailySeries.slice(i, i + 7);
+  for (let end = dailySeries.length; end > 0; end -= 7) {
+    const start = Math.max(0, end - 7);
+    const slice = dailySeries.slice(start, end);
     if (!slice.length) continue;
     const hasData = slice.some(item => item.hasData);
     const total = hasData ? slice.reduce((sum, item) => sum + item.total, 0) : 0;
-    const startLabel = slice[0].date.slice(5);
-    const endLabel = slice[slice.length - 1].date.slice(5);
-    buckets.push({
+    const firstLabel = formatShortDate(slice[0].date, now);
+    const lastLabel = formatShortDate(slice[slice.length - 1].date, now);
+    buckets.unshift({
       date: slice[0].date,
-      rangeLabel: `${startLabel} – ${endLabel}`,
-      label: `W${buckets.length + 1}`,
+      endDate: slice[slice.length - 1].date,
+      rangeLabel: `${firstLabel} – ${lastLabel}`,
+      label: firstLabel,
+      daysCount: slice.length,
+      isPartial: slice.length < 7,
       total,
       hasData
     });
@@ -126,7 +131,7 @@ export function getPeriodComparison(state, mode = '7d', now = new Date(), dailyT
   let series = dailyCurrent;
   let granularity = 'daily';
   if (normalized === '60d' || normalized === '90d') {
-    series = buildWeeklyBuckets(dailyCurrent);
+    series = buildWeeklyBuckets(dailyCurrent, now);
     granularity = 'weekly';
   } else if (normalized === '1y') {
     series = buildMonthlyBuckets(state, now, map);

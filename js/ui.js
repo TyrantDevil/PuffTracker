@@ -655,8 +655,8 @@ function renderTrends(state, forceAnimate = false) {
   const titles = {
     '7d': ['Last 7 days', 'LAST 7 DAYS VS PRIOR 7 DAYS', 'Daily', 'Tap any bar for hourly breakdown'],
     '30d': ['Last 30 days', 'LAST 30 DAYS VS PRIOR 30 DAYS', 'Daily', 'Tap any bar for hourly breakdown'],
-    '60d': ['Last 60 days', 'LAST 60 DAYS VS PRIOR 60 DAYS', 'Weekly', '7-day weekly buckets'],
-    '90d': ['Last 90 days', 'LAST 90 DAYS VS PRIOR 90 DAYS', 'Weekly', '7-day weekly buckets'],
+    '60d': ['Last 60 days', 'LAST 60 DAYS VS PRIOR 60 DAYS', 'Weekly', 'Each bar is 7 days, labelled by its first day'],
+    '90d': ['Last 90 days', 'LAST 90 DAYS VS PRIOR 90 DAYS', 'Weekly', 'Each bar is 7 days, labelled by its first day'],
     '1y': ['Last 12 months', 'LAST 12 MONTHS VS PRIOR YEAR', 'Monthly', 'Full calendar months']
   };
   const [chartTitle, compLabel, granLabel, hint] = titles[comp.mode] ?? titles['7d'];
@@ -687,6 +687,8 @@ function renderTrends(state, forceAnimate = false) {
   const changed = forceAnimate || (previousTrendSignature !== null && previousTrendSignature !== sig);
   previousTrendSignature = sig;
   const chartContainer = $('chart7');
+  const hasNoData = comp.currentSeries.some(item => item.hasData === false);
+  if ($('chartNoDataNote')) $('chartNoDataNote').hidden = !hasNoData;
   if (comp.mode === '1y') {
     renderHorizontalSeriesChart(chartContainer, comp.currentSeries);
     if (changed) sweepHorizontalBars(chartContainer);
