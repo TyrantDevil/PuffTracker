@@ -10,7 +10,7 @@ import {
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary,
   getHourlyCounts, formatHourShort, getTriggerBreakdown, getPodLevelSummary
 } from '../js/statistics.js';
-import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getSosStepState, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
+import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getSosStepState, getRingSmokeState, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
 import {
@@ -324,6 +324,16 @@ assert.equal((nicSectionMatch[0].match(/Rough guess/gi) || []).length, 1, '[14] 
 const lastPuffTagMatch = html.match(/<p[^>]*id="lastPuffInline"[^>]*>/);
 assert.doesNotMatch(html, /class="panel comparison-card"/, '[3] separate comparison card must be merged into trend card');
 assert.match(html, /class="status-bar-frost" aria-hidden="true"/, '[10] frosted status-bar strip must exist');
+assert.match(html, /id="ringSmokeLayer" class="ring-smoke-layer is-none" aria-hidden="true"/, '[6] Today ring smoke layer must exist');
+assert.deepEqual(getRingSmokeState(0, 20), { ratio: 0, fillPercent: 0, tone: 'none', active: false });
+assert.equal(getRingSmokeState(5, null).tone, 'mint');
+assert.ok(getRingSmokeState(5, null).ratio > 0 && getRingSmokeState(5, null).ratio <= 0.28);
+assert.equal(getRingSmokeState(10, 20).tone, 'mint');
+assert.equal(getRingSmokeState(10, 20).fillPercent, 50);
+assert.equal(getRingSmokeState(15, 20).tone, 'gold');
+assert.equal(getRingSmokeState(20, 20).tone, 'coral');
+assert.equal(getRingSmokeState(25, 20).ratio, 1);
+assert.equal(getRingSmokeState(1, 0).tone, 'coral', '[6] quit day with puffs shows coral fill');
 assert.ok(lastPuffTagMatch, '[15] lastPuffInline element must exist');
 assert.doesNotMatch(lastPuffTagMatch[0], /aria-live/i, '[15] lastPuffInline must NOT have aria-live');
 const refNowMs = Date.parse('2026-12-29T18:12:00.000Z');
@@ -499,6 +509,7 @@ assert.match(css, /\.dialog-form,\s*\.dialog-card\s*\{[^}]*overflow:\s*clip/, 'd
 assert.match(css, /\.status-bar-frost\s*\{[^}]*pointer-events:\s*none/, '[10] frosted strip must have pointer-events: none');
 assert.match(css, /\.status-bar-frost\s*\{[^}]*z-index:\s*25/, '[10] frosted strip must sit below bottom-nav/toasts/dialogs');
 assert.match(css, /\.status-bar-frost\s*\{[^}]*env\(safe-area-inset-top/, '[10] frosted strip must use env(safe-area-inset-top)');
+assert.match(css, /\.ring-smoke-layer\.is-paused[\s\S]*?animation-play-state:\s*paused/, '[6] ring smoke must pause when hidden/offscreen');
 
 // Sync helpers: HTTPS enforcement, active-pod-at-timestamp assignment, and tombstone handling.
 assert.equal(normalizeSyncUrl('https://my-worker.example.workers.dev/'), 'https://my-worker.example.workers.dev');

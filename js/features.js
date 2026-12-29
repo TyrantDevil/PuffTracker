@@ -255,6 +255,20 @@ export function getSosStepState(secondsLeft, running = true, totalSeconds = 60) 
   return { phase: 'Rest', stepClass: '', countdown: stepCountdown, remainingText, progressPercent, buttonText: 'Pause' };
 }
 
+export function getRingSmokeState(todayCount, limit) {
+  const count = Math.max(0, Number(todayCount) || 0);
+  if (count === 0) return { ratio: 0, fillPercent: 0, tone: 'none', active: false };
+  if (limit === 0) return { ratio: 1, fillPercent: 100, tone: 'coral', active: true };
+  if (limit === null || limit === undefined || !Number.isFinite(limit) || limit < 0) {
+    const ratio = Math.min(0.28, 0.08 + count * 0.02);
+    return { ratio, fillPercent: Math.round(ratio * 100), tone: 'mint', active: true };
+  }
+  const raw = count / limit;
+  const ratio = Math.min(1, Math.max(0.08, raw));
+  const tone = raw >= 1 ? 'coral' : (raw >= 0.75 ? 'gold' : 'mint');
+  return { ratio, fillPercent: Math.round(ratio * 100), tone, active: true };
+}
+
 export function getMonthRecap(state, now = new Date(), dailyTotalsMap = null) {
   const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const spend = getSpendSummary(state, now);

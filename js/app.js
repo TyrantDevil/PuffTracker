@@ -37,6 +37,14 @@ let sosTimerId = null;
 let sosSecondsLeft = 60;
 let sosRunning = false;
 let syncDebounceTimer = null;
+let smokeInViewport = true;
+
+function syncRingSmokePause() {
+  const layer = $('ringSmokeLayer');
+  if (!layer) return;
+  const paused = Boolean(document.hidden || activeScreenId !== 'today' || !smokeInViewport);
+  layer.classList.toggle('is-paused', paused);
+}
 
 function enqueue(task) {
   serialQueue = serialQueue.then(task).catch(async error => {
@@ -215,6 +223,7 @@ function showScreen(id) {
     else link.removeAttribute('aria-current');
   });
   window.scrollTo({ top: 0, behavior: 'auto' });
+  syncRingSmokePause();
   if (valid === 'spend') {
     window.setTimeout(() => maybePromptMonthlyBudget(), 120);
   }
@@ -1039,12 +1048,22 @@ async function boot() {
   });
   $('applyUpdateButton').addEventListener('click', applyWaitingUpdate);
   await refreshState();
+  syncRingSmokePause();
+  const ringWrap = $('dailyRingWrap');
+  if (ringWrap && 'IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      smokeInViewport = entries.some(entry => entry.isIntersecting);
+      syncRingSmokePause();
+    }, { threshold: 0.05 });
+    observer.observe(ringWrap);
+  }
   await registerServiceWorker();
   performSync({ notify: false }).catch(() => {});
   window.setInterval(async () => {
     try { await refreshState(); } catch (error) { console.error(error); }
   }, 30000);
   document.addEventListener('visibilitychange', () => {
+    syncRingSmokePause();
     if (!document.hidden) {
       refreshState().then(() => performSync({ notify: false })).catch(error => toast(error.message, true));
     }

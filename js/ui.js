@@ -12,7 +12,8 @@ import { localDateKey } from './database.js';
 import {
   getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
   countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries,
-  getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges, getMonthRecap
+  getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges,
+  getRingSmokeState, getMonthRecap
 } from './features.js';
 import { enhanceHapticControls, syncHapticOverlays } from './haptics.js';
 import {
@@ -801,6 +802,16 @@ function renderBackupReminder(state) {
   $('lastBackupLabel').textContent = last ? formatRelativeBackupTime(last) : 'Not backed up yet';
 }
 
+function updateRingSmoke(todayCount, limit) {
+  const layer = $('ringSmokeLayer');
+  const fill = $('ringSmokeFill');
+  if (!layer || !fill) return;
+  const smoke = getRingSmokeState(todayCount, limit);
+  layer.classList.remove('is-none', 'is-mint', 'is-gold', 'is-coral');
+  layer.classList.add(`is-${smoke.tone}`);
+  fill.style.transform = `translateY(${((1 - smoke.ratio) * 100).toFixed(2)}%)`;
+}
+
 function renderDailyRing(state, todayCount) {
   const { limit, source } = getEffectiveDailyLimit(state);
   const wrap = $('dailyRingWrap');
@@ -810,6 +821,7 @@ function renderDailyRing(state, todayCount) {
   progress.setAttribute('stroke-dasharray', String(RING_CIRCUMFERENCE));
   wrap.classList.remove(...RING_STATES);
   chip.classList.remove(...RING_STATES);
+  updateRingSmoke(todayCount, limit);
 
   if (limit === null) {
     wrap.classList.add('is-unset');
