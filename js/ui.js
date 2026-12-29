@@ -7,7 +7,7 @@ import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, r
 import { localDateKey } from './database.js';
 import {
   getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
-  getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges, getMonthRecap
+  getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges, getMonthRecap
 } from './features.js';
 import { enhanceHapticControls, syncHapticOverlays } from './haptics.js';
 import {
@@ -678,8 +678,9 @@ function renderNicotineCard(state, todayCount) {
   const card = $('nicotineGuessCard');
   if (!estimate) { card.hidden = true; return; }
   card.hidden = false;
-  $('nicotineTodayValue').textContent = `~${estimate.mg.toFixed(estimate.mg >= 10 ? 0 : 1)} mg today`;
-  $('nicotineMetaText').textContent = `Rough guess (~${estimate.mgPerPuff.toFixed(2)} mg/puff from ${estimate.mgPerMl} mg/mL · ${estimate.volumeMl} mL) — not medical advice.`;
+  const copy = formatNicotineCardCopy(estimate);
+  $('nicotineTodayValue').textContent = copy.value;
+  $('nicotineMetaText').textContent = copy.detail;
 }
 
 function renderBackupReminder(state) {

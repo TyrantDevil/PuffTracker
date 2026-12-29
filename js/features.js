@@ -199,6 +199,15 @@ export function getNicotineEstimate(state, puffs) {
   return { mg, mgPerPuff, totalPodMg, mgPerMl, volumeMl };
 }
 
+export function formatNicotineCardCopy(estimate) {
+  if (!estimate) return { value: '—', detail: '' };
+  const value = estimate.mg === 0
+    ? '0 mg'
+    : `~${estimate.mg.toFixed(estimate.mg >= 10 ? 0 : 1)} mg`;
+  const detail = `About ${estimate.mgPerPuff.toFixed(2)} mg per puff, from a ${estimate.mgPerMl} mg/mL, ${estimate.volumeMl} mL pod. Not medical advice.`;
+  return { value, detail };
+}
+
 const BADGE_DEFS = [
   { id: 'first-log', icon: '🌱', title: 'First log', desc: 'Recorded your first puff' },
   { id: 'zero-day', icon: '🌟', title: 'Zero-puff day', desc: 'Finished a logged day at 0' },

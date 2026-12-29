@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../js/database.js';
 import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
 import { getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary, getMoneyJarSummary, getSavedJarSummary, getMonthExpenses, getFirstRecordDate, getPodHistoryRows, formatPodReplacedDate } from '../js/statistics.js';
-import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, getStreaksAndBadges } from '../js/features.js';
+import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
 import {
@@ -197,6 +197,10 @@ nicState.settings.podVolumeMl = 0.7;
 nicState.settings.puffsPerPod = 200;
 const nic = getNicotineEstimate(nicState, 100);
 assert.equal(Math.round(nic.mg), 7);
+const nicCopy = formatNicotineCardCopy(nic);
+assert.equal(nicCopy.value, '~7.0 mg', '[14] nicotine card value must drop today');
+assert.equal(nicCopy.detail, 'About 0.07 mg per puff, from a 20 mg/mL, 0.7 mL pod. Not medical advice.');
+assert.doesNotMatch(nicCopy.detail, /rough guess/i, '[14] Rough guess must appear only once in the pill');
 
 // Optional mood/note on puff events remain valid and reject invalid types.
 const taggedState = createDefaultState();
@@ -262,6 +266,11 @@ assert.match(editPodDialogMatch[0], /leaves Today, Lifetime, Trends, and the wid
 const topbarMatch = html.match(/<header class="topbar">([\s\S]*?)<\/header>/);
 assert.ok(topbarMatch, 'topbar header must exist');
 assert.doesNotMatch(topbarMatch[1], /OFFLINE|PERSONAL · PRIVATE/i, 'topbar must not show OFFLINE or PERSONAL · PRIVATE');
+const nicSectionMatch = html.match(/<section id="nicotineGuessCard"[\s\S]*?<\/section>/);
+assert.ok(nicSectionMatch, '[14] nicotineGuessCard must exist');
+assert.match(nicSectionMatch[0], /aria-label="Nicotine estimate"/);
+assert.match(nicSectionMatch[0], /NICOTINE TODAY/);
+assert.equal((nicSectionMatch[0].match(/Rough guess/gi) || []).length, 1, '[14] Rough guess must appear exactly once');
 assert.match(html, /id="limitChipButton"[^>]*\bhidden\b/, 'limitChipButton must be hidden initially when limit is unset');
 assert.match(html, /id="limitCaption"[^>]*\bhidden\b/, 'limitCaption must be hidden initially when limit is unset');
 assert.doesNotMatch(html, /id="ringStatusButton"[^>]*\bhidden\b/, 'ringStatusButton must remain visible when limit is unset');
