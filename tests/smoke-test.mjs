@@ -311,6 +311,7 @@ assert.match(nicSectionMatch[0], /NICOTINE TODAY/);
 assert.equal((nicSectionMatch[0].match(/Rough guess/gi) || []).length, 1, '[14] Rough guess must appear exactly once');
 const lastPuffTagMatch = html.match(/<p[^>]*id="lastPuffInline"[^>]*>/);
 assert.doesNotMatch(html, /class="panel comparison-card"/, '[3] separate comparison card must be merged into trend card');
+assert.match(html, /class="status-bar-frost" aria-hidden="true"/, '[10] frosted status-bar strip must exist');
 assert.ok(lastPuffTagMatch, '[15] lastPuffInline element must exist');
 assert.doesNotMatch(lastPuffTagMatch[0], /aria-live/i, '[15] lastPuffInline must NOT have aria-live');
 const refNowMs = Date.parse('2026-12-29T18:12:00.000Z');
@@ -483,6 +484,9 @@ assert.doesNotMatch(html, />\s*INR\b|\bINR\s*Â·/, 'user-facing labels must use â
 assert.match(css, /input\[type="date"\]\.form-input/, 'iOS date inputs must be normalized to prevent horizontal overflow');
 assert.match(css, /\.dialog-body\s*\{[^}]*overflow-x:\s*(?:hidden|clip)/, 'dialog body must prevent horizontal scroll');
 assert.match(css, /\.dialog-form,\s*\.dialog-card\s*\{[^}]*overflow:\s*clip/, 'dialog inner card must use overflow: clip to stop iOS scrollLeft shift');
+assert.match(css, /\.status-bar-frost\s*\{[^}]*pointer-events:\s*none/, '[10] frosted strip must have pointer-events: none');
+assert.match(css, /\.status-bar-frost\s*\{[^}]*z-index:\s*25/, '[10] frosted strip must sit below bottom-nav/toasts/dialogs');
+assert.match(css, /\.status-bar-frost\s*\{[^}]*env\(safe-area-inset-top/, '[10] frosted strip must use env(safe-area-inset-top)');
 
 // Sync helpers: HTTPS enforcement, active-pod-at-timestamp assignment, and tombstone handling.
 assert.equal(normalizeSyncUrl('https://my-worker.example.workers.dev/'), 'https://my-worker.example.workers.dev');
