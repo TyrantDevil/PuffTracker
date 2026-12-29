@@ -266,6 +266,10 @@ export const SHORT_MONTH_NAMES = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
 ];
 
+export function formatMonthYear(date = new Date()) {
+  return `${FULL_MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
+}
+
 function parseDateValue(input) {
   if (input instanceof Date) return Number.isNaN(input.getTime()) ? null : input;
   if (typeof input !== 'string') return null;

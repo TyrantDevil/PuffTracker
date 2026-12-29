@@ -8,7 +8,7 @@ import {
   formatPodReplacedDate, formatLastPuffLabel, formatRupees, formatRupeesInput,
   formatClockTime, formatShortDate, formatFriendlyDayLabel, formatFriendlyDateTime, formatRelativeBackupTime,
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary,
-  getHourlyCounts, formatHourShort, getTriggerBreakdown, getPodLevelSummary
+  getHourlyCounts, formatHourShort, getTriggerBreakdown, getPodLevelSummary, formatMonthYear
 } from '../js/statistics.js';
 import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getSosStepState, getRingSmokeState, getStoryPeriod, buildStoryCards, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
@@ -540,6 +540,15 @@ assert.match(css, /\.ring-smoke-layer\.is-paused[\s\S]*?animation-play-state:\s*
 assert.match(css, /\.chart-bar-partial\s*\{[^}]*stroke-dasharray:/, '[13] partial oldest bucket bar must be visually distinct');
 const chartsJs = readFileSync(new URL('../js/charts.js', import.meta.url), 'utf8');
 assert.match(chartsJs, /x:\s*width - padding\.right \+ 6/, '[3] Limit N label must render in its own right gutter to avoid bar value overlaps');
+
+// v1.9.10 [1] Spent & Saved and Monthly Budget share one month label that includes the year.
+assert.equal(formatMonthYear(new Date(2026, 11, 29)), 'December 2026');
+assert.equal(formatMonthYear(new Date(2027, 0, 1)), 'January 2027');
+assert.match(uiJs, /const monthLabel = formatMonthYear\(\);/, '[1] the month label must be computed once');
+assert.match(uiJs, /renderBudget\(state, spend, monthLabel\)/);
+assert.match(uiJs, /renderJars\(state, monthLabel\)/);
+assert.match(uiJs, /\$\('moneyJarMonthLabel'\)\.textContent = monthLabel;/);
+assert.match(uiJs, /\$\('budgetMonthLabel'\)\.textContent = monthLabel;/);
 
 // Sync helpers: HTTPS enforcement, active-pod-at-timestamp assignment, and tombstone handling.
 assert.equal(normalizeSyncUrl('https://my-worker.example.workers.dev/'), 'https://my-worker.example.workers.dev');

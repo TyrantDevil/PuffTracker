@@ -2,7 +2,7 @@ import {
   getCounts, getActivePod, getHourlyCounts, formatHourShort, getTriggerBreakdown,
   getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees, formatRupeesInput,
   getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
-  getSavedJarSummary, FULL_MONTH_NAMES, formatEventDateTime, formatClockTime, formatShortDate, formatFriendlyDayLabel,
+  getSavedJarSummary, FULL_MONTH_NAMES, formatMonthYear, formatEventDateTime, formatClockTime, formatShortDate, formatFriendlyDayLabel,
   formatFriendlyDateTime, formatEventSectionHeader, formatRelativeBackupTime, datetimeLocalValue,
   getPodHistoryRows, getPodHistorySummary, getPodLevelSummary,
   buildDailyTotalsMap, sliceGroupsByRecentDays
@@ -448,10 +448,9 @@ function renderJarCoins(group, jarSvg, targetCount, variant, previousCount) {
   return count;
 }
 
-function renderJars(state) {
+function renderJars(state, monthLabel) {
   const money = getMoneyJarSummary(state);
-  const nowMonthName = FULL_MONTH_NAMES[new Date().getMonth()];
-  $('moneyJarMonthLabel').textContent = nowMonthName;
+  $('moneyJarMonthLabel').textContent = monthLabel;
   const jarCard = $('moneyJarCard');
   jarCard.classList.toggle('is-overflowing', money.overflowing);
 
@@ -528,11 +527,11 @@ function buildExpenseRow(item) {
   return btn;
 }
 
-function renderBudget(state, spend) {
+function renderBudget(state, spend, monthLabel) {
   const budget = spend.monthlyBudgetPaise;
   const percent = spend.budgetPercent;
   const cappedPercent = percent === null ? 0 : Math.min(100, percent);
-  $('budgetMonthLabel').textContent = new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  $('budgetMonthLabel').textContent = monthLabel;
   $('monthlyExpenseTotal').textContent = formatRupees(spend.monthlyPaise);
   $('monthlyBudgetTotal').textContent = budget === null ? 'Not set' : formatRupees(budget);
   $('monthlyBudgetRemaining').textContent = budget === null
@@ -1072,8 +1071,10 @@ export function renderApp(state) {
   const spend = getSpendSummary(state);
   if ($('weeklySpend')) $('weeklySpend').textContent = formatRupees(spend.weeklyPaise);
   if ($('monthlySpend')) $('monthlySpend').textContent = formatRupees(spend.monthlyPaise);
-  const newAlertLevels = renderBudget(state, spend);
-  const jars = renderJars(state);
+  // One shared value, so Spent & Saved and Monthly Budget always name the same month.
+  const monthLabel = formatMonthYear();
+  const newAlertLevels = renderBudget(state, spend, monthLabel);
+  const jars = renderJars(state, monthLabel);
   const yearlyPaise = renderYearlySpend(state);
   renderStoryTeaser(state);
 
