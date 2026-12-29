@@ -756,24 +756,30 @@
     </form>
   </dialog>
 
-  <dialog id="sosDialog" class="app-dialog sos-dialog" aria-label="Craving SOS breathing timer">
-    <div class="dialog-card">
-      <div class="dialog-heading">
-        <div><p class="eyebrow"><span aria-hidden="true">🫁 </span>CRAVING SOS</p><h2>60s Breathing Reset</h2></div>
+  <dialog id="sosDialog" class="app-dialog sos-dialog sos-fullscreen" aria-label="Craving SOS breathing timer">
+    <div class="sos-shell">
+      <div class="sos-topbar">
+        <span class="sos-spacer" aria-hidden="true"></span>
+        <h2 class="sos-title">Craving SOS</h2>
         <button class="dialog-close" type="button" data-close="sosDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
-      <div class="dialog-body">
-        <p class="dialog-copy sos-copy">Cravings usually peak and fade within a few minutes. Follow the calm breathing circle.</p>
-        <div class="sos-stage">
+      <div class="sos-stage-full">
+        <div class="sos-halo" aria-hidden="true">
           <div id="sosCircle" class="sos-circle">
-            <strong id="sosSeconds" class="rounded-num">60</strong>
-            <span id="sosPhase">Ready</span>
+            <strong id="sosSeconds" class="rounded-num">4</strong>
           </div>
         </div>
+        <strong id="sosPhase" class="sos-phase">Breathe in</strong>
+        <span id="sosRemaining" class="sos-remaining">60 seconds left</span>
       </div>
-      <div class="dialog-actions">
-        <button id="sosToggleButton" class="primary-button" type="button">Start timer</button>
-        <button id="sosRestartButton" class="secondary-button" type="button">Restart</button>
+      <div class="sos-footer">
+        <div class="sos-progress-track" role="progressbar" aria-label="Breathing reset progress" aria-valuemin="0" aria-valuemax="60" aria-valuenow="0" id="sosProgressBar">
+          <span id="sosProgressFill"></span>
+        </div>
+        <div class="sos-actions">
+          <button id="sosToggleButton" class="secondary-button sos-btn" type="button">Pause</button>
+          <button id="sosOkayButton" class="primary-button sos-btn sos-btn-calm" type="button">I'm okay now</button>
+        </div>
       </div>
     </div>
   </dialog>

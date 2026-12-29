@@ -17,7 +17,7 @@ import {
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, localInputToISO } from './statistics.js';
-import { getEffectiveDailyLimit } from './features.js';
+import { getEffectiveDailyLimit, getSosStepState } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import { animateScreenEnter, squishButton, quickShake, launchConfetti } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
@@ -283,21 +283,17 @@ function openLimitSettings() {
 }
 
 function updateSosUI() {
-  $('sosSeconds').textContent = String(sosSecondsLeft);
+  const step = getSosStepState(sosSecondsLeft, sosRunning, 60);
+  $('sosSeconds').textContent = String(step.countdown || 0);
+  if (sosSecondsLeft === 0) $('sosSeconds').textContent = '✓';
   const circle = $('sosCircle');
   circle.classList.remove('is-inhale', 'is-hold', 'is-exhale');
-  if (!sosRunning) {
-    $('sosPhase').textContent = sosSecondsLeft === 0 ? 'Done! Well handled' : (sosSecondsLeft === 60 ? 'Ready' : 'Paused');
-    $('sosToggleButton').textContent = sosSecondsLeft === 0 ? 'Run again' : (sosSecondsLeft === 60 ? 'Start timer' : 'Resume');
-    return;
-  }
-  const elapsed = 60 - sosSecondsLeft;
-  const step = elapsed % 16;
-  if (step < 4) { $('sosPhase').textContent = 'Inhale slowly'; circle.classList.add('is-inhale'); }
-  else if (step < 8) { $('sosPhase').textContent = 'Hold softly'; circle.classList.add('is-hold'); }
-  else if (step < 12) { $('sosPhase').textContent = 'Exhale slowly'; circle.classList.add('is-exhale'); }
-  else { $('sosPhase').textContent = 'Rest'; }
-  $('sosToggleButton').textContent = 'Pause';
+  if (step.stepClass) circle.classList.add(step.stepClass);
+  $('sosPhase').textContent = step.phase;
+  if ($('sosRemaining')) $('sosRemaining').textContent = step.remainingText;
+  if ($('sosProgressFill')) $('sosProgressFill').style.width = `${step.progressPercent}%`;
+  if ($('sosProgressBar')) $('sosProgressBar').setAttribute('aria-valuenow', String(60 - sosSecondsLeft));
+  $('sosToggleButton').textContent = step.buttonText;
 }
 
 function stopSosTimer() {
@@ -744,20 +740,20 @@ function bindEvents() {
   $('cravingSosButton').addEventListener('click', () => {
     stopSosTimer();
     sosSecondsLeft = 60;
-    updateSosUI();
     showDialog($('sosDialog'));
     enhanceHapticControls($('sosDialog'));
+    startSosTimer();
   });
   $('sosToggleButton').addEventListener('click', () => {
     if (sosRunning) stopSosTimer();
     else startSosTimer();
   });
-  $('sosRestartButton').addEventListener('click', () => {
-    stopSosTimer();
-    sosSecondsLeft = 60;
-    updateSosUI();
-    startSosTimer();
-  });
+  if ($('sosOkayButton')) {
+    $('sosOkayButton').addEventListener('click', () => {
+      stopSosTimer();
+      closeDialog($('sosDialog'));
+    });
+  }
   $('sosDialog').addEventListener('close', stopSosTimer);
 
   $('quitPlanQuickButton').addEventListener('click', openQuitPlanEditor);

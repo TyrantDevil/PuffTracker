@@ -10,7 +10,7 @@ import {
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatEventSectionHeader, getPodHistorySummary,
   getHourlyCounts, formatHourShort, getTriggerBreakdown, getPodLevelSummary
 } from '../js/statistics.js';
-import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
+import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, buildWeeklyBuckets, countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries, getSosStepState, getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges } from '../js/features.js';
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs, formatGroupTimeRange } from '../js/grouping.js';
 import {
@@ -220,6 +220,18 @@ const hmNoLimit = getHeatmapSeries(streakState, { weeks: 15, now: new Date(2026,
 assert.equal(hmNoLimit.hasLimit, false);
 assert.equal(hmNoLimit.cells.find(c => c.date === '2026-12-23').level, 'shade-3');
 assert.equal(hmNoLimit.cells.find(c => c.date === '2026-12-25').level, 'shade-0');
+
+// [8] Full-screen SOS 4-second step state helper.
+assert.equal(getSosStepState(60, true).phase, 'Breathe in');
+assert.equal(getSosStepState(60, true).countdown, 4);
+assert.equal(getSosStepState(59, true).countdown, 3);
+assert.equal(getSosStepState(56, true).phase, 'Hold');
+assert.equal(getSosStepState(52, true).phase, 'Breathe out');
+assert.equal(getSosStepState(48, true).phase, 'Rest');
+assert.equal(getSosStepState(44, true).remainingText, '44 seconds left');
+assert.equal(getSosStepState(1, true).remainingText, '1 second left');
+assert.equal(getSosStepState(0, false).buttonText, 'Run again');
+assert.equal(getSosStepState(0, false).progressPercent, 100);
 assert.equal(getFirstRecordDate(streakState), '2026-12-23');
 assert.equal(comp.currentSeries.find(item => item.date === '2026-12-22').hasData, false, 'days before first record must show no data');
 assert.equal(comp.currentSeries.find(item => item.date === '2026-12-23').hasData, true);

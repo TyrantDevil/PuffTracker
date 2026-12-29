@@ -233,6 +233,28 @@ export function getHeatmapSeries(state, { weeks = 15, now = new Date(), dailyTot
   return { weeks, hasLimit, limit: hasLimit ? effectiveLimit : null, maxCount, monthHeaders, cells };
 }
 
+export function getSosStepState(secondsLeft, running = true, totalSeconds = 60) {
+  const left = Math.max(0, Math.min(totalSeconds, Math.round(secondsLeft)));
+  const elapsed = totalSeconds - left;
+  const stepIndex = elapsed % 16;
+  const stepCountdown = 4 - (stepIndex % 4); // 4, 3, 2, 1
+  const progressPercent = Math.round((elapsed / totalSeconds) * 100);
+  const remainingText = left === 0
+    ? 'Complete'
+    : `${left} ${left === 1 ? 'second' : 'seconds'} left`;
+
+  if (left === 0) {
+    return { phase: 'Well handled', stepClass: '', countdown: 0, remainingText, progressPercent: 100, buttonText: 'Run again' };
+  }
+  if (!running) {
+    return { phase: left === totalSeconds ? 'Ready' : 'Paused', stepClass: '', countdown: stepCountdown, remainingText, progressPercent, buttonText: left === totalSeconds ? 'Start' : 'Resume' };
+  }
+  if (stepIndex < 4) return { phase: 'Breathe in', stepClass: 'is-inhale', countdown: stepCountdown, remainingText, progressPercent, buttonText: 'Pause' };
+  if (stepIndex < 8) return { phase: 'Hold', stepClass: 'is-hold', countdown: stepCountdown, remainingText, progressPercent, buttonText: 'Pause' };
+  if (stepIndex < 12) return { phase: 'Breathe out', stepClass: 'is-exhale', countdown: stepCountdown, remainingText, progressPercent, buttonText: 'Pause' };
+  return { phase: 'Rest', stepClass: '', countdown: stepCountdown, remainingText, progressPercent, buttonText: 'Pause' };
+}
+
 export function getMonthRecap(state, now = new Date(), dailyTotalsMap = null) {
   const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const spend = getSpendSummary(state, now);
