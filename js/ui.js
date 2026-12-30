@@ -22,7 +22,7 @@ import {
   animateNewRows, launchConfetti, spinUndoGlyph, animateToastPop, runToastCountdown, flipText, moveLiquid,
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
-  glideTo
+  glideTo, captureRows, animateRowRemoval
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
@@ -436,6 +436,23 @@ function buildEventRow(group) {
   return btn;
 }
 
+const rowKey = node => node.dataset.eventId ?? node.dataset.expenseId ?? node.dataset.day ?? node.className;
+
+// Redraws a list. If one row was removed, it slides out. More than one is a restored backup, which simply redraws.
+function redrawRows(list, animate, rowExists, draw) {
+  const gone = animate && !prefersReducedMotion() ? [...list.querySelectorAll('.list-row-btn:not(.row-ghost)')].filter(row => !rowExists(row)) : [];
+  const before = gone.length === 1 ? captureRows(list, rowKey) : null;
+  list.replaceChildren();
+  draw();
+  if (before) animateRowRemoval(list, before, rowKey);
+}
+
+// Tells whether a puff row still has any of its puffs.
+function puffRowTest(state) {
+  const ids = new Set(state.events.map(event => event.id));
+  return row => (row.dataset.eventGroupIds ? JSON.parse(row.dataset.eventGroupIds) : [row.dataset.eventId]).some(id => ids.has(id));
+}
+
 function appendGroupedByDay(container, groups, dailyMap) {
   let currentDay = null;
   for (const group of groups) {
@@ -444,6 +461,7 @@ function appendGroupedByDay(container, groups, dailyMap) {
       currentDay = dayKey;
       const dayTotal = dailyMap?.get(dayKey) ?? groups.filter(g => g.localDate === dayKey).reduce((s, g) => s + g.count, 0);
       const header = element('div', 'event-day-header');
+      header.dataset.day = dayKey;
       header.append(element('strong', '', formatEventSectionHeader(dayKey)));
       header.append(element('span', 'rounded-num', `${dayTotal.toLocaleString()} ${dayTotal === 1 ? 'puff' : 'puffs'}`));
       container.append(header);
@@ -460,28 +478,29 @@ export function renderAllEventsModal(state, { resetDays = false, preserveScroll 
   const dailyMap = cachedDailyTotalsMap instanceof Map ? cachedDailyTotalsMap : buildDailyTotalsMap(state);
   $('allEventsTitle').textContent = `All puff entries (${groups.length.toLocaleString()})`;
   const prevScroll = preserveScroll && !resetDays ? allContainer.scrollTop : 0;
-  allContainer.replaceChildren();
-  if (!groups.length) {
-    allContainer.append(element('p', 'muted-copy empty-state', '💨 No timestamped puff entries yet.'));
-    return;
-  }
-  const sliced = sliceGroupsByRecentDays(groups, allEventsDayLimit);
-  appendGroupedByDay(allContainer, sliced.visibleGroups, dailyMap);
-  if (sliced.hasMore) {
-    const moreBtn = element('button', 'show-more-button', 'Show more');
-    moreBtn.type = 'button';
-    moreBtn.id = 'allEventsShowMoreButton';
-    moreBtn.addEventListener('click', () => {
-      allEventsDayLimit += 14;
-      renderAllEventsModal(state, { resetDays: false, preserveScroll: true });
-      enhanceHapticControls(allContainer);
-    });
-    const wrap = element('div', 'history-show-more-wrap');
-    wrap.append(moreBtn);
-    allContainer.append(wrap);
-  }
-  enhanceHapticControls(allContainer);
-  allContainer.scrollTop = prevScroll;
+  redrawRows(allContainer, preserveScroll && !resetDays, puffRowTest(state), () => {
+    if (!groups.length) {
+      allContainer.append(element('p', 'muted-copy empty-state', '💨 No timestamped puff entries yet.'));
+      return;
+    }
+    const sliced = sliceGroupsByRecentDays(groups, allEventsDayLimit);
+    appendGroupedByDay(allContainer, sliced.visibleGroups, dailyMap);
+    if (sliced.hasMore) {
+      const moreBtn = element('button', 'show-more-button', 'Show more');
+      moreBtn.type = 'button';
+      moreBtn.id = 'allEventsShowMoreButton';
+      moreBtn.addEventListener('click', () => {
+        allEventsDayLimit += 14;
+        renderAllEventsModal(state, { resetDays: false, preserveScroll: true });
+        enhanceHapticControls(allContainer);
+      });
+      const wrap = element('div', 'history-show-more-wrap');
+      wrap.append(moreBtn);
+      allContainer.append(wrap);
+    }
+    enhanceHapticControls(allContainer);
+    allContainer.scrollTop = prevScroll;
+  });
 }
 
 export function clearAllEventsModal() {
@@ -500,19 +519,17 @@ function renderEvents(state) {
     ? latestThree.filter(group => !previousGroupCounts.has(group.id) && !group.eventIds.some(id => previousTopEventIds.has(id))).map(group => group.id)
     : []);
   const previousTops = newIds.size ? captureRowTops(container, 'data-event-id') : null;
-  container.replaceChildren();
   $('entryCountLabel').textContent = `${groups.length.toLocaleString()} ${groups.length === 1 ? 'entry' : 'entries'}`;
-  if (!latestThree.length) {
-    container.append(element('p', 'muted-copy empty-state', '💨 Timestamped entries will appear here. Imported totals remain in aggregate form.'));
-  } else {
-    appendGroupedByDay(container, latestThree, dailyMap);
-    if (newIds.size) animateRowInsert(container, 'data-event-id', newIds, previousTops);
-    if (animate) {
-      const badgeRows = container.querySelectorAll('[data-event-id]');
-      latestThree.forEach((group, index) => {
-        if (group.count > (previousGroupCounts.get(group.id) ?? group.count)) popBadge(badgeRows[index].querySelector('.event-count-badge'));
-      });
-    }
+  redrawRows(container, animate && !newIds.size, puffRowTest(state), () => {
+    if (latestThree.length) appendGroupedByDay(container, latestThree, dailyMap);
+    else container.append(element('p', 'muted-copy empty-state', '💨 Timestamped entries will appear here. Imported totals remain in aggregate form.'));
+  });
+  if (newIds.size) animateRowInsert(container, 'data-event-id', newIds, previousTops);
+  if (animate) {
+    const badgeRows = container.querySelectorAll('[data-event-id]:not(.row-ghost)');
+    latestThree.forEach((group, index) => {
+      if (group.count > (previousGroupCounts.get(group.id) ?? group.count)) popBadge(badgeRows[index].querySelector('.event-count-badge'));
+    });
   }
   previousGroupCounts = new Map(groups.map(group => [group.id, group.count]));
   previousTopEventIds = new Set(latestThree.flatMap(group => group.eventIds));
@@ -827,16 +844,15 @@ function renderBudget(state, spend, monthLabel) {
   }
 
   const rows = getMonthExpenses(state, spend.monthKey);
+  const rowIds = new Set(rows.map(item => item.id));
   const container = $('monthlyExpenseList');
-  container.replaceChildren();
   $('expenseCountLabel').textContent = `${rows.length} ${rows.length === 1 ? 'record' : 'records'}`;
-  if (!rows.length) {
-    container.append(element('p', 'muted-copy empty-state', '🫙 No expenses recorded this month yet.'));
-  } else {
-    for (const item of rows) container.append(buildExpenseRow(item));
-    animateNewRows(container, previousExpenseIds, 'data-expense-id');
-  }
-  previousExpenseIds = new Set(rows.map(item => item.id));
+  redrawRows(container, previousExpenseIds !== null && !$('screenSpend').hidden, row => rowIds.has(row.dataset.expenseId), () => {
+    if (rows.length) container.append(...rows.map(buildExpenseRow));
+    else container.append(element('p', 'muted-copy empty-state', '🫙 No expenses recorded this month yet.'));
+  });
+  animateNewRows(container, previousExpenseIds, 'data-expense-id');
+  previousExpenseIds = rowIds;
   return newlyTriggeredLevels;
 }
 
@@ -847,13 +863,12 @@ export function renderMonthExpensesModal(state, monthKey) {
   const totalPaise = rows.reduce((sum, item) => sum + (item.amountPaise || 0), 0);
   $('monthExpensesTitle').textContent = `${monthName} ${monthKey.slice(0, 4)}`;
   $('monthExpensesSummary').textContent = `${rows.length} ${rows.length === 1 ? 'record' : 'records'} · Total ${formatRupees(totalPaise)}`;
+  const rowIds = new Set(rows.map(item => item.id));
   const container = $('monthExpensesList');
-  container.replaceChildren();
-  if (!rows.length) {
-    container.append(element('p', 'muted-copy empty-state', `🫙 No expenses recorded in ${monthName}.`));
-  } else {
-    for (const item of rows) container.append(buildExpenseRow(item));
-  }
+  redrawRows(container, $('monthExpensesDialog').open, row => rowIds.has(row.dataset.expenseId), () => {
+    if (rows.length) container.append(...rows.map(buildExpenseRow));
+    else container.append(element('p', 'muted-copy empty-state', `🫙 No expenses recorded in ${monthName}.`));
+  });
   enhanceHapticControls(container);
 }
 

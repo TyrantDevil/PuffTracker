@@ -996,6 +996,7 @@ motion.slideRowOut(makeMotionNode(), makeMotionNode(), 48, null);
 motion.flyTo(makeMotionNode(), makeMotionNode());
 motion.flyTo(makeMotionNode(), makeMotionNode(), '🪙');
 motion.floatLabel(makeMotionNode(), '+₹10');
+motion.animateRowRemoval({ get children() { throw new Error('no layout reads under reduced motion'); } }, { rows: new Map([['gone', { node: makeMotionNode() }]]), height: 90 }, () => 'gone');
 const reducedGlide = makeMotionNode();
 motion.glideTo(reducedGlide, 4);
 assert.equal(reducedGlide.style.gridColumn, '4', '[4] the highlight changes place at once under reduced motion');
@@ -1090,5 +1091,21 @@ for (const [row, pill] of [['bottom-nav', 'navGlide'], ['range-chips', 'rangeGli
 for (let column = 1; column <= 5; column += 1) assert.match(css, new RegExp(`\\.glide-host > :nth-child\\(${column + 1}\\) \\{ grid-column: ${column}; \\}`), '[4] every button keeps its own column');
 assert.doesNotMatch(css, /\.(?:nav-item|range-chip)\.is-active\s*\{[^}]*background/, '[4] only the highlight has a background');
 assert.match(appJs, /if \(active && changed\) \{\s*highlightButton\(\$\('navGlide'\), link\);/, '[4] it moves only when the screen changes');
+
+// v1.9.11 [5] One removed entry or expense slides out and its list closes up.
+const rowsBefore = [
+  { key: 'day', offsetLeft: 15, offsetTop: 2, offsetWidth: 300, offsetHeight: 30 },
+  { key: 'a', offsetLeft: 15, offsetTop: 32, offsetWidth: 300, offsetHeight: 48 }
+];
+const captured = motion.captureRows({ children: rowsBefore, offsetHeight: 82 }, node => node.key);
+assert.equal(captured.height, 82);
+assert.deepEqual([...captured.rows.keys()], ['day', 'a']);
+assert.deepEqual({ ...captured.rows.get('a'), node: undefined }, { node: undefined, left: 15, top: 32, width: 300, height: 48 });
+const redrawRowsFn = uiJs.match(/function redrawRows\([\s\S]*?\n\}/)?.[0] ?? '';
+assert.match(redrawRowsFn, /animate && !prefersReducedMotion\(\)/, '[5] reduced motion reads no layout and just redraws');
+assert.match(redrawRowsFn, /gone\.length === 1 \? captureRows\(list, rowKey\) : null/, '[5] layout is read only when one row was really removed');
+assert.equal((uiJs.match(/^\s*redrawRows\(/gm) ?? []).length, 4, '[5] entries and expenses, on their screen and in their window');
+assert.match(uiJs, /redrawRows\(container, animate && !newIds\.size,/, '[5] entries move only while History is open');
+assert.match(uiJs, /redrawRows\(container, previousExpenseIds !== null && !\$\('screenSpend'\)\.hidden,/, '[5] expenses move only while Spend is open');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

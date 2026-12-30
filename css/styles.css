@@ -874,7 +874,7 @@ h1 {
 .expense-list-heading { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .expense-list-heading strong { font-size: 11.5px; }
 .expense-list-heading span { color: var(--muted); font-size: 11px; font-weight: 600; }
-.expense-list { margin-top: 6px; }
+.expense-list { position: relative; margin-top: 6px; }
 .expense-row { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--border); }
 .expense-row:last-child { border-bottom: 0; }
 .expense-badge { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: rgba(255, 200, 87, 0.14); border: 1px solid rgba(255, 200, 87, 0.24); color: var(--gold); font-size: 13px; line-height: 1; }
@@ -959,7 +959,7 @@ h1 {
 .primary-button { background: linear-gradient(125deg, #96FAD5 0%, var(--mint) 60%, #4FE0B4 100%); color: #132524; border: 0; font-weight: 850; }
 .danger-button { background: rgba(92, 34, 48, 0.8); color: #FFC0C0; border: 1px solid rgba(255, 122, 122, 0.44); }
 
-.events-panel { padding: 2px 15px; }
+.events-panel { position: relative; padding: 2px 15px; }
 .event-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 13px 0; border-bottom: 1px solid var(--border); }
 .event-row:last-child { border-bottom: 0; }
 .event-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -1054,6 +1054,8 @@ h1 {
 .history-bar-track { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .history-bar-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), #FF9F5A); }
 .row-leaving { overflow: hidden; pointer-events: none; }
+/* A removed entry or expense, sliding out while the list closes up */
+.row-ghost { border-bottom-color: transparent; pointer-events: none; }
 .history-count-text { font-size: 13px; font-weight: 850; color: var(--text); white-space: nowrap; text-align: right; }
 .history-show-more-wrap { padding: 8px 0 12px; }
 .expense-row-btn {
@@ -1246,7 +1248,7 @@ html[data-keyboard-open] .app-dialog {
   height: 100%;
 }
 .fullscreen-dialog:not([open]) { display: none; }
-.fullscreen-events-list { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; padding-right: 2px; }
+.fullscreen-events-list { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; padding-right: 2px; }
 
 .dialog-heading {
   flex: 0 0 auto;

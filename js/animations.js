@@ -787,6 +787,56 @@ export function glideTo(pill, column) {
   ], { duration: 430, easing: 'cubic-bezier(0.3, 0.6, 0.35, 1)' });
 }
 
+// Where everything in a list is, read just before the list is redrawn. `keyOf` recognises a row in both.
+export function captureRows(list, keyOf) {
+  const rows = new Map([...list.children].map(node => [keyOf(node), {
+    node, left: node.offsetLeft, top: node.offsetTop, width: node.offsetWidth, height: node.offsetHeight
+  }]));
+  return { rows, height: list.offsetHeight };
+}
+
+// Slides out what is no longer in a redrawn list, closes the gap, and eases in a row that is new to it.
+export function animateRowRemoval(list, before, keyOf) {
+  if (prefersReducedMotion()) return;
+  const wait = 140; // the window it was removed from is still closing
+  const visibleTo = list.scrollTop + list.clientHeight + 100;
+  const height = list.offsetHeight;
+  const moves = [...list.children]
+    .map(node => ({ node, top: node.offsetTop, height: node.offsetHeight, old: before.rows.get(keyOf(node)) }))
+    .filter(row => row.top < visibleTo);
+  const kept = new Set([...list.children].map(keyOf));
+
+  for (const [key, { node, left, top, width, height: rowHeight }] of before.rows) {
+    if (kept.has(key)) continue;
+    node.classList.add('row-ghost');
+    node.setAttribute('aria-hidden', 'true');
+    node.inert = true;
+    Object.assign(node.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${rowHeight}px` });
+    list.insertBefore(node, list.lastElementChild);
+    const exit = node.animate([
+      { opacity: 1, transform: 'translateX(0%)' },
+      { opacity: 0, transform: 'translateX(-46%)' }
+    ], { duration: 270, delay: wait, easing: 'cubic-bezier(0.5, 0, 0.8, 0.5)', fill: 'both' });
+    removeAfter(exit, [node], 800);
+  }
+  for (const { node, top, height: rowHeight, old } of moves) {
+    if (!old) {
+      node.animate([
+        { opacity: 0, transform: `translateY(${rowHeight * 0.7}px)` },
+        { opacity: 1, transform: 'translateY(0px)' }
+      ], { duration: 400, delay: wait + 230, easing: SETTLE, fill: 'backwards' });
+    } else if (old.top !== top) {
+      node.animate([
+        { transform: `translateY(${old.top - top}px)` },
+        { transform: 'translateY(0px)' }
+      ], { duration: 380, delay: wait + 150, easing: SETTLE, fill: 'backwards' });
+    }
+  }
+  if (height < before.height) {
+    list.animate([{ height: `${before.height}px` }, { height: `${height}px` }], { duration: 380, delay: wait + 150, easing: SETTLE, fill: 'backwards' });
+  }
+}
+
 // Lights up a badge tile that was drawn locked, while a copy of its locked look fades out.
 export function lightTile(tile) {
   if (!canAnimate(tile)) {
