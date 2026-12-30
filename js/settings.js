@@ -2,7 +2,11 @@ import { updateSettings } from './puff-engine.js';
 import { normalizeSyncUrl } from './sync.js';
 import { animateDialogOpen, prepareDialogExit } from './animations.js';
 
-export function showDialog(dialog) {
+const openedFrom = new WeakMap();
+
+// `findSource` returns the element the window grows out of, and shrinks back into when it closes. It is
+// looked up each time, because the screen behind an open window may be redrawn.
+export function showDialog(dialog, findSource = null) {
   const wasOpen = dialog.open;
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else dialog.setAttribute('open', '');
@@ -15,12 +19,14 @@ export function showDialog(dialog) {
   };
   resetScroll();
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resetScroll);
-  if (!wasOpen) animateDialogOpen(dialog);
+  if (wasOpen) return;
+  openedFrom.set(dialog, findSource);
+  animateDialogOpen(dialog, findSource?.());
 }
 
 // Closes immediately, because callers check .open straight away. Only a copy fades out.
 export function closeDialog(dialog) {
-  const playExit = prepareDialogExit(dialog);
+  const playExit = prepareDialogExit(dialog, openedFrom.get(dialog)?.());
   if (typeof dialog.close === 'function') dialog.close();
   else dialog.removeAttribute('open');
   playExit?.();

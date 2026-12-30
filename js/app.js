@@ -13,7 +13,7 @@ import {
   openEditPodDialog, openEditLegacyPodDialog, resetExpenseFormForAdd,
   syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
   announceSr, flashActionFeedback,
-  setTrendMode, renderDayDetail, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
+  setTrendMode, renderDayDetail, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
   playMoments, holdMoments, releaseMoments, endMoment, catchUpJars
 } from './ui.js';
@@ -938,15 +938,18 @@ function bindEvents() {
     btn.addEventListener('click', () => setTrendMode(btn.dataset.compareMode, currentState));
   });
 
-  const handleBarTap = event => {
-    const bar = event.target.closest?.('[data-day-date]');
-    if (!bar || !currentState) return;
-    const dateKey = bar.dataset.dayDate;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+  // The window grows out of the bar or circle that was tapped.
+  const openDayDetail = (dateKey, sourceSelector) => {
+    if (!currentState || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
     renderDayDetail(currentState, dateKey);
-    showDialog($('dayDetailDialog'));
+    showDialog($('dayDetailDialog'), () => document.querySelector(sourceSelector));
+    playDayDetailIntro();
     enhanceHapticControls($('dayDetailDialog'));
     triggerHaptic('light', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn() });
+  };
+  const handleBarTap = event => {
+    const dateKey = event.target.closest?.('[data-day-date]')?.dataset.dayDate;
+    if (dateKey) openDayDetail(dateKey, `#chart7 [data-day-date="${dateKey}"]`);
   };
   $('chart7').addEventListener('click', handleBarTap);
   $('chart7').addEventListener('keydown', event => {
@@ -958,14 +961,8 @@ function bindEvents() {
 
   // Single delegated handler for all 105 heat-map cells (no per-cell haptic overlays).
   $('heatmapGrid').addEventListener('click', event => {
-    const cell = event.target.closest?.('[data-heatmap-date]');
-    if (!cell || !currentState) return;
-    const dateKey = cell.dataset.heatmapDate;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
-    renderDayDetail(currentState, dateKey);
-    showDialog($('dayDetailDialog'));
-    enhanceHapticControls($('dayDetailDialog'));
-    triggerHaptic('light', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn() });
+    const dateKey = event.target.closest?.('[data-heatmap-date]')?.dataset.heatmapDate;
+    if (dateKey) openDayDetail(dateKey, `#heatmapGrid [data-heatmap-date="${dateKey}"]`);
   });
 
   const parseGroupIds = raw => {

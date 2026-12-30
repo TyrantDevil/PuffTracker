@@ -345,13 +345,24 @@ function removeAfter(animation, nodes, maxMs) {
   window.setTimeout(remove, maxMs);
 }
 
-export function animateDialogOpen(dialog) {
+// With `source`, the window grows out of that element instead of popping up in place.
+export function animateDialogOpen(dialog, source = null) {
   if (!canAnimate(dialog)) return;
   // ::backdrop can only be reached from CSS, so a short-lived class fades it in.
   dialog.classList.add('is-opening');
   window.setTimeout(() => dialog.classList.remove('is-opening'), 360);
   if (dialog.matches(FULL_SCREEN_WINDOWS)) {
     dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+    return;
+  }
+  if (source) {
+    const { x, y } = offsetBetween(dialog.firstElementChild, source);
+    dialog.firstElementChild.animate([
+      { opacity: 0, transform: `translate(${x}px, ${y}px) scale(0.05)` },
+      { opacity: 1, transform: `translate(${x * 0.5}px, ${y * 0.5}px) scale(0.55)`, offset: 0.34 },
+      { opacity: 1, transform: 'translate(0px, 0px) scale(1.016)', offset: 0.78 },
+      { opacity: 1, transform: 'translate(0px, 0px) scale(1)' }
+    ], { duration: 440, easing: 'cubic-bezier(0.3, 0.6, 0.35, 1)' });
     return;
   }
   dialog.firstElementChild?.animate([
@@ -362,9 +373,10 @@ export function animateDialogOpen(dialog) {
 }
 
 // Call before dialog.close(); run the returned function after it. The window itself closes at once,
-// and only a lifeless copy fades out.
-export function prepareDialogExit(dialog) {
+// and only a lifeless copy fades out, or shrinks back into `source`.
+export function prepareDialogExit(dialog, source = null) {
   if (typeof document === 'undefined' || !dialog?.open || !canAnimate(dialog)) return null;
+  const target = source ? offsetBetween(dialog.firstElementChild, source) : null;
   const scrollTops = [...dialog.querySelectorAll(WINDOW_SCROLLERS)].map(node => node.scrollTop);
   return () => {
     const fullScreen = dialog.matches(FULL_SCREEN_WINDOWS);
@@ -397,9 +409,11 @@ export function prepareDialogExit(dialog) {
 
     const options = { duration: 190, easing: 'ease-out', fill: 'forwards' };
     if (!fullScreen) nodes[0].animate([{ opacity: 1 }, { opacity: 0 }], options);
+    const smaller = target ? `translate(${target.x}px, ${target.y}px) scale(0.05)` : 'scale(0.96)';
     const exit = ghost.animate(fullScreen
       ? [{ opacity: 1 }, { opacity: 0 }]
-      : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.96)' }], options);
+      : [{ opacity: 1, transform: target ? 'translate(0px, 0px) scale(1)' : 'scale(1)' }, { opacity: 0, transform: smaller }],
+    target ? { duration: 230, easing: 'cubic-bezier(0.5, 0, 0.75, 0.4)', fill: 'forwards' } : options);
     removeAfter(exit, nodes, 400);
   };
 }
@@ -620,6 +634,12 @@ function centreOf(node) {
   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
+function offsetBetween(node, target) {
+  const from = centreOf(node);
+  const to = centreOf(target);
+  return { x: to.x - from.x, y: to.y - from.y };
+}
+
 // Runs once, as soon as that share of the node is on screen. Returns a function that stops waiting.
 export function whenOnScreen(node, run, share = 0.6) {
   const observer = new IntersectionObserver(entries => {
@@ -835,6 +855,20 @@ export function animateRowRemoval(list, before, keyOf) {
   if (height < before.height) {
     list.animate([{ height: `${before.height}px` }, { height: `${height}px` }], { duration: 380, delay: wait + 150, easing: SETTLE, fill: 'backwards' });
   }
+}
+
+// Chart bars rise one after another once their window has opened.
+export function raiseBars(bars) {
+  [...bars].forEach((bar, index) => {
+    if (!canAnimate(bar)) return;
+    bar.style.transformBox = 'fill-box';
+    bar.style.transformOrigin = 'center bottom';
+    bar.animate([
+      { transform: 'scaleY(0)' },
+      { transform: 'scaleY(1.08)', offset: 0.7 },
+      { transform: 'scaleY(1)' }
+    ], { duration: 420, delay: 190 + index * 26, easing: POP, fill: 'backwards' });
+  });
 }
 
 // Lights up a badge tile that was drawn locked, while a copy of its locked look fades out.

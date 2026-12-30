@@ -15,7 +15,7 @@ import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, build
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs } from '../js/grouping.js';
 import * as motion from '../js/animations.js';
-import { closeDialog } from '../js/settings.js';
+import { showDialog, closeDialog } from '../js/settings.js';
 import {
   applyEditReplacedPod, applyEditLegacyPod, applyEditPodPurchase, applyDeletePodPurchase, applyRemovePodReplacement,
   applyUndoLastPuff, applyDeletePuffEvent, applyDeleteGroupPuffEvents, applyEditPuffEvent
@@ -957,6 +957,7 @@ const makeMotionNode = (attrs = {}) => ({
   style: {}, dataset: {}, textContent: 'old', offsetTop: 0, removed: false,
   classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
   getAttribute: name => attrs[name] ?? '0',
+  getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }),
   matches: () => false,
   querySelectorAll: () => [],
   get firstElementChild() { return makeMotionNode(); },
@@ -967,6 +968,8 @@ const makeMotionNode = (attrs = {}) => ({
 });
 const effectCalls = {
   animateDialogOpen: () => motion.animateDialogOpen(makeMotionNode()),
+  animateDialogOpenFrom: () => motion.animateDialogOpen(makeMotionNode(), makeMotionNode()),
+  raiseBars: () => motion.raiseBars([makeMotionNode()]),
   spinUndoGlyph: () => motion.spinUndoGlyph(makeMotionNode()),
   animateToastPop: () => motion.animateToastPop(makeMotionNode()),
   moveLiquid: () => motion.moveLiquid(makeMotionNode(), makeMotionNode(), 10, 40),
@@ -1024,6 +1027,13 @@ globalThis.document = { createElement() { calls.push('copy'); throw new Error('s
 assert.throws(() => closeDialog(fakeDialog), /stop here/);
 assert.equal(fakeDialog.open, false, '[7] the window closes before its copy is made, whatever the copy does');
 assert.deepEqual(calls, ['close', 'close', 'copy']);
+let sourceLookups = 0;
+const grownDialog = { ...makeMotionNode(), open: false, showModal() { this.open = true; }, close() { this.open = false; } };
+showDialog(grownDialog, () => { sourceLookups += 1; return makeMotionNode(); });
+assert.equal(sourceLookups, 1, '[6] a window looks up what it grows out of as it opens');
+assert.throws(() => closeDialog(grownDialog), /stop here/);
+assert.equal(sourceLookups, 2, '[6] and again as it closes, because the chart may have been redrawn');
+assert.equal(grownDialog.open, false, '[6] it still closes immediately');
 delete globalThis.document;
 delete globalThis.window;
 
@@ -1107,5 +1117,10 @@ assert.match(redrawRowsFn, /gone\.length === 1 \? captureRows\(list, rowKey\) : 
 assert.equal((uiJs.match(/^\s*redrawRows\(/gm) ?? []).length, 4, '[5] entries and expenses, on their screen and in their window');
 assert.match(uiJs, /redrawRows\(container, animate && !newIds\.size,/, '[5] entries move only while History is open');
 assert.match(uiJs, /redrawRows\(container, previousExpenseIds !== null && !\$\('screenSpend'\)\.hidden,/, '[5] expenses move only while Spend is open');
+
+// v1.9.11 [6] The day breakdown grows out of the bar or circle you tapped.
+assert.match(appJs, /showDialog\(\$\('dayDetailDialog'\), \(\) => document\.querySelector\(sourceSelector\)\);\s*playDayDetailIntro\(\);/);
+assert.match(appJs, /#chart7 \[data-day-date="\$\{dateKey\}"\]/);
+assert.match(appJs, /#heatmapGrid \[data-heatmap-date="\$\{dateKey\}"\]/);
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

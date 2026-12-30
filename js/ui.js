@@ -22,7 +22,7 @@ import {
   animateNewRows, launchConfetti, spinUndoGlyph, animateToastPop, runToastCountdown, flipText, moveLiquid,
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
-  glideTo, captureRows, animateRowRemoval
+  glideTo, captureRows, animateRowRemoval, raiseBars
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
@@ -1097,6 +1097,10 @@ function lightTileWhenSeen(id, tile, delay) {
     lightTile(tile);
     flipText($('badgeCountLabel'), badgeCountText());
   }, delay)));
+}
+
+export function playDayDetailIntro() {
+  raiseBars($('dayHourlyChart').querySelectorAll('.chart-bar'));
 }
 
 function renderStreaksAndBadges(state) {
