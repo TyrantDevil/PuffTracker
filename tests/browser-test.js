@@ -163,15 +163,31 @@ async function run() {
     assert(!dialog.open && list.children.length === 0, 'allEventsList should clear when dialog closes');
   });
 
-  check('service worker has the complete v33 offline shell cached', async () => {
+  check('the jars keep the amounts you last saw until Spend is open', async () => {
+    const { addExpense } = await import('../js/puff-engine.js');
+    const total = () => appDocument.getElementById('moneyJarTotal').textContent;
+    const before = total();
+    await addExpense({ amountPaise: 12300, category: 'Other' });
+    frame.contentWindow.dispatchEvent(new Event('focus'));
+    await new Promise(resolve => setTimeout(resolve, 400));
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) assert(total() === before, `the hidden jar moved to ${total()}`);
+    frame.scrollIntoView(); // the jars wait until they can be seen
+    appDocument.querySelector('[data-nav-target="spend"]').click();
+    const budgetDialog = appDocument.getElementById('budgetPromptDialog');
+    await waitFor(() => budgetDialog.open, Boolean, 'the first budget window');
+    appDocument.getElementById('budgetPromptSkipBtn').click();
+    await waitFor(total, text => text === '₹123', 'the Money jar to catch up');
+  });
+
+  check('service worker has the complete v34 offline shell cached', async () => {
     const worker = frame.contentWindow.navigator.serviceWorker;
     assert(worker, 'service workers are unavailable in this browser context');
     await Promise.race([
       worker.ready,
       new Promise((_, reject) => setTimeout(() => reject(new Error('service worker did not become ready')), 12000))
     ]);
-    await waitFor(() => caches.keys(), names => names.includes('puff-tracker-shell-v33'), 'the v33 app-shell cache');
-    const cache = await caches.open('puff-tracker-shell-v33');
+    await waitFor(() => caches.keys(), names => names.includes('puff-tracker-shell-v34'), 'the v34 app-shell cache');
+    const cache = await caches.open('puff-tracker-shell-v34');
     for (const path of ['../index.html', '../css/styles.css', '../js/app.js', '../js/database.js', '../js/haptics.js', '../js/animations.js', '../js/grouping.js', '../js/features.js', '../js/sync.js', '../assets/splash-13-pro-max.png']) {
       const url = new URL(path, location.href).href;
       assert(await cache.match(url), `missing offline shell file ${path}`);
