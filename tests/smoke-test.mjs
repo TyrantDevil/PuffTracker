@@ -999,6 +999,10 @@ motion.slideRowOut(makeMotionNode(), makeMotionNode(), 48, null);
 motion.flyTo(makeMotionNode(), makeMotionNode());
 motion.flyTo(makeMotionNode(), makeMotionNode(), '🪙');
 motion.floatLabel(makeMotionNode(), '+₹10');
+motion.breatheOut(makeMotionNode());
+const reducedWords = makeMotionNode();
+motion.fadeWords(reducedWords, 'Hold');
+assert.equal(reducedWords.textContent, 'Hold', '[7] the words change at once under reduced motion');
 motion.animateRowRemoval({ get children() { throw new Error('no layout reads under reduced motion'); } }, { rows: new Map([['gone', { node: makeMotionNode() }]]), height: 90 }, () => 'gone');
 const reducedGlide = makeMotionNode();
 motion.glideTo(reducedGlide, 4);
@@ -1122,5 +1126,12 @@ assert.match(uiJs, /redrawRows\(container, previousExpenseIds !== null && !\$\('
 assert.match(appJs, /showDialog\(\$\('dayDetailDialog'\), \(\) => document\.querySelector\(sourceSelector\)\);\s*playDayDetailIntro\(\);/);
 assert.match(appJs, /#chart7 \[data-day-date="\$\{dateKey\}"\]/);
 assert.match(appJs, /#heatmapGrid \[data-heatmap-date="\$\{dateKey\}"\]/);
+
+// v1.9.11 [7] Words fade when the breathing step changes, and ripples spread only as you breathe out.
+const sosFn = appJs.match(/function updateSosUI\(\) \{[\s\S]*?\n\}/)?.[0] ?? '';
+assert.match(sosFn, /if \(\$\('sosPhase'\)\.textContent !== step\.phase\) \{\s*fadeWords\(/, '[7] nothing replays each second');
+assert.match(sosFn, /step\.stepClass === 'is-exhale'\) breatheOut\(/);
+assert.match(sosFn, /!sosRunning\)[^\n]*\.breath-ripple[^\n]*remove\(\)/, '[7] pausing stops the ripples');
+assert.match(appJs, /\$\('sosPhase'\)\.textContent = getSosStepState\(sosSecondsLeft\)\.phase;[^\n]*\n\s*showDialog\(\$\('sosDialog'\)\)/, '[7] Breathe in is there when the window opens');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

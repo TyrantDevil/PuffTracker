@@ -1743,6 +1743,7 @@ select.form-input::picker-icon { display: none; }
 .sos-spacer { width: 34px; height: 34px; }
 .sos-title { margin: 0; font-family: var(--font-rounded); font-size: 17px; font-weight: 800; color: var(--text); text-align: center; }
 .sos-stage-full {
+  position: relative;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
@@ -1759,7 +1760,18 @@ select.form-input::picker-icon { display: none; }
   background:
     radial-gradient(circle, rgba(124, 245, 200, 0.16) 0%, rgba(124, 245, 200, 0.08) 54%, transparent 72%);
 }
+.sos-halo > * { grid-area: 1 / 1; }
+.breath-ripple {
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  border: 2px solid rgba(124, 245, 200, 0.75);
+  background: radial-gradient(circle, transparent 56%, rgba(124, 245, 200, 0.16) 100%);
+  opacity: 0;
+}
 .sos-circle {
+  position: relative;
+  z-index: 1;
   width: 132px;
   height: 132px;
   border-radius: 50%;
@@ -1777,6 +1789,7 @@ select.form-input::picker-icon { display: none; }
 }
 .sos-circle.is-exhale { transform: scale(0.92); }
 .sos-phase { font-family: var(--font-rounded); font-size: 28px; font-weight: 850; color: var(--text); margin-top: 8px; }
+.words-leaving { position: absolute; margin: 0; text-align: center; white-space: nowrap; }
 .sos-remaining { font-size: 13px; font-weight: 600; color: var(--muted); }
 .sos-footer { display: flex; flex-direction: column; gap: 16px; }
 .sos-progress-track { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }

@@ -871,6 +871,47 @@ export function raiseBars(bars) {
   });
 }
 
+// Soft rings that spread from the breathing circle as you breathe out.
+export function breatheOut(halo) {
+  if (!canAnimate(halo)) return;
+  for (let i = 0; i < 3; i += 1) {
+    const ripple = build('i', 'breath-ripple');
+    halo.prepend(ripple);
+    const spread = ripple.animate([
+      { opacity: 0, transform: 'scale(0.9)' },
+      { opacity: 0.6, transform: 'scale(1.1)', offset: 0.12 },
+      { opacity: 0, transform: 'scale(2.35)' }
+    ], { duration: 2900, delay: i * 850, easing: 'cubic-bezier(0.2, 0.5, 0.4, 1)', fill: 'both' });
+    removeAfter(spread, [ripple], 3200 + i * 850);
+  }
+}
+
+// Swaps centred words: the old ones rise away while the new ones come up from below.
+export function fadeWords(node, text) {
+  if (node.textContent === text) return;
+  if (!canAnimate(node) || !node.getClientRects().length) {
+    node.textContent = text;
+    return;
+  }
+  const old = node.cloneNode(true);
+  const oldWidth = node.offsetWidth;
+  old.removeAttribute('id');
+  old.setAttribute('aria-hidden', 'true');
+  old.classList.add('words-leaving');
+  node.textContent = text;
+  Object.assign(old.style, { left: `${node.offsetLeft + (node.offsetWidth - oldWidth) / 2}px`, top: `${node.offsetTop}px`, width: `${oldWidth}px` });
+  node.after(old);
+  const rise = old.animate([
+    { opacity: 1, transform: 'translateY(0px)' },
+    { opacity: 0, transform: 'translateY(-12px)' }
+  ], { duration: 380, easing: 'ease-in', fill: 'forwards' });
+  removeAfter(rise, [old], 600);
+  node.animate([
+    { opacity: 0, transform: 'translateY(12px)' },
+    { opacity: 1, transform: 'translateY(0px)' }
+  ], { duration: 520, delay: 240, easing: SETTLE, fill: 'backwards' });
+}
+
 // Lights up a badge tile that was drawn locked, while a copy of its locked look fades out.
 export function lightTile(tile) {
   if (!canAnimate(tile)) {

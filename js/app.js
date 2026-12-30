@@ -21,7 +21,7 @@ import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
 import { getEffectiveDailyLimit, getSosStepState, getStoryPeriod, buildStoryCards } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
-import { animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion, hop } from './animations.js';
+import { animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion, hop, fadeWords, breatheOut } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
 const SCREEN_ORDER = ['today', 'trends', 'spend', 'history'];
@@ -343,7 +343,11 @@ function updateSosUI() {
   const circle = $('sosCircle');
   circle.classList.remove('is-inhale', 'is-hold', 'is-exhale');
   if (step.stepClass) circle.classList.add(step.stepClass);
-  $('sosPhase').textContent = step.phase;
+  if ($('sosPhase').textContent !== step.phase) {
+    fadeWords($('sosPhase'), step.phase);
+    if (step.stepClass === 'is-exhale') breatheOut(circle.parentElement);
+    else if (!sosRunning) circle.parentElement.querySelectorAll('.breath-ripple').forEach(ripple => ripple.remove());
+  }
   if ($('sosRemaining')) $('sosRemaining').textContent = step.remainingText;
   if ($('sosProgressFill')) $('sosProgressFill').style.width = `${step.progressPercent}%`;
   if ($('sosProgressBar')) $('sosProgressBar').setAttribute('aria-valuenow', String(60 - sosSecondsLeft));
@@ -808,6 +812,7 @@ function bindEvents() {
   $('cravingSosButton').addEventListener('click', () => {
     stopSosTimer();
     sosSecondsLeft = 60;
+    $('sosPhase').textContent = getSosStepState(sosSecondsLeft).phase; // already there when the window opens
     showDialog($('sosDialog'));
     enhanceHapticControls($('sosDialog'));
     startSosTimer();
