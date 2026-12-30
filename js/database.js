@@ -185,6 +185,26 @@ export function validateAppState(state) {
   return true;
 }
 
+// What you have already seen, so each animation plays once: badges still waiting for their moment on Today
+// (`badges`) and to light up on Trends (`tiles`). It only decides what to animate, so it stays out of the
+// tracker state, backups and sync.
+const SEEN_KEY = `${DB_NAME}-seen`;
+let savedSeen = '';
+
+export function readSeen() {
+  let saved = null;
+  try { saved = JSON.parse(globalThis.localStorage.getItem(SEEN_KEY)); } catch { /* storage is blocked or unreadable */ }
+  const ids = value => (Array.isArray(value) ? value.filter(id => typeof id === 'string') : []);
+  return { badges: ids(saved?.badges), tiles: ids(saved?.tiles) };
+}
+
+export function saveSeen(seen) {
+  const text = JSON.stringify(seen);
+  if (text === savedSeen) return;
+  savedSeen = text;
+  try { globalThis.localStorage.setItem(SEEN_KEY, text); } catch { /* it is only remembered until the app closes */ }
+}
+
 let dbPromise;
 function openDB() {
   if (dbPromise) return dbPromise;

@@ -8,7 +8,7 @@ import {
   buildDailyTotalsMap, sliceGroupsByRecentDays
 } from './statistics.js';
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart, renderPeakHoursClock } from './charts.js';
-import { localDateKey } from './database.js';
+import { localDateKey, readSeen, saveSeen } from './database.js';
 import {
   getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
   countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries,
@@ -21,7 +21,7 @@ import {
   wobbleJar, animateCoinDrop, animateCoinsExitBurst, launchCoinRain,
   animateNewRows, launchConfetti, spinUndoGlyph, animateToastPop, runToastCountdown, flipText, moveLiquid,
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
-  slideRowOut, popBadge
+  slideRowOut, popBadge, whenOnScreen, showMilestone, flyTo, hop, lightTile
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
@@ -67,6 +67,14 @@ let previousExpenseIds = null;
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
 let showAllPods = false;
+const seen = readSeen();
+const queuedBadges = new Set();
+let badgeList = [];
+let stopTileWaits = [];
+let momentsReady = false;
+let ringMoment = null;
+let momentAwaited = false;
+let momentTimer = 0;
 
 function svgEl(tag, attrs = {}) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -227,6 +235,86 @@ export function playScreenIntro(screenId) {
       [$('triggersList'), node => growFromLeft(node.querySelectorAll('.trigger-bar-fill'))]
     ]));
   }
+}
+
+function remember(changes) {
+  Object.assign(seen, changes);
+  saveSeen(seen);
+}
+
+/* Moments in the Today ring. Each plays once, when the ring is on screen and no window covers it. */
+
+function startMoment(moment, steps) {
+  ringMoment = { close: moment.close, timers: steps.map(([ms, run]) => window.setTimeout(run, ms)) };
+}
+
+function finishMoment() {
+  ringMoment.close();
+  ringMoment = null;
+  window.setTimeout(playMoments, 500);
+}
+
+function playMilestone(earned) {
+  const latest = earned.at(-1);
+  const note = earned.length === 1 ? 'New milestone' : `${earned.length} new milestones`;
+  const trendsIcon = document.querySelector('[data-nav-target="trends"] .nav-emoji');
+  remember({ badges: [] });
+  announceSr(`${note}: ${earned.map(badge => badge.title).join(', ')}`);
+  const moment = showMilestone($('dailyRingWrap'), { icon: latest.icon, title: latest.title, note });
+  startMoment(moment, [
+    [330, () => launchConfetti(moment.icon)],
+    [2500, () => {
+      flyTo(moment.icon, trendsIcon);
+      finishMoment();
+    }],
+    [3130, () => hop(trendsIcon)]
+  ]);
+}
+
+function nextMoment() {
+  const earned = badgeList.filter(badge => seen.badges.includes(badge.id));
+  return earned.length ? () => playMilestone(earned) : null;
+}
+
+// Safe to call often: it does nothing unless a moment is due.
+export function playMoments() {
+  if (!momentsReady || ringMoment || momentAwaited || prefersReducedMotion() || !nextMoment()) return;
+  const ring = $('dailyRingWrap');
+  momentAwaited = true;
+  whenOnScreen(ring, () => {
+    // Let the screen settle, then check that the ring is still there.
+    momentTimer = window.setTimeout(() => {
+      momentTimer = 0;
+      whenOnScreen(ring, () => {
+        momentAwaited = false;
+        if (momentsReady && !document.querySelector('dialog[open]')) nextMoment()?.();
+      });
+    }, 800);
+  });
+}
+
+// Moments are held back while the app is in the background, and until its first sync after opening.
+export function holdMoments() {
+  momentsReady = false;
+  endMoment();
+}
+
+export function releaseMoments() {
+  momentsReady = true;
+  playMoments();
+}
+
+// A tap comes first: the numbers return at once, and whatever is still due waits for a quieter time.
+export function endMoment() {
+  if (momentTimer) {
+    window.clearTimeout(momentTimer);
+    momentTimer = 0;
+    momentAwaited = false;
+  }
+  if (!ringMoment) return;
+  ringMoment.timers.forEach(timer => window.clearTimeout(timer));
+  ringMoment.close();
+  ringMoment = null;
 }
 
 export function popRingEmoji() {
@@ -899,23 +987,56 @@ export function renderDayDetail(state, dateKey) {
   $('dayLegacyNote').hidden = info.legacyCount === 0;
 }
 
+// Newly earned badges wait for their moment on Today and to light up on Trends, but only once each.
+function queueBadges(newIds, unlockedIds) {
+  const reduced = prefersReducedMotion();
+  const fresh = newIds.filter(id => !queuedBadges.has(id));
+  fresh.forEach(id => queuedBadges.add(id));
+  const queue = waiting => (reduced ? [] : [...new Set([...waiting, ...fresh])].filter(id => unlockedIds.includes(id)));
+  remember({ badges: queue(seen.badges), tiles: queue(seen.tiles) });
+}
+
+const badgeCountText = () => `${badgeList.filter(badge => badge.unlocked && !seen.tiles.includes(badge.id)).length} / ${badgeList.length}`;
+
+// A tile you have not seen since earning it is drawn locked, and lights up once it is on screen.
+function lightTileWhenSeen(id, tile, delay) {
+  stopTileWaits.push(whenOnScreen(tile, () => window.setTimeout(() => {
+    if (!tile.isConnected || !seen.tiles.includes(id)) return;
+    if ($('screenTrends').hidden) {
+      lightTileWhenSeen(id, tile, delay);
+      return;
+    }
+    // Seen here before its moment on Today: this is the celebration, once for all the new badges.
+    const isNews = seen.badges.includes(id);
+    if (isNews) launchConfetti(tile);
+    remember({ badges: isNews ? [] : seen.badges, tiles: seen.tiles.filter(item => item !== id) });
+    lightTile(tile);
+    flipText($('badgeCountLabel'), badgeCountText());
+  }, delay)));
+}
+
 function renderStreaksAndBadges(state) {
   const data = getStreaksAndBadges(state, new Date(), cachedDailyTotalsMap);
+  const previouslyUnlocked = new Set(state.meta?.unlockedBadges ?? []);
+  const newlyUnlocked = data.unlockedIds.filter(id => !previouslyUnlocked.has(id));
+  badgeList = data.badges;
+  queueBadges(newlyUnlocked, data.unlockedIds);
   $('currentStreakValue').textContent = `${data.currentStreak}d`;
   $('bestStreakValue').textContent = `${data.bestStreak}d`;
-  $('badgeCountLabel').textContent = `${data.unlockedIds.length} / ${data.badges.length}`;
+  $('badgeCountLabel').textContent = badgeCountText();
   const grid = $('badgesGrid');
   grid.replaceChildren();
+  stopTileWaits.forEach(stop => stop());
+  stopTileWaits = [];
   for (const badge of data.badges) {
-    const tile = element('div', `badge-tile${badge.unlocked ? ' is-unlocked' : ''}`);
+    const waiting = seen.tiles.includes(badge.id);
+    const tile = element('div', `badge-tile${badge.unlocked && !waiting ? ' is-unlocked' : ''}`);
     const icon = element('span', 'badge-icon', badge.icon);
     icon.setAttribute('aria-hidden', 'true');
     tile.append(icon, element('strong', '', badge.title), element('span', 'badge-desc', badge.desc));
     grid.append(tile);
+    if (waiting) lightTileWhenSeen(badge.id, tile, 350 + stopTileWaits.length * 180);
   }
-  const previouslyUnlocked = new Set(state.meta?.unlockedBadges ?? []);
-  const newlyUnlocked = data.unlockedIds.filter(id => !previouslyUnlocked.has(id));
-  if (newlyUnlocked.length > 0 && previousNumbers !== null) launchConfetti($('badgesGrid'));
   return newlyUnlocked;
 }
 

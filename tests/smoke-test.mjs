@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { createDefaultState, DB_NAME, validateAppState, localDateKey } from '../js/database.js';
+import { createDefaultState, DB_NAME, validateAppState, localDateKey, readSeen, saveSeen } from '../js/database.js';
 import { parseLegacyJSON, validateBackupObject } from '../js/migration.js';
 import {
   getCounts, countPuffs, getDailySeries, getPeakHours, getCurrentPodPuffs, getSpendSummary, getYearlySpendSummary,
@@ -974,6 +974,7 @@ const effectCalls = {
   growClockBars: () => motion.growClockBars([makeMotionNode({ x1: '5', y1: '6' })]),
   popHeatmap: () => motion.popHeatmap([makeMotionNode()], 15),
   popBadge: () => motion.popBadge(makeMotionNode()),
+  hop: () => motion.hop(makeMotionNode()),
   animateRowInsert: () => {
     const row = makeMotionNode({ 'data-row': 'new' });
     motion.animateRowInsert({ offsetTop: 0, querySelectorAll: () => [row] }, 'data-row', new Set(['new']), new Map());
@@ -992,6 +993,11 @@ reducedMotion = true;
 played = 0;
 motion.launchBubbles(makeMotionNode(), 20);
 motion.slideRowOut(makeMotionNode(), makeMotionNode(), 48, null);
+motion.flyTo(makeMotionNode(), makeMotionNode());
+const reducedTile = makeMotionNode();
+reducedTile.classList = { list: [], add(name) { this.list.push(name); } };
+motion.lightTile(reducedTile);
+assert.deepEqual(reducedTile.classList.list, ['is-unlocked'], '[1] a badge tile lights up at once under reduced motion');
 assert.equal(motion.captureRowTops({ querySelectorAll() { throw new Error('no layout reads under reduced motion'); } }, 'data-row').size, 0);
 motion.revealOnScroll(new Map([[makeMotionNode(), () => { throw new Error('must not play'); }]]))();
 const reducedLine = makeMotionNode();
@@ -1020,5 +1026,27 @@ const renderAppFn = uiJs.slice(uiJs.indexOf('export function renderApp('), uiJs.
 assert.doesNotMatch(renderAppFn, /offsetParent|getBoundingClientRect|playScreenIntro|playPodChange/, '[7] redraws neither measure layout nor replay effects');
 assert.match(appJs, /if \(changed\) playScreenIntro\(valid\);/, '[7] screen effects play only when the screen changes');
 assert.doesNotMatch(css, /\.pod-bottle-(?:liquid|surface)\s*\{[^}]*transition/, '[7] the liquid moves by transform only');
+
+// v1.9.11 [1] A new milestone plays over the Today ring once, and its tile lights up once on Trends.
+const seenKey = `${DB_NAME}-seen`;
+const nothingSeen = { badges: [], tiles: [] };
+const fakeStorage = { items: {}, getItem(key) { return this.items[key] ?? null; }, setItem(key, value) { this.items[key] = value; } };
+Object.defineProperty(globalThis, 'localStorage', { value: fakeStorage, configurable: true });
+assert.deepEqual(readSeen(), nothingSeen, '[1] nothing is waiting at first');
+saveSeen({ badges: ['saved-100'], tiles: ['saved-100', 'streak-3'] });
+assert.deepEqual(readSeen(), { badges: ['saved-100'], tiles: ['saved-100', 'streak-3'] }, '[1] waiting badges survive a restart');
+for (const damaged of ['{not json', '[]', 'null', '{"badges":"x","tiles":[1,null]}']) {
+  fakeStorage.items[seenKey] = damaged;
+  assert.deepEqual(readSeen(), nothingSeen, `[1] damaged storage is ignored: ${damaged}`);
+}
+Object.defineProperty(globalThis, 'localStorage', { get() { throw new Error('blocked'); }, configurable: true });
+assert.deepEqual(readSeen(), nothingSeen, '[1] blocked storage is ignored');
+assert.doesNotThrow(() => saveSeen({ badges: [], tiles: ['blocked'] }));
+delete globalThis.localStorage;
+assert.doesNotMatch(uiJs, /launchConfetti\(\$\('badgesGrid'\)\)/, '[1] confetti must not burst from a hidden or off-screen grid');
+assert.match(uiJs, /launchConfetti\(moment\.icon\)/, '[1] confetti starts at the badge in the ring');
+assert.match(appJs, /document\.addEventListener\('click', event => \{\s*endMoment\(\);/, '[1] any tap ends a moment before anything else');
+assert.match(appJs, /async function syncOnOpen\(\) \{[\s\S]*?finally \{\s*releaseMoments\(\);/, '[1] moments wait for the first sync, even one that fails');
+assert.match(css, /\.ring-moment\s*\{[^}]*pointer-events:\s*none/, '[1] a moment never blocks the ring');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

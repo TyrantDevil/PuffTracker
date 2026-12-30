@@ -329,6 +329,9 @@ export function launchConfetti(originEl = null) {
 const FULL_SCREEN_WINDOWS = '.sos-fullscreen, .story-fullscreen';
 const WINDOW_SCROLLERS = '.dialog-body, .fullscreen-events-list';
 const SETTLE = 'cubic-bezier(0.2, 0.85, 0.28, 1)';
+const POP = 'cubic-bezier(0.25, 0.7, 0.35, 1)';
+// What the tab bar covers doesn't count as visible.
+const ABOVE_TAB_BAR = '0px 0px -84px 0px';
 
 function canAnimate(node) {
   return Boolean(node) && typeof node.animate === 'function' && !prefersReducedMotion();
@@ -541,7 +544,7 @@ export function revealOnScroll(effects) {
       entry.target.classList.remove('awaits-reveal');
       effects.get(entry.target)?.(entry.target);
     }
-  }, { threshold: 0.35, rootMargin: '0px 0px -84px 0px' });
+  }, { threshold: 0.35, rootMargin: ABOVE_TAB_BAR });
   for (const target of effects.keys()) {
     target.classList.add('awaits-reveal');
     observer.observe(target);
@@ -601,4 +604,164 @@ export function popBadge(node) {
     { transform: 'scale(0.94)', offset: 0.7 },
     { transform: 'scale(1)' }
   ], { duration: 380, easing: 'ease-out' });
+}
+
+/* v1.9.11 effects. Like the ones above, callers only run these when something opens or really changed. */
+
+function build(tag, className, text = '') {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function centreOf(node) {
+  const rect = node.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+// Runs once, as soon as that share of the node is on screen. Returns a function that stops waiting.
+export function whenOnScreen(node, run, share = 0.6) {
+  const observer = new IntersectionObserver(entries => {
+    if (entries.at(-1).intersectionRatio < share) return;
+    observer.disconnect();
+    run();
+  }, { threshold: share, rootMargin: ABOVE_TAB_BAR });
+  observer.observe(node);
+  return () => observer.disconnect();
+}
+
+// Shows an icon inside the Today ring in place of its numbers, until close() brings them back.
+function openRingMoment(ring, tone, icon) {
+  const numbers = ring.querySelector('.ring-center');
+  const panel = build('div', `ring-moment ${tone}`);
+  const glow = build('i', 'ring-moment-glow');
+  const wave = build('i', 'ring-moment-wave');
+  const badge = build('span', 'ring-moment-icon', icon);
+  panel.setAttribute('aria-hidden', 'true');
+  panel.append(glow, badge);
+  ring.append(wave, panel);
+
+  const hiding = numbers.animate([
+    { opacity: 1, transform: 'scale(1)' },
+    { opacity: 0, transform: 'scale(0.92)' }
+  ], { duration: 170, easing: 'ease-in', fill: 'forwards' });
+  glow.animate([
+    { opacity: 0, transform: 'scale(0.3)' },
+    { opacity: 1, transform: 'scale(1)' }
+  ], { duration: 520, delay: 90, easing: SETTLE, fill: 'both' });
+  wave.animate([
+    { opacity: 0.9, transform: 'scale(0.9)' },
+    { opacity: 0, transform: 'scale(1.2)' }
+  ], { duration: 900, delay: 200, easing: SETTLE, fill: 'both' });
+  badge.animate([
+    { opacity: 0, transform: 'translateY(34px) scale(0.2) rotate(-20deg)' },
+    { opacity: 1, transform: 'translateY(-7px) scale(1.2) rotate(7deg)', offset: 0.55 },
+    { opacity: 1, transform: 'translateY(2px) scale(0.95) rotate(-3deg)', offset: 0.78 },
+    { opacity: 1, transform: 'translateY(0px) scale(1) rotate(0deg)' }
+  ], { duration: 600, delay: 120, easing: POP, fill: 'both' });
+
+  return {
+    panel,
+    icon: badge,
+    close() {
+      numbers.animate([
+        { opacity: 0, transform: 'scale(0.92)' },
+        { opacity: 1, transform: 'scale(1)' }
+      ], { duration: 300, delay: 160, easing: SETTLE, fill: 'backwards' });
+      hiding.cancel();
+      const fade = panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
+      removeAfter(fade, [panel, wave], 400);
+    }
+  };
+}
+
+function riseIn(node, delay) {
+  node.animate([
+    { opacity: 0, transform: 'translateY(12px)' },
+    { opacity: 1, transform: 'translateY(0px)' }
+  ], { duration: 320, delay, easing: SETTLE, fill: 'both' });
+}
+
+export function showMilestone(ring, { icon, title, note }) {
+  const moment = openRingMoment(ring, 'is-milestone', icon);
+  const name = build('strong', 'ring-moment-title', title);
+  const small = build('span', 'ring-moment-note', note);
+  moment.panel.append(name, small);
+  riseIn(name, 360);
+  riseIn(small, 440);
+  return moment;
+}
+
+// Throws an icon in an arc and shrinks it onto its target.
+export function flyTo(icon, target) {
+  if (!canAnimate(icon)) return;
+  const from = centreOf(icon);
+  const to = centreOf(target);
+  const duration = 640;
+  // One node moves sideways and the other up and down, which bends the path.
+  const rail = build('div', 'flying-icon');
+  const copy = build('span', '', icon.textContent);
+  rail.setAttribute('aria-hidden', 'true');
+  rail.style.left = `${from.x}px`;
+  rail.style.top = `${from.y}px`;
+  rail.append(copy);
+  document.body.append(rail);
+  icon.style.visibility = 'hidden';
+  copy.animate([
+    { transform: 'translate(-50%, -50%) scale(1)', easing: 'cubic-bezier(0.2, 0.7, 0.5, 1)' },
+    { transform: 'translate(-50%, -50%) translateY(-38px) scale(1.04)', offset: 0.3, easing: 'cubic-bezier(0.5, 0, 0.85, 0.7)' },
+    { transform: `translate(-50%, -50%) translateY(${to.y - from.y}px) scale(0.32)` }
+  ], { duration, fill: 'forwards' });
+  const flight = rail.animate([
+    { transform: 'translateX(0px)' },
+    { transform: `translateX(${to.x - from.x}px)` }
+  ], { duration, easing: 'cubic-bezier(0.45, 0, 0.6, 1)', fill: 'forwards' });
+  removeAfter(flight, [rail], duration + 200);
+}
+
+export function hop(node, height = 8) {
+  if (!canAnimate(node)) return;
+  node.animate([
+    { transform: 'translateY(0px) scale(1)' },
+    { transform: `translateY(${-height}px) scale(1.24)`, offset: 0.35 },
+    { transform: 'translateY(1px) scale(0.94)', offset: 0.72 },
+    { transform: 'translateY(0px) scale(1)' }
+  ], { duration: 420, easing: 'ease-out' });
+}
+
+// Lights up a badge tile that was drawn locked, while a copy of its locked look fades out.
+export function lightTile(tile) {
+  if (!canAnimate(tile)) {
+    tile.classList.add('is-unlocked');
+    return;
+  }
+  const locked = tile.cloneNode(true);
+  locked.classList.add('badge-tile-locked');
+  locked.setAttribute('aria-hidden', 'true');
+  Object.assign(locked.style, { left: `${tile.offsetLeft}px`, top: `${tile.offsetTop}px`, width: `${tile.offsetWidth}px`, height: `${tile.offsetHeight}px` });
+  tile.after(locked);
+  tile.classList.add('is-unlocked');
+  const shine = build('i', 'badge-tile-shine');
+  const band = build('b', '');
+  shine.append(band);
+  tile.append(shine);
+
+  removeAfter(locked.animate([{ opacity: 0.45 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' }), [locked], 500);
+  tile.animate([
+    { opacity: 0, transform: 'scale(0.93)' },
+    { opacity: 1, transform: 'scale(1.05)', offset: 0.5 },
+    { opacity: 1, transform: 'scale(1)' }
+  ], { duration: 460, easing: POP });
+  tile.querySelector('.badge-icon').animate([
+    { transform: 'scale(0.4) rotate(-24deg)' },
+    { transform: 'scale(1.55) rotate(9deg)', offset: 0.5 },
+    { transform: 'scale(0.94) rotate(-3deg)', offset: 0.76 },
+    { transform: 'scale(1) rotate(0deg)' }
+  ], { duration: 640, easing: POP });
+  const sweep = band.animate([
+    { transform: 'translateX(-160%) skewX(-18deg)' },
+    { transform: 'translateX(420%) skewX(-18deg)' }
+  ], { duration: 780, delay: 240, easing: 'ease-in-out', fill: 'both' });
+  removeAfter(sweep, [shine], 1300);
 }

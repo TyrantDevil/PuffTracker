@@ -14,7 +14,8 @@ import {
   syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
   announceSr, flashActionFeedback,
   setTrendMode, renderDayDetail, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
-  renderStorySlide, playPodChange, playPodUndoCardIntro, playScreenIntro
+  renderStorySlide, playPodChange, playPodUndoCardIntro, playScreenIntro,
+  playMoments, holdMoments, releaseMoments, endMoment
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
@@ -71,6 +72,7 @@ function applyRender(state) {
     markBadgesUnlocked(result.newlyUnlocked).then(updated => {
       if (updated) currentState = updated;
     }).catch(() => {});
+    playMoments();
   }
   if (result?.newAlertLevels?.length) {
     const highest = Math.max(...result.newAlertLevels);
@@ -140,6 +142,15 @@ async function performSync({ notify = false } = {}) {
     if (notify) toast(result.error || 'Sync failed.', true);
   }
   return result;
+}
+
+// Each time the app opens, moments wait for this sync, so they count the puffs the widget still held.
+async function syncOnOpen() {
+  try {
+    await performSync({ notify: false });
+  } finally {
+    releaseMoments();
+  }
 }
 
 function scheduleSync() {
@@ -375,6 +386,7 @@ function openQuitPlanEditor() {
 
 function bindEvents() {
   document.addEventListener('click', event => {
+    endMoment();
     const recordButton = event.target.closest('[data-record-puff]');
     if (recordButton) {
       const limit = currentState ? getEffectiveDailyLimit(currentState).limit : null;
@@ -1067,6 +1079,8 @@ function bindEvents() {
       event.preventDefault();
       closeDialog(dialog);
     });
+    // Whatever waited behind the window can play now.
+    dialog.addEventListener('close', playMoments);
   });
 
   $('exportJsonButton').addEventListener('click', () => enqueue(async () => {
@@ -1187,17 +1201,19 @@ async function boot() {
     observer.observe(ringWrap);
   }
   await registerServiceWorker();
-  performSync({ notify: false }).catch(() => {});
+  syncOnOpen().catch(() => {});
   window.setInterval(async () => {
-    try { await refreshState(); } catch (error) { console.error(error); }
+    try {
+      await refreshState();
+      playMoments();
+    } catch (error) { console.error(error); }
   }, 30000);
   document.addEventListener('visibilitychange', () => {
     syncRingSmokePause();
-    if (!document.hidden) {
-      refreshState().then(() => performSync({ notify: false })).catch(error => toast(error.message, true));
-    }
+    if (document.hidden) holdMoments();
+    else refreshState().then(syncOnOpen).catch(error => toast(error.message, true));
   });
-  window.addEventListener('focus', () => refreshState().then(() => performSync({ notify: false })).catch(() => {}));
+  window.addEventListener('focus', () => refreshState().then(syncOnOpen).catch(() => {}));
 }
 
 boot().catch(error => {
