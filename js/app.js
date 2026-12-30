@@ -1181,6 +1181,13 @@ function applyWaitingUpdate() {
   waiting.postMessage({ type: 'SKIP_WAITING' });
 }
 
+function leaveLaunchScreen() {
+  const screen = $('launchScreen');
+  if (!screen) return;
+  screen.addEventListener('animationend', () => screen.remove());
+  screen.classList.add('is-leaving');
+}
+
 async function boot() {
   bindViewportAndZoomGuards();
   bindStatusBarFrost();
@@ -1202,6 +1209,7 @@ async function boot() {
   });
   $('applyUpdateButton').addEventListener('click', applyWaitingUpdate);
   await refreshState();
+  leaveLaunchScreen();
   syncRingSmokePause();
   const ringWrap = $('dailyRingWrap');
   if (ringWrap && 'IntersectionObserver' in window) {
@@ -1229,6 +1237,7 @@ async function boot() {
 
 boot().catch(error => {
   console.error(error);
+  leaveLaunchScreen();
   toast(error.message || 'Puff Tracker could not open its local database.', true);
   $('connectionStatus').textContent = 'Storage issue';
 });

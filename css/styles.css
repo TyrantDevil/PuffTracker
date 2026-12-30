@@ -81,6 +81,31 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   outline-offset: -2px;
 }
 
+/* Launch screen. It never takes a tap, and it also leaves by itself if the app can't start. */
+.launch-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  padding-bottom: 13px;
+  background: radial-gradient(circle 150px at 50% 50%, #2A2147 0%, #1B1530 100%);
+  color: var(--text);
+  font-family: var(--font-rounded);
+  font-size: 33px;
+  font-weight: 600;
+  line-height: 1.1;
+  pointer-events: none;
+  animation: launch-timeout .3s ease-out 4s forwards;
+}
+.launch-screen svg { width: 104px; height: 104px; fill: none; stroke-width: 6.5; stroke-linecap: round; }
+.launch-screen.is-leaving { animation: launch-leave .6s ease-in-out forwards; }
+@keyframes launch-timeout { to { opacity: 0; } }
+@keyframes launch-leave { 0%, 35% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.06); } }
+
 /* Frosted status-bar strip behind iOS clock/battery (collapses to 0px when safe-area-inset-top is 0).
    Hidden at the top of the page so it never dims the header; app.js adds .is-scrolled after 2px. */
 .status-bar-frost {
@@ -2127,5 +2152,6 @@ html[data-haptics-off] .haptic-overlay,
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+  .launch-screen { display: none; }
   .ring-emoji-pop { animation: none !important; opacity: 1; transform: translate(-50%, -62%) scale(1); }
 }

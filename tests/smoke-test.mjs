@@ -269,7 +269,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v34/, 'the static asset cache version must be bumped to v34 for v1.9.11');
+assert.match(serviceWorker, /puff-tracker-shell-v35/, 'the static asset cache version must be bumped to v35 for v1.9.12');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -292,7 +292,7 @@ assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
 assert.match(html, /<link rel="apple-touch-startup-image" href="\.\/assets\/splash-13-pro-max\.png" media="\(device-width: 428px\) and \(device-height: 926px\) and \(-webkit-device-pixel-ratio: 3\)">/, 'apple-touch-startup-image link must reference the 13 Pro Max splash PNG');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-assert.equal(pkg.version, '1.9.11', 'package.json version must be 1.9.11');
+assert.equal(pkg.version, '1.9.12', 'package.json version must be 1.9.12');
 assert.match(html, new RegExp(`id="appVersion">Puff Tracker ${pkg.version.replaceAll('.', '\\.')}<`), 'footer version must match package.json');
 assert.doesNotMatch(html, /No account · No analytics/, 'footer must drop No account · No analytics');
 
@@ -1146,5 +1146,11 @@ assert.match(css, /\.story-shell\s*\{[^}]*overflow:\s*clip/, '[8] a gliding card
 // v1.9.11 [9] Reaching the daily limit gives the ring one slow pulse. Confetti is kept for good news.
 assert.match(appJs, /if \(hitLimit && !\$\('screenToday'\)\.hidden\) pulseLimit\(\$\('dailyRingWrap'\)/, '[9] the pulse needs the ring to be on screen');
 assert.doesNotMatch(appJs, /launchConfetti\(\$\('dailyRingWrap'\)\)/);
+
+// v1.9.12 The launch screen is in the page itself, never takes a tap and always leaves.
+assert.match(html, /<body>\s*(?:<!--[^>]*-->\s*)?<div id="launchScreen" class="launch-screen" aria-hidden="true">/, 'the launch screen must be the first thing drawn');
+assert.match(css, /\.launch-screen\s*\{[^}]*pointer-events:\s*none;[^}]*animation:\s*launch-timeout/, 'the launch screen must let taps through and time out by itself');
+assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*\.launch-screen \{ display: none; \}/);
+assert.equal((appJs.match(/^\s*leaveLaunchScreen\(\);/gm) ?? []).length, 2, 'it leaves once the app is drawn, and if starting fails');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
