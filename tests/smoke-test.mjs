@@ -1000,6 +1000,7 @@ motion.flyTo(makeMotionNode(), makeMotionNode());
 motion.flyTo(makeMotionNode(), makeMotionNode(), '🪙');
 motion.floatLabel(makeMotionNode(), '+₹10');
 motion.breatheOut(makeMotionNode());
+motion.pulseLimit(makeMotionNode());
 let cardsDrawn = 0;
 motion.slideStory({ ...makeMotionNode(), children: [makeMotionNode()] }, 1, () => { cardsDrawn += 1; });
 assert.equal(cardsDrawn, 1, '[8] the next card is simply drawn under reduced motion');
@@ -1141,5 +1142,9 @@ assert.match(appJs, /\$\('sosPhase'\)\.textContent = getSosStepState\(sosSeconds
 assert.match(appJs, /const direction = opening \? 0 : Math\.sign\(next - storyIndex\);/, '[8] story cards glide in from the side you tapped, but not as the story opens');
 assert.match(appJs, /showStoryCard\(0, \{ opening: true \}\);/);
 assert.match(css, /\.story-shell\s*\{[^}]*overflow:\s*clip/, '[8] a gliding card never widens the screen');
+
+// v1.9.11 [9] Reaching the daily limit gives the ring one slow pulse. Confetti is kept for good news.
+assert.match(appJs, /if \(hitLimit && !\$\('screenToday'\)\.hidden\) pulseLimit\(\$\('dailyRingWrap'\)/, '[9] the pulse needs the ring to be on screen');
+assert.doesNotMatch(appJs, /launchConfetti\(\$\('dailyRingWrap'\)\)/);
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

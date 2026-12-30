@@ -21,7 +21,7 @@ import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
 import { getEffectiveDailyLimit, getSosStepState, getStoryPeriod, buildStoryCards } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
-import { animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion, hop, fadeWords, breatheOut } from './animations.js';
+import { animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
 const SCREEN_ORDER = ['today', 'trends', 'spend', 'history'];
@@ -407,7 +407,7 @@ function bindEvents() {
       quickShake(document.querySelector('.app-shell'));
       triggerRingPulse();
       const poppedEmoji = popRingEmoji();
-      if (hitLimit) launchConfetti($('dailyRingWrap'));
+      if (hitLimit && !$('screenToday').hidden) pulseLimit($('dailyRingWrap'), 260);
 
       enqueue(async () => {
         currentState = await recordPuff();

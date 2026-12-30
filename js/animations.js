@@ -937,6 +937,29 @@ export function slideStory(body, direction, draw) {
   ], { duration: 500, delay: 140 + index * 55, easing: SETTLE, fill: 'backwards' }));
 }
 
+// One slow coral pulse of the Today ring, for reaching the daily limit.
+export function pulseLimit(ring, delay = 0) {
+  if (!canAnimate(ring)) return;
+  const glow = build('i', 'limit-glow');
+  const wave = build('i', 'limit-wave');
+  ring.prepend(wave, glow);
+  const swell = glow.animate([
+    { opacity: 0, transform: 'scale(0.8)' },
+    { opacity: 1, transform: 'scale(1.06)', offset: 0.4 },
+    { opacity: 0, transform: 'scale(1.16)' }
+  ], { duration: 2300, delay, easing: 'ease-in-out', fill: 'both' });
+  removeAfter(swell, [glow, wave], delay + 2600);
+  wave.animate([
+    { opacity: 0.85, transform: 'scale(0.94)' },
+    { opacity: 0, transform: 'scale(1.3)' }
+  ], { duration: 1900, delay: delay + 260, easing: 'cubic-bezier(0.2, 0.5, 0.4, 1)', fill: 'both' });
+  ring.querySelector('.hero-ring-svg').animate([
+    { transform: 'rotate(-90deg) scale(1)' },
+    { transform: 'rotate(-90deg) scale(1.045)', offset: 0.4 },
+    { transform: 'rotate(-90deg) scale(1)' }
+  ], { duration: 1900, delay, easing: 'ease-in-out' });
+}
+
 // Lights up a badge tile that was drawn locked, while a copy of its locked look fades out.
 export function lightTile(tile) {
   if (!canAnimate(tile)) {
