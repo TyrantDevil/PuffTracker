@@ -116,7 +116,7 @@ export function sweepHorizontalBars(container) {
   });
 }
 
-export function wobbleJar(svgEl) {
+export function wobbleJar(svgEl, delay = 0) {
   if (!svgEl || prefersReducedMotion() || typeof svgEl.animate !== 'function') return;
   svgEl.style.transformOrigin = '50% 92%';
   svgEl.animate([
@@ -126,7 +126,7 @@ export function wobbleJar(svgEl) {
     { transform: 'rotate(-3.5deg)', offset: 0.58 },
     { transform: 'rotate(2deg)', offset: 0.78 },
     { transform: 'rotate(0deg)' }
-  ], { duration: 580, easing: 'ease-out' });
+  ], { duration: 580, delay, easing: 'ease-out' });
 }
 
 export function sloshJar(svgEl) {

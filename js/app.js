@@ -15,7 +15,7 @@ import {
   announceSr, flashActionFeedback,
   setTrendMode, renderDayDetail, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, playPodChange, playPodUndoCardIntro, playScreenIntro,
-  playMoments, holdMoments, releaseMoments, endMoment
+  playMoments, holdMoments, releaseMoments, endMoment, catchUpJars
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
@@ -1080,7 +1080,10 @@ function bindEvents() {
       closeDialog(dialog);
     });
     // Whatever waited behind the window can play now.
-    dialog.addEventListener('close', playMoments);
+    dialog.addEventListener('close', () => {
+      playMoments();
+      catchUpJars();
+    });
   });
 
   $('exportJsonButton').addEventListener('click', () => enqueue(async () => {

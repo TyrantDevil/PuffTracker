@@ -1029,13 +1029,19 @@ assert.doesNotMatch(css, /\.pod-bottle-(?:liquid|surface)\s*\{[^}]*transition/, 
 
 // v1.9.11 [1] A new milestone plays over the Today ring once, and its tile lights up once on Trends.
 const seenKey = `${DB_NAME}-seen`;
-const nothingSeen = { badges: [], tiles: [] };
+const nothingSeen = { badges: [], tiles: [], jars: null };
 const fakeStorage = { items: {}, getItem(key) { return this.items[key] ?? null; }, setItem(key, value) { this.items[key] = value; } };
 Object.defineProperty(globalThis, 'localStorage', { value: fakeStorage, configurable: true });
 assert.deepEqual(readSeen(), nothingSeen, '[1] nothing is waiting at first');
-saveSeen({ badges: ['saved-100'], tiles: ['saved-100', 'streak-3'] });
-assert.deepEqual(readSeen(), { badges: ['saved-100'], tiles: ['saved-100', 'streak-3'] }, '[1] waiting badges survive a restart');
-for (const damaged of ['{not json', '[]', 'null', '{"badges":"x","tiles":[1,null]}']) {
+const seenJars = {
+  money: { paise: 305000, coins: 17, pill: '61% left', caption: '₹1,950 spent of ₹5,000', over: false },
+  saved: { paise: 92625, coins: 26, pill: '106 days', caption: '285 puffs saved' }
+};
+const someSeen = { badges: ['saved-100'], tiles: ['saved-100', 'streak-3'], jars: seenJars };
+saveSeen(someSeen);
+assert.deepEqual(readSeen(), someSeen, '[1] waiting badges, and [2] the jar amounts you last saw, survive a restart');
+const damagedJars = JSON.stringify({ jars: { ...seenJars, saved: { ...seenJars.saved, coins: 2800 } } });
+for (const damaged of ['{not json', '[]', 'null', '{"badges":"x","tiles":[1,null],"jars":{"money":{}}}', damagedJars]) {
   fakeStorage.items[seenKey] = damaged;
   assert.deepEqual(readSeen(), nothingSeen, `[1] damaged storage is ignored: ${damaged}`);
 }
@@ -1048,5 +1054,13 @@ assert.match(uiJs, /launchConfetti\(moment\.icon\)/, '[1] confetti starts at the
 assert.match(appJs, /document\.addEventListener\('click', event => \{\s*endMoment\(\);/, '[1] any tap ends a moment before anything else');
 assert.match(appJs, /async function syncOnOpen\(\) \{[\s\S]*?finally \{\s*releaseMoments\(\);/, '[1] moments wait for the first sync, even one that fails');
 assert.match(css, /\.ring-moment\s*\{[^}]*pointer-events:\s*none/, '[1] a moment never blocks the ring');
+
+// v1.9.11 [2] The jars keep the amounts you last saw, and move only once Spend is open and they are on screen.
+const catchUpJarsFn = uiJs.match(/export function catchUpJars\([\s\S]*?\n\}/)?.[0] ?? '';
+assert.match(catchUpJarsFn, /whenOnScreen\(\$\('moneyJarCard'\)/, '[2] the jars wait until they are on screen');
+assert.match(catchUpJarsFn, /if \(\$\('screenSpend'\)\.hidden\) \{\s*catchUpJars\(\);/, '[2] leaving Spend first keeps the change waiting');
+assert.match(catchUpJarsFn, /if \(prefersReducedMotion\(\)\) \{\s*moveJar\('money'\);\s*moveJar\('saved'\);/, '[2] reduced motion shows the current amounts at once');
+assert.equal((uiJs.match(/launchCoinRain\(/g) ?? []).length, 1, '[2] coins only rain from one place');
+assert.match(catchUpJarsFn, /rain && [^\n]*launchCoinRain\(\$\('savedJarSvg'\)\)/, '[2] and only while Spend is open');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

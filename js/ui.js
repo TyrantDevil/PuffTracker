@@ -55,9 +55,6 @@ let previousTrendSignature = null;
 let previousYearSignature = null;
 let previousNumbers = null;
 let previousRingOffset = null;
-let previousMoneyCoinCount = null;
-let previousSavedCoinCount = null;
-let previousSavedPaise = null;
 let previousGroupCounts = null;
 let previousTopEventIds = new Set();
 let previousPodRowIds = null;
@@ -69,6 +66,9 @@ let cachedDailyTotalsMap = null;
 let showAllPods = false;
 const seen = readSeen();
 const queuedBadges = new Set();
+let jars = null;
+let jarsDrawn = false;
+let jarsAwaited = false;
 let badgeList = [];
 let stopTileWaits = [];
 let momentsReady = false;
@@ -613,77 +613,113 @@ function createBeveledCoin(slot, index, variant) {
   return g;
 }
 
-function renderJarCoins(group, jarSvg, targetCount, variant, previousCount) {
-  const count = Math.max(0, Math.min(COIN_SLOTS.length, Math.round(targetCount)));
+const JARS = {
+  money: { svg: 'moneyJarSvg', coins: 'moneyJarCoins', total: 'moneyJarTotal', pill: 'moneyJarCount', caption: 'moneyJarCaption', variant: 'gold' },
+  saved: { svg: 'savedJarSvg', coins: 'savedJarCoins', total: 'savedJarTotal', pill: 'savedJarDays', caption: 'savedJarCaption', variant: 'mint' }
+};
+
+function describeMoneyJar(money) {
+  // Money jar shows REMAINING budget: ₹10,000 budget - ₹8,000 spent = ₹2,000 (20% full).
+  const jar = { paise: money.hasBudget ? money.remainingPaise : money.totalPaise, coins: money.targetCoinCount };
+  if (!money.hasBudget) {
+    return { ...jar, pill: 'No budget', caption: `${money.expenseCount} ${money.expenseCount === 1 ? 'expense' : 'expenses'} · set budget to fill`, over: false };
+  }
+  if (money.overflowing) {
+    return { ...jar, pill: 'Empty 🔥', caption: `Over ${formatRupees(money.budgetPaise)} budget by ${formatRupees(Math.abs(money.remainingPaise))}`, over: true };
+  }
+  return { ...jar, pill: `${money.remainingPercent}% left`, caption: `${formatRupees(money.totalPaise)} spent of ${formatRupees(money.budgetPaise)}`, over: false };
+}
+
+function describeSavedJar(saved) {
+  if (!saved.configured) return { paise: 0, coins: 0, pill: 'Not set', caption: 'Set usual puffs & pod cost' };
+  return {
+    paise: saved.totalSavedPaise,
+    coins: saved.totalSavedPaise > 0 ? Math.min(28, Math.max(1, Math.round((saved.totalSavedPaise / 100000) * 28))) : 0,
+    pill: `${saved.finishedDaysCount} ${saved.finishedDaysCount === 1 ? 'day' : 'days'}`,
+    caption: `${saved.totalSavedPuffs.toLocaleString()} puffs saved`
+  };
+}
+
+// Draws a jar. With `from`, coins drop in or leave and the total counts from that amount.
+function drawJar(name, jar, from = null) {
+  const ids = JARS[name];
+  const svg = $(ids.svg);
+  const group = $(ids.coins);
+  const change = from ? jar.coins - from.coins : 0;
+  // A change worth less than one coin still moves one, so it never goes unnoticed.
+  const nudge = from && change === 0 ? Math.sign(jar.paise - from.paise) : 0;
+  const dropping = Math.min(jar.coins, Math.max(change, nudge, 0));
+  const leaving = Math.min(from?.coins ?? 0, Math.max(-change, -nudge, 0));
   group.replaceChildren();
-  for (let i = 0; i < count; i += 1) {
-    const coin = createBeveledCoin(COIN_SLOTS[i], i, variant);
+  for (let i = 0; i < jar.coins; i += 1) {
+    const coin = createBeveledCoin(COIN_SLOTS[i], i, ids.variant);
     group.append(coin);
-    if (previousCount !== null && i >= previousCount) {
-      animateCoinDrop(coin, i - previousCount);
-    }
+    const order = i - (jar.coins - dropping);
+    if (order >= 0) animateCoinDrop(coin, order * Math.min(3, 11 / dropping));
   }
-  if (previousCount !== null && count !== previousCount) {
-    wobbleJar(jarSvg);
-    if (count < previousCount) {
-      animateCoinsExitBurst(jarSvg, previousCount - count, variant);
-    }
+  if (dropping) wobbleJar(svg, 330); // as the first coin lands
+  if (leaving) {
+    wobbleJar(svg);
+    animateCoinsExitBurst(svg, leaving, ids.variant);
   }
-  return count;
+  animateNumber($(ids.total), from?.paise ?? jar.paise, jar.paise, formatRupees, { duration: 900 });
+  flipText($(ids.pill), jar.pill, from !== null);
+  $(ids.caption).textContent = jar.caption;
+  if (name === 'money') $('moneyJarCard').classList.toggle('is-overflowing', jar.over);
+}
+
+const jarIsBehind = name => JSON.stringify(seen.jars[name]) !== JSON.stringify(jars[name]);
+
+function moveJar(name) {
+  if (!jarIsBehind(name)) return false;
+  const from = seen.jars[name];
+  remember({ jars: { ...seen.jars, [name]: jars[name] } });
+  drawJar(name, jars[name], from);
+  return true;
+}
+
+// The jars keep the last amounts you saw. Once they are on screen, they move to the current ones:
+// first the Money jar, then the Saved jar.
+export function catchUpJars({ rain = false } = {}) {
+  if (!jars || jarsAwaited || !(jarIsBehind('money') || jarIsBehind('saved'))) return;
+  if (prefersReducedMotion()) {
+    moveJar('money');
+    moveJar('saved');
+    return;
+  }
+  const opening = $('screenSpend').hidden;
+  jarsAwaited = true;
+  whenOnScreen($('moneyJarCard'), () => window.setTimeout(() => {
+    jarsAwaited = false;
+    if ($('screenSpend').hidden) {
+      catchUpJars();
+      return;
+    }
+    if (document.querySelector('dialog[open]')) return; // closing it calls this again
+    const savedBefore = seen.jars.saved.paise;
+    if (moveJar('money')) window.setTimeout(() => catchUpJars({ rain }), 1700);
+    else if (moveJar('saved') && rain && jars.saved.paise > savedBefore + 500) launchCoinRain($('savedJarSvg'));
+  }, opening ? 650 : 0), 0.5);
 }
 
 function renderJars(state, monthLabel) {
-  const money = getMoneyJarSummary(state);
   $('moneyJarMonthLabel').textContent = monthLabel;
-  const jarCard = $('moneyJarCard');
-  jarCard.classList.toggle('is-overflowing', money.overflowing);
-
-  // Money jar shows REMAINING budget: ₹10,000 budget - ₹8,000 spent = ₹2,000 (20% full).
-  const displayValue = money.hasBudget ? money.remainingPaise : money.totalPaise;
-  const prevMoney = previousNumbers?.moneyJarPaise ?? displayValue;
-  animateNumber($('moneyJarTotal'), prevMoney, displayValue, formatRupees);
-
-  if (money.hasBudget) {
-    if (money.overflowing) {
-      $('moneyJarCount').textContent = 'Empty 🔥';
-      $('moneyJarCaption').textContent = `Over ${formatRupees(money.budgetPaise)} budget by ${formatRupees(Math.abs(money.remainingPaise))}`;
-    } else {
-      $('moneyJarCount').textContent = `${money.remainingPercent}% left`;
-      $('moneyJarCaption').textContent = `${formatRupees(money.totalPaise)} spent of ${formatRupees(money.budgetPaise)}`;
-    }
-  } else {
-    $('moneyJarCount').textContent = 'No budget';
-    $('moneyJarCaption').textContent = `${money.expenseCount} ${money.expenseCount === 1 ? 'expense' : 'expenses'} · set budget to fill`;
-  }
-  previousMoneyCoinCount = renderJarCoins($('moneyJarCoins'), $('moneyJarSvg'), money.targetCoinCount, 'gold', previousMoneyCoinCount);
-
   const saved = getSavedJarSummary(state, new Date(), cachedDailyTotalsMap);
-  const prevSaved = previousNumbers?.savedJarPaise ?? saved.totalSavedPaise;
-  animateNumber($('savedJarTotal'), prevSaved, saved.totalSavedPaise, formatRupees);
-  animateNumber($('savedTeaserAmount'), prevSaved, saved.totalSavedPaise, formatRupees);
-  if (previousSavedPaise !== null && saved.totalSavedPaise > previousSavedPaise + 500) {
-    launchCoinRain($('savedJarSvg'));
+  jars = { money: describeMoneyJar(getMoneyJarSummary(state)), saved: describeSavedJar(saved) };
+  if (!seen.jars) remember({ jars });
+  if (!jarsDrawn) {
+    jarsDrawn = true;
+    drawJar('money', seen.jars.money);
+    drawJar('saved', seen.jars.saved);
   }
-  previousSavedPaise = saved.totalSavedPaise;
+  catchUpJars({ rain: !$('screenSpend').hidden });
 
-  const configBtn = $('configureSavedJarButton');
-  if (!saved.configured) {
-    $('savedJarDays').textContent = 'Not set';
-    $('savedJarCaption').textContent = 'Set usual puffs & pod cost';
-    $('savedTeaserCaption').textContent = 'Set usual puffs & pod cost to track savings';
-    configBtn.hidden = false;
-    previousSavedCoinCount = renderJarCoins($('savedJarCoins'), $('savedJarSvg'), 0, 'mint', previousSavedCoinCount);
-    return { moneyJarPaise: displayValue, savedJarPaise: saved.totalSavedPaise };
-  }
-  configBtn.hidden = true;
-  $('savedJarDays').textContent = `${saved.finishedDaysCount} ${saved.finishedDaysCount === 1 ? 'day' : 'days'}`;
-  $('savedJarCaption').textContent = `${saved.totalSavedPuffs.toLocaleString()} puffs saved`;
-  $('savedTeaserCaption').textContent = `${saved.totalSavedPuffs.toLocaleString()} puffs saved on finished days`;
-  const savedTargetCoins = saved.totalSavedPaise > 0
-    ? Math.min(28, Math.max(1, Math.round((saved.totalSavedPaise / 100000) * 28)))
-    : 0;
-  previousSavedCoinCount = renderJarCoins($('savedJarCoins'), $('savedJarSvg'), savedTargetCoins, 'mint', previousSavedCoinCount);
-  return { moneyJarPaise: displayValue, savedJarPaise: saved.totalSavedPaise };
+  $('configureSavedJarButton').hidden = saved.configured;
+  $('savedTeaserCaption').textContent = saved.configured
+    ? `${saved.totalSavedPuffs.toLocaleString()} puffs saved on finished days`
+    : 'Set usual puffs & pod cost to track savings';
+  animateNumber($('savedTeaserAmount'), previousNumbers?.savedJarPaise ?? saved.totalSavedPaise, saved.totalSavedPaise, formatRupees);
+  return saved.totalSavedPaise;
 }
 
 function buildExpenseRow(item) {
@@ -1295,7 +1331,7 @@ export function renderApp(state) {
   // One shared value, so Spent & Saved and Monthly Budget always name the same month.
   const monthLabel = formatMonthYear();
   const newAlertLevels = renderBudget(state, spend, monthLabel);
-  const jars = renderJars(state, monthLabel);
+  const savedJarPaise = renderJars(state, monthLabel);
   const yearlyPaise = renderYearlySpend(state);
   renderStoryTeaser(state);
 
@@ -1303,8 +1339,7 @@ export function renderApp(state) {
     today: counts.today,
     lifetime: counts.lifetime,
     currentPod: counts.currentPod,
-    moneyJarPaise: jars.moneyJarPaise,
-    savedJarPaise: jars.savedJarPaise,
+    savedJarPaise,
     yearlyPaise
   };
 
