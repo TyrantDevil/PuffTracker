@@ -846,11 +846,13 @@ function bindEvents() {
       else closeDialog($('storyDialog'));
     }, storyRemainingMs);
   };
-  const showStoryCard = index => {
+  const showStoryCard = (index, { opening = false } = {}) => {
     if (!storyCards.length) return;
-    storyIndex = Math.max(0, Math.min(storyCards.length - 1, index));
+    const next = Math.max(0, Math.min(storyCards.length - 1, index));
+    const direction = opening ? 0 : Math.sign(next - storyIndex);
+    storyIndex = next;
     storyRemainingMs = STORY_DURATION_MS;
-    renderStorySlide(storyPeriodTitle, storyCards, storyIndex);
+    renderStorySlide(storyPeriodTitle, storyCards, storyIndex, direction);
     scheduleStoryAdvance(STORY_DURATION_MS);
   };
   const playBtn = $('playStoryButton');
@@ -863,7 +865,7 @@ function bindEvents() {
       storyPeriodTitle = period.title;
       showDialog($('storyDialog'));
       enhanceHapticControls($('storyDialog'));
-      showStoryCard(0);
+      showStoryCard(0, { opening: true });
     });
   }
   const storyStage = $('storyStage');

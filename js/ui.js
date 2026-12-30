@@ -22,7 +22,7 @@ import {
   animateNewRows, launchConfetti, spinUndoGlyph, animateToastPop, runToastCountdown, flipText, moveLiquid,
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
-  glideTo, captureRows, animateRowRemoval, raiseBars
+  glideTo, captureRows, animateRowRemoval, raiseBars, slideStory
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
@@ -910,7 +910,7 @@ function renderStoryTeaser(state) {
   playBtn.disabled = false;
 }
 
-export function renderStorySlide(periodTitle, cards, index) {
+export function renderStorySlide(periodTitle, cards, index, direction = 0) {
   const bar = $('storyProgressBar');
   const body = $('storyCardBody');
   const headerTitle = $('storyHeaderTitle');
@@ -935,6 +935,10 @@ export function renderStorySlide(periodTitle, cards, index) {
     bar.append(seg);
   }
 
+  slideStory(body, direction, () => drawStoryCard(body, card, reduced));
+}
+
+function drawStoryCard(body, card, reduced) {
   body.replaceChildren();
   body.append(element('span', 'story-kicker', card.kicker));
   const headlineEl = element('h2', 'story-headline rounded-num', card.headline);
@@ -952,11 +956,13 @@ export function renderStorySlide(periodTitle, cards, index) {
     const maxVal = Math.max(1, ...card.bars.map(item => item.value));
     const barsWrap = element('div', 'story-bars');
     barsWrap.setAttribute('aria-hidden', 'true');
-    for (const item of card.bars) {
+    const gap = Math.min(70, 480 / card.bars.length);
+    for (const [index, item] of card.bars.entries()) {
       const col = element('div', 'story-bar-col');
       const track = element('div', 'story-bar-track');
       const fill = element('span', 'story-bar');
       fill.style.height = `${Math.max(10, Math.round((item.value / maxVal) * 100))}%`;
+      fill.style.animationDelay = `${Math.round(340 + index * gap)}ms`; // once the card has arrived
       track.append(fill);
       col.append(track, element('span', 'story-bar-label', item.label));
       barsWrap.append(col);

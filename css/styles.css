@@ -1986,6 +1986,7 @@ select.form-input::picker-icon { display: none; }
     radial-gradient(circle at 82% 80%, rgba(184, 156, 255, 0.14) 0%, transparent 50%),
     linear-gradient(175deg, #241C42 0%, #161128 100%);
   color: var(--text);
+  overflow: clip;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -2000,6 +2001,7 @@ select.form-input::picker-icon { display: none; }
 .story-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .story-header-title { font-family: var(--font-rounded); font-size: 16px; font-weight: 820; color: var(--text-soft); }
 .story-stage {
+  position: relative;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
@@ -2012,6 +2014,8 @@ select.form-input::picker-icon { display: none; }
   padding: 18px 8px 6px;
 }
 .story-card-body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.story-leaving { position: absolute; pointer-events: none; }
+.story-leaving .story-bar { animation: none; }
 .story-kicker { font-size: 11px; font-weight: 850; letter-spacing: 1.4px; color: var(--mint); text-transform: uppercase; }
 .story-headline { font-family: var(--font-rounded); margin: 0; font-size: clamp(44px, 13vw, 64px); font-weight: 860; line-height: 1.04; letter-spacing: -1.8px; color: var(--text); }
 .story-subline { margin: -8px 0 0; font-size: 14px; font-weight: 700; color: var(--muted); }

@@ -912,6 +912,31 @@ export function fadeWords(node, text) {
   ], { duration: 520, delay: 240, easing: SETTLE, fill: 'backwards' });
 }
 
+// Changes a story card: the old one leaves and the new one glides in line by line.
+// `direction` is 1 for the next card, -1 for the one before and 0 for no movement.
+export function slideStory(body, direction, draw) {
+  if (!direction || !canAnimate(body) || !body.children.length) {
+    draw();
+    return;
+  }
+  const old = body.cloneNode(true);
+  old.removeAttribute('id');
+  old.setAttribute('aria-hidden', 'true');
+  old.classList.add('story-leaving');
+  Object.assign(old.style, { left: `${body.offsetLeft}px`, top: `${body.offsetTop}px`, width: `${body.offsetWidth}px` });
+  draw();
+  body.after(old);
+  const exit = old.animate([
+    { opacity: 1, transform: 'translateX(0px)' },
+    { opacity: 0, transform: `translateX(${-70 * direction}px)` }
+  ], { duration: 190, easing: 'ease-in', fill: 'forwards' });
+  removeAfter(exit, [old], 400);
+  [...body.children].forEach((line, index) => line.animate([
+    { opacity: 0, transform: `translateX(${84 * direction}px)` },
+    { opacity: 1, transform: 'translateX(0px)' }
+  ], { duration: 500, delay: 140 + index * 55, easing: SETTLE, fill: 'backwards' }));
+}
+
 // Lights up a badge tile that was drawn locked, while a copy of its locked look fades out.
 export function lightTile(tile) {
   if (!canAnimate(tile)) {
