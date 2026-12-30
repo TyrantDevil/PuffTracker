@@ -1138,11 +1138,21 @@ h1 {
   color: var(--muted-2);
   font-size: 11px;
   font-weight: 700;
-  transition: transform .12s ease, background .18s ease, color .18s ease;
+  transition: transform .12s ease, color .18s ease;
 }
 .nav-item:active { transform: scale(.93); }
 .nav-item svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.nav-item.is-active { color: var(--mint); background: rgba(124, 245, 200, 0.14); }
+.nav-item.is-active { color: var(--mint); }
+/* One highlight sits under the buttons of a row, in the same grid, and slides from column to column. */
+.glide-host > * { grid-row: 1; }
+.glide-host > :nth-child(2) { grid-column: 1; }
+.glide-host > :nth-child(3) { grid-column: 2; }
+.glide-host > :nth-child(4) { grid-column: 3; }
+.glide-host > :nth-child(5) { grid-column: 4; }
+.glide-host > :nth-child(6) { grid-column: 5; }
+.glide { grid-column: 1; align-self: stretch; pointer-events: none; }
+.nav-glide { border-radius: 16px; background: rgba(124, 245, 200, 0.14); }
+.range-glide { border-radius: 10px; background: var(--mint); box-shadow: 0 4px 12px rgba(124, 245, 200, 0.28); }
 .nav-record { color: var(--text); gap: 3px; overflow: visible; }
 .nav-record-icon {
   position: relative;
@@ -1861,13 +1871,9 @@ select.form-input::picker-icon { display: none; }
   font-size: 11.5px;
   font-weight: 800;
   line-height: 1;
-  transition: background .16s ease, color .16s ease;
+  transition: color .16s ease;
 }
-.range-chip.is-active {
-  background: var(--mint);
-  color: #132524;
-  box-shadow: 0 4px 12px rgba(124, 245, 200, 0.28);
-}
+.range-chip.is-active { color: #132524; }
 .chart-nodata-stub { stroke: rgba(202, 190, 245, 0.34); stroke-width: 2; stroke-dasharray: 2 3; }
 .chart-nodata-label { fill: var(--muted-2); font-size: 11px; font-family: inherit; }
 .chart-nodata-axis { fill: var(--muted-2); font-size: 11px; font-family: inherit; }

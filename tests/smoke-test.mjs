@@ -996,6 +996,9 @@ motion.slideRowOut(makeMotionNode(), makeMotionNode(), 48, null);
 motion.flyTo(makeMotionNode(), makeMotionNode());
 motion.flyTo(makeMotionNode(), makeMotionNode(), '🪙');
 motion.floatLabel(makeMotionNode(), '+₹10');
+const reducedGlide = makeMotionNode();
+motion.glideTo(reducedGlide, 4);
+assert.equal(reducedGlide.style.gridColumn, '4', '[4] the highlight changes place at once under reduced motion');
 const reducedTile = makeMotionNode();
 reducedTile.classList = { list: [], add(name) { this.list.push(name); } };
 motion.lightTile(reducedTile);
@@ -1079,5 +1082,13 @@ assert.equal(getMorningStreak(savingStreak, morning), null, '[3] nothing after a
 assert.equal(getMorningStreak(streakState, new Date(2026, 11, 27, 8, 0)), null, '[3] nothing after a day with no entries');
 assert.match(uiJs, /seen\.streakDay === today \? null : getMorningStreak\(/, '[3] shown once a day');
 assert.match(uiJs, /remember\(\{ streakDay: today \}\)/);
+
+// v1.9.11 [4] One highlight slides between the tabs, and one between the ranges on Trends.
+for (const [row, pill] of [['bottom-nav', 'navGlide'], ['range-chips', 'rangeGlide']]) {
+  assert.match(html, new RegExp(`class="${row} glide-host"[^>]*>\\s*<span id="${pill}" class="glide [^"]*" aria-hidden="true">`), `[4] ${pill} must be the first child of its row, under the buttons`);
+}
+for (let column = 1; column <= 5; column += 1) assert.match(css, new RegExp(`\\.glide-host > :nth-child\\(${column + 1}\\) \\{ grid-column: ${column}; \\}`), '[4] every button keeps its own column');
+assert.doesNotMatch(css, /\.(?:nav-item|range-chip)\.is-active\s*\{[^}]*background/, '[4] only the highlight has a background');
+assert.match(appJs, /if \(active && changed\) \{\s*highlightButton\(\$\('navGlide'\), link\);/, '[4] it moves only when the screen changes');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

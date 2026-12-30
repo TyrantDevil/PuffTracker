@@ -21,7 +21,8 @@ import {
   wobbleJar, animateCoinDrop, animateCoinsExitBurst, launchCoinRain,
   animateNewRows, launchConfetti, spinUndoGlyph, animateToastPop, runToastCountdown, flipText, moveLiquid,
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
-  slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile
+  slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
+  glideTo
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
@@ -52,6 +53,7 @@ let lastPoppedEmoji = null;
 let undoEmojiBag = [];
 let lastUndoEmoji = null;
 let previousTrendSignature = null;
+let previousTrendTotal = null;
 let previousYearSignature = null;
 let previousNumbers = null;
 let previousRingOffset = null;
@@ -221,6 +223,11 @@ export function playPodChange({ undo = false } = {}) {
   wobbleJar($('podBottleSvg'));
   launchBubbles($('podBottleContents'), Number($('podBottleSurface').getAttribute('cy')));
   if (undo) popUndoEmoji($('podEmojiStage'));
+}
+
+// Slides the highlight of a row of buttons under one of them.
+export function highlightButton(pill, button) {
+  glideTo(pill, [...pill.parentElement.children].findIndex(child => child.contains(button)));
 }
 
 // Runs once each time a screen opens, never on a refresh.
@@ -956,7 +963,9 @@ export function renderStorySlide(periodTitle, cards, index) {
 export function setTrendMode(mode, state) {
   trendMode = ['7d', '30d', '60d', '90d', '1y'].includes(mode) ? mode : '7d';
   document.querySelectorAll('[data-compare-mode]').forEach(btn => {
-    btn.classList.toggle('is-active', btn.dataset.compareMode === trendMode);
+    const active = btn.dataset.compareMode === trendMode;
+    btn.classList.toggle('is-active', active);
+    if (active) highlightButton($('rangeGlide'), btn);
   });
   if (state) {
     renderTrends(state, true);
@@ -986,7 +995,9 @@ function renderTrends(state, forceAnimate = false) {
   if (deltaCopy.tone === 'down') badge.classList.add('is-down');
   else if (deltaCopy.tone === 'up') badge.classList.add('is-up');
 
-  $('sevenDayTotal').textContent = comp.currentTotal.toLocaleString();
+  const totalFrom = $('screenTrends').hidden ? comp.currentTotal : (previousTrendTotal ?? comp.currentTotal);
+  animateNumber($('sevenDayTotal'), totalFrom, comp.currentTotal, v => Math.round(v).toLocaleString(), { duration: 520 });
+  previousTrendTotal = comp.currentTotal;
   const sig = JSON.stringify([comp.mode, comp.currentSeries, limit]);
   const changed = forceAnimate || (previousTrendSignature !== null && previousTrendSignature !== sig);
   previousTrendSignature = sig;

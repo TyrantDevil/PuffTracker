@@ -222,7 +222,8 @@
             <span id="trendGranularityBadge" class="section-meta">Daily</span>
           </div>
 
-          <div class="range-chips" role="group" aria-label="Trend date range">
+          <div class="range-chips glide-host" role="group" aria-label="Trend date range">
+            <span id="rangeGlide" class="glide range-glide" aria-hidden="true"></span>
             <button id="range7dBtn" class="range-chip is-active" type="button" data-compare-mode="7d">7D</button>
             <button id="range30dBtn" class="range-chip" type="button" data-compare-mode="30d">30D</button>
             <button id="range60dBtn" class="range-chip" type="button" data-compare-mode="60d">60D</button>
@@ -489,7 +490,8 @@
     </main>
   </div>
 
-  <nav class="bottom-nav" aria-label="Main navigation">
+  <nav class="bottom-nav glide-host" aria-label="Main navigation">
+    <span id="navGlide" class="glide nav-glide" aria-hidden="true"></span>
     <button class="nav-item is-active" type="button" data-nav-target="today" aria-current="page">
       <span class="nav-emoji" aria-hidden="true">🏠</span><span>Today</span>
     </button>

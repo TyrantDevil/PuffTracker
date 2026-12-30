@@ -770,6 +770,23 @@ export function hop(node, height = 8) {
   ], { duration: 420, easing: 'ease-out' });
 }
 
+// Moves a highlight to another column of its grid. It leaves from where it is now, so quick taps stay smooth.
+export function glideTo(pill, column) {
+  const animated = canAnimate(pill);
+  const from = animated ? centreOf(pill).x : 0;
+  if (animated) pill.getAnimations().forEach(animation => animation.cancel());
+  pill.style.gridColumn = String(column);
+  const back = animated ? from - centreOf(pill).x : 0;
+  if (!back) return;
+  const overshoot = Math.max(-6, Math.min(6, back * -0.035));
+  pill.animate([
+    { transform: `translateX(${back}px) scaleX(1)` },
+    { transform: `translateX(${back * 0.34}px) scaleX(1.2)`, offset: 0.36 },
+    { transform: `translateX(${overshoot}px) scaleX(0.985)`, offset: 0.76 },
+    { transform: 'translateX(0px) scaleX(1)' }
+  ], { duration: 430, easing: 'cubic-bezier(0.3, 0.6, 0.35, 1)' });
+}
+
 // Lights up a badge tile that was drawn locked, while a copy of its locked look fades out.
 export function lightTile(tile) {
   if (!canAnimate(tile)) {

@@ -14,14 +14,14 @@ import {
   syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
   announceSr, flashActionFeedback,
   setTrendMode, renderDayDetail, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
-  renderStorySlide, playPodChange, playPodUndoCardIntro, playScreenIntro,
+  renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
   playMoments, holdMoments, releaseMoments, endMoment, catchUpJars
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
 import { getEffectiveDailyLimit, getSosStepState, getStoryPeriod, buildStoryCards } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
-import { animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion } from './animations.js';
+import { animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion, hop } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
 const SCREEN_ORDER = ['today', 'trends', 'spend', 'history'];
@@ -261,6 +261,10 @@ function showScreen(id) {
     link.classList.toggle('is-active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
+    if (active && changed) {
+      highlightButton($('navGlide'), link);
+      hop(link.querySelector('.nav-emoji'), 6);
+    }
   });
   if (changed) playScreenIntro(valid);
   window.scrollTo({ top: 0, behavior: 'auto' });
