@@ -185,9 +185,10 @@ export function validateAppState(state) {
   return true;
 }
 
-// What you have already seen, so each animation plays once: badges still waiting for their moment on Today
-// (`badges`) and to light up on Trends (`tiles`), and the amounts the jars last showed (`jars`). It only
-// decides what to animate, so it stays out of the tracker state, backups and sync.
+// What you have already seen, so each animation plays once: the day your streak was last shown (`streakDay`),
+// badges still waiting for their moment on Today (`badges`) and to light up on Trends (`tiles`), and the
+// amounts the jars last showed (`jars`). It only decides what to animate, so it stays out of the tracker
+// state, backups and sync.
 const SEEN_KEY = `${DB_NAME}-seen`;
 let savedSeen = '';
 
@@ -199,6 +200,7 @@ export function readSeen() {
     && typeof jar.pill === 'string' && typeof jar.caption === 'string';
   const { money, saved: savings } = saved?.jars ?? {};
   return {
+    streakDay: typeof saved?.streakDay === 'string' ? saved.streakDay : null,
     badges: ids(saved?.badges),
     tiles: ids(saved?.tiles),
     jars: isJar(money) && isJar(savings) ? { money, saved: savings } : null

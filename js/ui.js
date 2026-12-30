@@ -12,7 +12,7 @@ import { localDateKey, readSeen, saveSeen } from './database.js';
 import {
   getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
   countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries,
-  getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges,
+  getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges, getMorningStreak,
   getRingSmokeState, getStoryPeriod, buildStoryCards
 } from './features.js';
 import { enhanceHapticControls, syncHapticOverlays } from './haptics.js';
@@ -21,7 +21,7 @@ import {
   wobbleJar, animateCoinDrop, animateCoinsExitBurst, launchCoinRain,
   animateNewRows, launchConfetti, spinUndoGlyph, animateToastPop, runToastCountdown, flipText, moveLiquid,
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
-  slideRowOut, popBadge, whenOnScreen, showMilestone, flyTo, hop, lightTile
+  slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
@@ -63,6 +63,7 @@ let cancelReveals = () => {};
 let previousExpenseIds = null;
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
+let renderedState = null;
 let showAllPods = false;
 const seen = readSeen();
 const queuedBadges = new Set();
@@ -254,6 +255,23 @@ function finishMoment() {
   window.setTimeout(playMoments, 500);
 }
 
+function playStreak({ streak, savedPaise }, today) {
+  const spendTab = document.querySelector('[data-nav-target="spend"]');
+  const spendIcon = spendTab.querySelector('.nav-emoji');
+  const amount = formatRupees(savedPaise);
+  remember({ streakDay: today });
+  announceSr(`${streak} day streak${savedPaise > 0 ? `, ${amount} saved` : ''}`);
+  const moment = showStreak($('dailyRingWrap'), streak - 1, streak);
+  startMoment(moment, savedPaise > 0 ? [
+    [2700, () => flyTo(moment.icon, spendIcon, '🪙')],
+    [3390, () => {
+      hop(spendIcon);
+      floatLabel(spendTab, `+${amount}`);
+    }],
+    [4490, finishMoment]
+  ] : [[3000, finishMoment]]);
+}
+
 function playMilestone(earned) {
   const latest = earned.at(-1);
   const note = earned.length === 1 ? 'New milestone' : `${earned.length} new milestones`;
@@ -271,7 +289,11 @@ function playMilestone(earned) {
   ]);
 }
 
+// The morning streak comes first, once a day, and then any new milestone.
 function nextMoment() {
+  const today = localDateKey();
+  const morning = seen.streakDay === today ? null : getMorningStreak(renderedState, new Date(), cachedDailyTotalsMap);
+  if (morning) return () => playStreak(morning, today);
   const earned = badgeList.filter(badge => seen.badges.includes(badge.id));
   return earned.length ? () => playMilestone(earned) : null;
 }
@@ -1260,6 +1282,7 @@ export function updateSyncStatusLabel(state, overrideText = null) {
 }
 
 export function renderApp(state) {
+  renderedState = state;
   cachedDailyTotalsMap = buildDailyTotalsMap(state);
   const counts = getCounts(state, cachedDailyTotalsMap);
   const activePod = getActivePod(state);

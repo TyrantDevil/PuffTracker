@@ -693,31 +693,71 @@ export function showMilestone(ring, { icon, title, note }) {
   return moment;
 }
 
-// Throws an icon in an arc and shrinks it onto its target.
-export function flyTo(icon, target) {
+// The flame pops up, then the streak rolls on to its new number.
+export function showStreak(ring, from, to) {
+  const moment = openRingMoment(ring, 'is-streak', '🔥');
+  const roll = build('strong', 'ring-moment-roll rounded-num');
+  const before = build('span', '', String(from));
+  const after = build('span', '', String(to));
+  const small = build('span', 'ring-moment-note', 'day streak');
+  roll.append(before, after);
+  moment.panel.append(roll, small);
+  riseIn(roll, 300);
+  riseIn(small, 380);
+  const turn = { duration: 460, delay: 980, easing: SETTLE, fill: 'both' };
+  before.animate([{ transform: 'translateY(0%)' }, { transform: 'translateY(-110%)' }], turn);
+  after.animate([{ transform: 'translateY(110%)' }, { transform: 'translateY(0%)' }], turn);
+  moment.icon.animate([
+    { transform: 'scale(1)' },
+    { transform: 'scale(1.16, 1.28) skewX(-3deg)', offset: 0.3 },
+    { transform: 'scale(0.97, 1.02) skewX(3deg)', offset: 0.62 },
+    { transform: 'scale(1)' }
+  ], { duration: 560, delay: 1000, easing: 'ease-out' });
+  return moment;
+}
+
+// Throws an icon in an arc and shrinks it onto its target. With `coin`, the icon stays and throws that instead.
+export function flyTo(icon, target, coin = '') {
   if (!canAnimate(icon)) return;
   const from = centreOf(icon);
   const to = centreOf(target);
-  const duration = 640;
+  const duration = coin ? 700 : 640;
   // One node moves sideways and the other up and down, which bends the path.
-  const rail = build('div', 'flying-icon');
-  const copy = build('span', '', icon.textContent);
+  const rail = build('div', `flying-icon${coin ? ' is-coin' : ''}`);
+  const copy = build('span', '', coin || icon.textContent);
   rail.setAttribute('aria-hidden', 'true');
   rail.style.left = `${from.x}px`;
   rail.style.top = `${from.y}px`;
   rail.append(copy);
   document.body.append(rail);
-  icon.style.visibility = 'hidden';
+  if (!coin) icon.style.visibility = 'hidden';
   copy.animate([
     { transform: 'translate(-50%, -50%) scale(1)', easing: 'cubic-bezier(0.2, 0.7, 0.5, 1)' },
     { transform: 'translate(-50%, -50%) translateY(-38px) scale(1.04)', offset: 0.3, easing: 'cubic-bezier(0.5, 0, 0.85, 0.7)' },
-    { transform: `translate(-50%, -50%) translateY(${to.y - from.y}px) scale(0.32)` }
+    { transform: `translate(-50%, -50%) translateY(${to.y - from.y}px) scale(${coin ? 0.5 : 0.32})` }
   ], { duration, fill: 'forwards' });
   const flight = rail.animate([
     { transform: 'translateX(0px)' },
     { transform: `translateX(${to.x - from.x}px)` }
   ], { duration, easing: 'cubic-bezier(0.45, 0, 0.6, 1)', fill: 'forwards' });
   removeAfter(flight, [rail], duration + 200);
+}
+
+// A short label that rises from the top of a node and fades.
+export function floatLabel(node, text) {
+  if (!canAnimate(node)) return;
+  const label = build('span', 'float-label rounded-num', text);
+  label.setAttribute('aria-hidden', 'true');
+  label.style.left = `${centreOf(node).x}px`;
+  label.style.top = `${node.getBoundingClientRect().top}px`;
+  document.body.append(label);
+  const rise = label.animate([
+    { opacity: 0, transform: 'translate(-50%, -22px) scale(0.8)' },
+    { opacity: 1, transform: 'translate(-50%, -44px) scale(1.06)', offset: 0.25 },
+    { opacity: 1, transform: 'translate(-50%, -48px) scale(1)', offset: 0.75 },
+    { opacity: 0, transform: 'translate(-50%, -60px) scale(1)' }
+  ], { duration: 1700, easing: 'ease-out', fill: 'both' });
+  removeAfter(rise, [label], 1900);
 }
 
 export function hop(node, height = 8) {

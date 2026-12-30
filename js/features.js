@@ -593,6 +593,18 @@ const BADGE_DEFS = [
   { id: 'saved-1000', icon: '🚀', title: 'Saved ₹1,000', desc: '₹1,000+ in your Saved jar' }
 ];
 
+// The streak to show the first time the app opens after a day within the limit, with what that day saved.
+// Null when yesterday doesn't count towards a streak.
+export function getMorningStreak(state, now = new Date(), dailyTotalsMap = null) {
+  const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
+  const { currentStreak } = getStreaksAndBadges(state, now, map);
+  if (currentStreak < 1) return null;
+  const { configured, usualDailyPuffs, costPerPuffPaise } = getSavedJarSummary(state, now, map);
+  const yesterdayPuffs = map.get(addDaysToKey(localDateKey(now), -1)) ?? 0;
+  const savedPaise = configured ? Math.round(Math.max(0, usualDailyPuffs - yesterdayPuffs) * costPerPuffPaise) : 0;
+  return { streak: currentStreak, savedPaise };
+}
+
 export function getStreaksAndBadges(state, now = new Date(), dailyTotalsMap = null) {
   const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const today = localDateKey(now);
