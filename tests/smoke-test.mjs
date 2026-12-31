@@ -1157,4 +1157,23 @@ assert.equal((appJs.match(/^\s*leaveLaunchScreen\(\);/gm) ?? []).length, 2, 'it 
 assert.match(html, /<span class="stat-icon icon-mint" aria-hidden="true"><svg [^>]*><path [^>]*\/><\/svg><\/span><span class="stat-label">LIFETIME</, 'the Lifetime icon must be drawn, not an emoji');
 assert.match(css, /\.stat-icon svg \{[^}]*stroke: currentColor/, 'the Lifetime icon takes the colour of its tile');
 
+// v1.9.13 [1] An open window covers the toast, so its errors show inside it, under the field they are about.
+assert.match(appJs, /if \(!showFormError\(message\)\) toast\(message, true\);/, '[1] a toast is only for errors with no window open');
+const errorFields = new Function(`return ${appJs.match(/const ERROR_FIELDS = (\{[\s\S]*?\n\});/)[1]}`)();
+const fieldFor = (form, message) => errorFields[form].find(([pattern]) => pattern.test(message))?.[1];
+for (const [form, rules] of Object.entries(errorFields)) {
+  const formHtml = html.match(new RegExp(`<form id="${form}"[\\s\\S]*?</form>`))?.[0] ?? '';
+  for (const [, id] of rules) assert.match(formHtml, new RegExp(` id="${id}"`), `[1] ${id} must be in ${form}`);
+  assert.match(formHtml, /class="dialog-actions/, `[1] ${form} has a place for an error about no single field`);
+}
+const settingsJs = readFileSync(new URL('../js/settings.js', import.meta.url), 'utf8');
+for (const [, message] of settingsJs.matchAll(/throw new Error\('([^']+)'\)/g)) assert.ok(fieldFor('settingsForm', message), `[1] no Settings field for: ${message}`);
+assert.equal(fieldFor('quitPlanForm', 'Quit date must be after the start date.'), 'planQuitDateInput');
+assert.equal(fieldFor('quitPlanForm', 'Enter a starting puff count between 1 and 100,000.'), 'planStartPuffsInput');
+assert.equal(fieldFor('editPodForm', 'Replaced date and time cannot be in the future.'), 'editPodReplacedInput');
+assert.equal(fieldFor('editPodForm', 'Enter a pod cost between ₹0 and ₹1,000,000.'), 'editPodCostInput');
+assert.equal(fieldFor('expenseForm', 'Choose a valid expense date.'), 'expenseDateInput');
+assert.match(appJs, /addEventListener\('invalid',[\s\S]*?\}, true\);/, '[1] what the browser itself finds wrong is shown the same way');
+assert.match(appJs, /addEventListener\('close', \(\) => \{\s*clearFieldErrors\(dialog, false\);/, '[1] a window never opens with an old error');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

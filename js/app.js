@@ -21,7 +21,10 @@ import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
 import { getEffectiveDailyLimit, getSosStepState, getStoryPeriod, buildStoryCards } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
-import { animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit } from './animations.js';
+import {
+  animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
+  showFieldError, clearFieldErrors
+} from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
 const SCREEN_ORDER = ['today', 'trends', 'spend', 'history'];
@@ -57,10 +60,64 @@ function syncRingSmokePause() {
   layer.classList.toggle('is-paused', paused);
 }
 
+// Which field an error message is about, for each window with a form.
+const ERROR_FIELDS = {
+  settingsForm: [
+    [/^Daily limit/, 'dailyLimitInput'], [/^Default pod cost/, 'defaultCostInput'], [/^Monthly budget/, 'monthlyBudgetInput'],
+    [/^Usual daily puffs/, 'usualDailyPuffsInput'], [/^Puffs per pod/, 'puffsPerPodInput'], [/^Pod nicotine/, 'podNicotineMgInput'],
+    [/^Pod volume/, 'podVolumeMlInput'], [/Sync API URL/, 'syncUrlInput']
+  ],
+  budgetPromptForm: [[/budget/, 'budgetPromptInput']],
+  podForm: [[/pod cost/, 'podCostInput']],
+  expenseForm: [[/amount|pod cost greater/, 'expenseAmountInput'], [/date/, 'expenseDateInput'], [/note/, 'expenseNoteInput'], [/category/, 'expenseCategoryInput']],
+  editPodForm: [[/puff count/, 'editPodPuffsInput'], [/pod cost/, 'editPodCostInput'], [/date/i, 'editPodReplacedInput'], [/date/i, 'editPodDateInput']],
+  editForm: [[/date and time/, 'editTimestampInput']],
+  quitPlanForm: [[/starting puff count/, 'planStartPuffsInput'], [/^Quit date/, 'planQuitDateInput']]
+};
+
+// An open window covers the messages at the bottom of the screen, so its errors show inside it.
+// Returns false when no window with a form is open.
+function showFormError(message, wrongField = null) {
+  const form = [...document.querySelectorAll('dialog[open] form')].at(-1);
+  if (!form) return false;
+  const field = wrongField ?? (ERROR_FIELDS[form.id] ?? [])
+    .filter(([pattern]) => pattern.test(message))
+    .map(([, id]) => $(id))
+    .find(input => !input.disabled && !input.closest('[hidden]')) ?? null;
+  const section = field?.closest('details');
+  if (section) section.open = true;
+  const place = field ?? form.querySelector('.dialog-actions');
+  if (!place.classList.contains('has-error')) clearFieldErrors(form, false);
+  showFieldError(place, message);
+  if (field) {
+    field.focus({ preventScroll: true });
+    form.querySelector('.field-error').scrollIntoView({ block: 'nearest' });
+  }
+  return true;
+}
+
+function bindFormErrors() {
+  // The browser reports every field it finds wrong. Only the first one is shown, in the app's own way.
+  let reported = false;
+  document.addEventListener('invalid', event => {
+    if (!event.target.closest('dialog[open] form')) return;
+    event.preventDefault();
+    if (reported) return;
+    reported = true;
+    window.setTimeout(() => { reported = false; }, 0);
+    showFormError(event.target.validationMessage, event.target);
+  }, true);
+  document.addEventListener('input', event => {
+    const form = event.target.closest('dialog form');
+    if (form) clearFieldErrors(form);
+  });
+}
+
 function enqueue(task) {
   serialQueue = serialQueue.then(task).catch(async error => {
     console.error(error);
-    toast(error?.message || 'Something went wrong. No change was confirmed.', true);
+    const message = error?.message || 'Something went wrong. No change was confirmed.';
+    if (!showFormError(message)) toast(message, true);
     try { return await refreshState(); } catch { return null; }
   });
   return serialQueue;
@@ -1089,6 +1146,7 @@ function bindEvents() {
     });
     // Whatever waited behind the window can play now.
     dialog.addEventListener('close', () => {
+      clearFieldErrors(dialog, false);
       playMoments();
       catchUpJars();
     });
@@ -1192,6 +1250,7 @@ async function boot() {
   bindViewportAndZoomGuards();
   bindStatusBarFrost();
   bindEvents();
+  bindFormErrors();
   bindNavigation();
   initHaptics();
   const hapticsNote = $('hapticsSupportNote');

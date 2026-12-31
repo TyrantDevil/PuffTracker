@@ -1349,6 +1349,13 @@ select.form-input {
 }
 select.form-input::picker-icon { display: none; }
 .form-input:focus { outline: none; border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint); }
+.form-input.has-error { border-color: var(--coral); box-shadow: inset 0 0 0 1px var(--coral); }
+.field-error,
+.field-error-leaving { display: flex; align-items: center; gap: 6px; margin: 0; padding-top: 7px; font-size: 12.5px; font-weight: 700; line-height: 1.35; color: #FF9C9C; overflow: clip; }
+.field-error::before,
+.field-error-leaving::before { content: '!'; flex: 0 0 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 850; line-height: 1; color: #2A1420; background: var(--coral); }
+.field-error { scroll-margin-block: 76px 34px; } /* room for the field above it, and for its own height as it opens */
+.dialog-form > .field-error { padding: 0 0 9px; }
 .form-help, .dialog-copy { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .dialog-actions {
   flex: 0 0 auto;

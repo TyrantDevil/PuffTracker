@@ -995,3 +995,66 @@ export function lightTile(tile) {
   ], { duration: 780, delay: 240, easing: 'ease-in-out', fill: 'both' });
   removeAfter(sweep, [shine], 1300);
 }
+
+/* v1.9.13 effects. Callers only run these when something opens, closes or really changed. */
+
+const errorNoteOf = place => {
+  const note = place.classList.contains('dialog-actions') ? place.previousElementSibling : place.nextElementSibling;
+  return note?.classList.contains('field-error') ? note : null;
+};
+
+// Marks a field as wrong and opens the reason under it. `place` can also be a window's row of buttons,
+// for a reason that belongs to no single field; it then opens above them.
+export function showFieldError(place, text) {
+  const isField = !place.classList.contains('dialog-actions');
+  let note = errorNoteOf(place);
+  const isNew = !note;
+  note ??= build('p', 'field-error');
+  note.id = 'fieldError';
+  note.textContent = text;
+  if (isNew) {
+    note.setAttribute('role', 'alert');
+    if (isField) place.after(note); else place.before(note);
+  }
+  if (isField) {
+    place.classList.add('has-error');
+    place.setAttribute('aria-invalid', 'true');
+    place.setAttribute('aria-describedby', note.id);
+  }
+  if (!canAnimate(place)) return;
+  place.animate([
+    { transform: 'translateX(0px)' },
+    { transform: 'translateX(-9px)', offset: 0.14 },
+    { transform: 'translateX(8px)', offset: 0.32 },
+    { transform: 'translateX(-6px)', offset: 0.5 },
+    { transform: 'translateX(4px)', offset: 0.68 },
+    { transform: 'translateX(-2px)', offset: 0.84 },
+    { transform: 'translateX(0px)' }
+  ], { duration: 460, easing: 'ease-out' });
+  if (isNew) note.animate([
+    { height: '0px', paddingTop: '0px', opacity: 0 },
+    { height: `${note.offsetHeight}px`, opacity: 1 }
+  ], { duration: 260, easing: SETTLE });
+}
+
+// Takes the error out of a window again. It folds away, unless the window is closing or another error follows.
+export function clearFieldErrors(root, fold = true) {
+  root.querySelectorAll('.has-error').forEach(field => {
+    field.classList.remove('has-error');
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  });
+  root.querySelectorAll('.field-error').forEach(note => {
+    if (!fold || !canAnimate(note)) {
+      note.remove();
+      return;
+    }
+    note.removeAttribute('id');
+    note.classList.remove('field-error');
+    note.classList.add('field-error-leaving');
+    removeAfter(note.animate([
+      { height: `${note.offsetHeight}px`, opacity: 1 },
+      { height: '0px', paddingTop: '0px', opacity: 0 }
+    ], { duration: 200, easing: 'ease-out', fill: 'forwards' }), [note], 400);
+  });
+}
