@@ -64,6 +64,7 @@ let previousPodRowIds = null;
 let previousPodLevel = null;
 let cancelReveals = () => {};
 let previousExpenseIds = null;
+const shownAmounts = new Map();
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
 let renderedState = null;
@@ -795,24 +796,33 @@ function buildExpenseRow(item) {
   return btn;
 }
 
+// Counts an amount from the last one shown, while Spend is open. Null shows `empty` instead.
+function showAmount(id, value, format, empty = '') {
+  const from = shownAmounts.get(id);
+  if (from === value) return; // it may still be counting to it
+  shownAmounts.set(id, value);
+  if (value === null) animateNumber($(id), 0, 0, () => empty);
+  else animateNumber($(id), $('screenSpend').hidden ? value : (from ?? value), value, format, { duration: 700 });
+}
+
+const formatSignedRupees = paise => (paise < 0 ? `-${formatRupees(-paise)}` : formatRupees(paise));
+
 function renderBudget(state, spend, monthLabel) {
   const budget = spend.monthlyBudgetPaise;
   const percent = spend.budgetPercent;
   const cappedPercent = percent === null ? 0 : Math.min(100, percent);
   $('budgetMonthLabel').textContent = monthLabel;
-  $('monthlyExpenseTotal').textContent = formatRupees(spend.monthlyPaise);
-  $('monthlyBudgetTotal').textContent = budget === null ? 'Not set' : formatRupees(budget);
-  $('monthlyBudgetRemaining').textContent = budget === null
-    ? '—'
-    : (spend.overBudget ? `-${formatRupees(spend.overBudgetPaise)}` : formatRupees(spend.remainingPaise));
-  $('costPerDayValue').textContent = formatRupees(spend.costPerDayPaise);
-  $('monthForecastValue').textContent = formatRupees(spend.forecastPaise);
+  showAmount('monthlyExpenseTotal', spend.monthlyPaise, formatRupees);
+  showAmount('monthlyBudgetTotal', budget, formatRupees, 'Not set');
+  showAmount('monthlyBudgetRemaining', budget === null ? null : (spend.overBudget ? -spend.overBudgetPaise : spend.remainingPaise), formatSignedRupees, '—');
+  showAmount('costPerDayValue', spend.costPerDayPaise, formatRupees);
+  showAmount('monthForecastValue', spend.forecastPaise, formatRupees);
   $('monthlyBudgetCaption').textContent = budget === null
     ? 'Tap Set budget so your Money jar and alerts work.'
     : (spend.overBudget
       ? `${formatRupees(spend.monthlyPaise)} spent · ${formatRupees(spend.overBudgetPaise)} over budget`
       : `${formatRupees(spend.monthlyPaise)} spent of ${formatRupees(budget)} this month`);
-  $('budgetMeterPercent').textContent = percent === null ? '—' : `${percent}%`;
+  showAmount('budgetMeterPercent', percent, value => `${Math.round(value)}%`, '—');
   const circumference = 2 * Math.PI * 42;
   const meterEl = $('budgetMeterProgress');
   meterEl.setAttribute('stroke-dasharray', String(circumference));

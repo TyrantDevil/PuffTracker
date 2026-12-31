@@ -1185,4 +1185,13 @@ assert.match(animationsJs, /\(originEl\?\.closest\?\.\('dialog\[open\]'\) \?\? d
 assert.match(uiJs, /screenId === 'trends'\) \{\s*riseChart\(\$\('chart7'\)\);/);
 assert.equal((uiJs.match(/riseChart\(/g) ?? []).length, 1, '[3] it rises only as the screen opens');
 
+// v1.9.13 [4] The amounts under Monthly Budget count to their new values, while Spend is open.
+const showAmountFn = uiJs.match(/function showAmount\([\s\S]*?\n\}/)?.[0] ?? '';
+assert.match(showAmountFn, /if \(from === value\) return;/, '[4] a refresh never cuts a count short');
+assert.match(showAmountFn, /\$\('screenSpend'\)\.hidden \? value/, '[4] nothing counts while Spend is closed');
+for (const id of ['monthlyExpenseTotal', 'monthlyBudgetTotal', 'monthlyBudgetRemaining', 'costPerDayValue', 'monthForecastValue', 'budgetMeterPercent']) {
+  assert.match(uiJs, new RegExp(`showAmount\\('${id}',`));
+  assert.doesNotMatch(uiJs, new RegExp(`\\$\\('${id}'\\)\\.textContent = `), `[4] ${id} is only written in one place`);
+}
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
