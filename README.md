@@ -10,7 +10,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - **Daily puff limit ring** with color-coded progress (mint under limit, gold approaching, coral at/over), **animated interior smoke** filled to `puffs ÷ limit` (with dark radial scrim so numbers stay crisp, paused automatically off-screen/hidden/other tabs, static under `prefers-reduced-motion`), remaining/limit/progress metrics, a single **Set daily limit** prompt under the ring when unset, and a non-repeating emoji + smoke burst inside the ring on every log.
 - One-tap **Record puff** (plus quick Record in the bottom dock), calm non-live **`Last puff X ago`** caption below Record when idle, **instant Undo** (no confirmation dialog; removes only the newest single puff and pops a motivating non-repeating emoji in the ring with no smoke burst and an `aria-live` announcement), and optional mood/trigger tags and notes on entries.
 - **Step-down quit plan** (linear daily target to your quit date, pause or adjust anytime).
-- **Full-screen Craving SOS**: auto-starts a 60-second guided breathing reset on open (4-3-2-1 countdown, progress bar, Pause/Resume, and **I'm okay now** exit).
+- **Full-screen Craving SOS**: auto-starts a 60-second guided breathing reset on open (4-3-2-1 countdown, progress bar, Pause/Resume, and **I'm okay now** exit). A finished session ends with a bloom and confetti.
 - **Rough-guess nicotine estimate** (`NICOTINE TODAY`) hidden cleanly when unconfigured, with a single **Rough guess** pill.
 - Lifetime, current pod (`💨`), pods used, time since last puff, and a Saved jar teaser.
 
@@ -20,6 +20,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - **15-week Activity heat map** with single delegated tap-for-hourly-breakdown handler, today outline, and mint/gold/coral limit colors (4 mint shades when unset).
 - **24-hour peak clock** and **Triggers** card (top 4 mood tags `%`).
 - Days before your first recorded entry display **`no data`** instead of zero.
+- The main chart rises each time you open Trends.
 - **Streaks & Milestones:** a new badge pops up over the Today ring, flies to Trends and lights up there. The first time you open the app after a day within your limit, a flame counts your streak up.
 
 ### Spend (`💰 Spent & Saved`)
@@ -27,7 +28,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - **Money jar** (3D beveled coins showing **remaining** monthly budget; turns coral when over budget) and **Saved jar** (finished days under usual daily puffs × cost per puff, never below zero). When you open Spend, both move from the amounts you last saw to the current ones.
 - In-app alerts at **50%, 80%, and 100%**, cost per day, month-end forecast, and calm tap-row editable expenses (whole rupees drop `.00`, delete moved inside Edit dialog).
 - **Editable pod costs in Expenses & monthly breakdown:** replacement pod costs (`podPurchases`) update the single `podPurchases` record directly (never double-counts) and **Remove cost** deletes only the cost while keeping the pod in **Pod History**.
-- **2026 spending:** months with spending appear first; zero-spend months collapse behind a **Show all months** toggle. Monthly average counts only months since your first expense.
+- **2026 spending:** months with spending appear first; zero-spend months collapse behind a **Show all months** toggle. Monthly average counts only months since your first expense. The bars fill in when you scroll to them.
 - **Your year / month story card:** opens a full-screen 5-card story (`Your YYYY` from 25 Dec–7 Jan, `Your Month` the rest of the year) with count-up numbers, growing bars, tap left/right, hold-to-pause, and empty-card skipping (no auto-play under `prefers-reduced-motion`).
 
 ### History & Backup (`📦 Pod Management`, `📝 Puff Entries`, `🔄 Pod History`, `💾 Backup & Restore`)
@@ -45,6 +46,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - **Coin & Breath logo & launch screen:** Vector header/favicon emblem (`assets/icon.svg`), opaque RGB PNG icons (`icon-180.png`, `icon-192.png`, `icon-512.png`), and a `1284×2778` `apple-touch-startup-image` launch screen (`assets/splash-13-pro-max.png`) for iPhone 13 Pro Max (`428×926 @3x`).
 - **Readable dark plum UI:** Minimum `11px` text (including SVG charts), `--muted-2: #9388B8`, 3-tier corner radii (`10px`, `16px`, `22px`, plus pills `99px` and circles `50%`), clean single-status header with optically centered title, frosted safe-area status-bar strip behind the clock and battery, and unified friendly dates (`Today`, `Yesterday`, `21 Dec`, lowercase `am/pm`).
 - **No accidental zoom:** All inputs and selects are at least `16px`, viewport blocks pinch/double-tap zoom (`maximum-scale=1,user-scalable=no`, `touch-action: pan-x pan-y`), and `gesturestart` is cancelled.
+- **Errors where you can read them:** a wrong field shakes and shows the reason under it, inside the open window.
 - **Safe-area, keyboard-aware dialogs:** Every dialog respects `100dvh` minus top/bottom safe areas, **Settings** is grouped into compact collapsible sections (**Daily target & feel**, **Pod cost & budget**, **Nicotine estimate**, **Home Screen widget sync**), and **Cancel / Save** stay pinned above the software keyboard via `visualViewport`.
 - **Native real-tap haptics & click sound:** Transparent `<label>` + hidden `<input type="checkbox" switch>` overlays trigger real iOS Taptic feedback without double-firing. Synthesizes a `DynamicsCompressorNode`-protected speaker-tuned click near full scale with a short 2–3 kHz layer, plus an optional **Play on silent** toggle (`navigator.audioSession.type = 'playback'`, which may pause playing music). Full `prefers-reduced-motion` support throughout.
 
