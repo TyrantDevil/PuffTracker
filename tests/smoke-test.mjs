@@ -1203,4 +1203,15 @@ motion.unfoldList({ animate() { throw new Error('must not animate'); }, get offs
 delete globalThis.window;
 assert.equal(listDraws, 1, '[5] the list is simply redrawn under reduced motion');
 
+// v1.9.13 [6] Settings sections open and close smoothly, and still open directly when a button leads to one.
+assert.match(appJs, /event\.preventDefault\(\);\s*toggleSection\(summary\.parentElement\);/);
+assert.match(appJs, /querySelectorAll\('\.settings-section'\)\.forEach\(settleSection\);\s*\$\('settingsSectionDaily'\)\.open = /, '[6] an unfinished move never closes a section that was just opened');
+globalThis.window = { matchMedia: () => ({ matches: true }) };
+const plainSection = { open: false, querySelector: () => ({ animate() { throw new Error('must not animate'); } }) };
+motion.toggleSection(plainSection);
+assert.equal(plainSection.open, true, '[6] a section opens at once under reduced motion');
+motion.toggleSection(plainSection);
+assert.equal(plainSection.open, false);
+delete globalThis.window;
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

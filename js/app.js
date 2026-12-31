@@ -23,7 +23,7 @@ import { getEffectiveDailyLimit, getSosStepState, getStoryPeriod, buildStoryCard
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
   animateScreenEnter, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
-  showFieldError, clearFieldErrors, finishBreathing
+  showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection
 } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
@@ -85,7 +85,10 @@ function showFormError(message, wrongField = null) {
     .map(([, id]) => $(id))
     .find(input => !input.disabled && !input.closest('[hidden]')) ?? null;
   const section = field?.closest('details');
-  if (section) section.open = true;
+  if (section) {
+    settleSection(section);
+    section.open = true;
+  }
   const place = field ?? form.querySelector('.dialog-actions');
   if (!place.classList.contains('has-error')) clearFieldErrors(form, false);
   showFieldError(place, message);
@@ -374,6 +377,7 @@ function syncSettingsForm() {
 
 function openSettings({ focusLimit = false, focusUsual = false, openSync = false } = {}) {
   syncSettingsForm();
+  document.querySelectorAll('.settings-section').forEach(settleSection);
   $('settingsSectionDaily').open = focusLimit || (!focusUsual && !openSync);
   $('settingsSectionPodBudget').open = focusUsual;
   $('settingsSectionNicotine').open = false;
@@ -556,6 +560,12 @@ function bindEvents() {
   });
 
   $('settingsButton').addEventListener('click', () => openSettings());
+  document.querySelectorAll('.settings-section-summary').forEach(summary => {
+    summary.addEventListener('click', event => {
+      event.preventDefault();
+      toggleSection(summary.parentElement);
+    });
+  });
   $('limitChipButton').addEventListener('click', openLimitSettings);
   $('ringStatusButton').addEventListener('click', openLimitSettings);
   $('budgetSettingsButton').addEventListener('click', () => {

@@ -1157,3 +1157,36 @@ export function unfoldList(list, rowAttr, footerClass, redraw) {
     removeAfter(row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 100, easing: 'ease-out', fill: 'forwards' }), [row], 300);
   }
 }
+
+// Opens or closes a <details> section at a readable pace. A tap halfway turns it around from where it is.
+export function toggleSection(section) {
+  const body = section.querySelector('.settings-section-body');
+  if (!canAnimate(body)) {
+    section.open = !section.open;
+    return;
+  }
+  const opening = !section.open || section.classList.contains('is-closing');
+  const from = section.open ? body.offsetHeight : 0;
+  settleSection(section);
+  section.open = true;
+  const full = body.offsetHeight;
+  section.classList.toggle('is-closing', !opening);
+  body.classList.add('is-unfolding');
+  const folded = { height: '0px', paddingBottom: '0px', opacity: 0 };
+  const start = from ? { height: `${from}px`, opacity: 1 } : folded;
+  const move = body.animate([start, opening ? { height: `${full}px`, opacity: 1 } : folded], {
+    duration: opening ? 340 : 260, easing: opening ? SETTLE : 'cubic-bezier(0.4, 0, 0.3, 1)', fill: 'forwards'
+  });
+  move.onfinish = () => {
+    if (!opening) section.open = false;
+    settleSection(section);
+  };
+}
+
+// Ends any movement at once, for when the window closes or a section is opened directly.
+export function settleSection(section) {
+  const body = section.querySelector('.settings-section-body');
+  section.classList.remove('is-closing');
+  body.classList.remove('is-unfolding');
+  body.getAnimations?.().forEach(animation => animation.cancel());
+}
