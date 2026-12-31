@@ -1214,4 +1214,13 @@ motion.toggleSection(plainSection);
 assert.equal(plainSection.open, false);
 delete globalThis.window;
 
+// v1.9.13 [7] Cards ease in and out, filled in before they arrive and left as they were while they leave.
+for (const card of ['importWelcome', 'backupReminder', 'quitPlanCard', 'nicotineGuessCard', 'budgetAlertBanner', 'updateNotice']) {
+  assert.doesNotMatch(uiJs + appJs, new RegExp(`\\$\\('${card}'\\)\\.hidden = `), `[7] ${card} goes through showCard`);
+}
+assert.match(uiJs, /if \(card\.hidden !== visible\) return;/, '[7] a refresh changes nothing');
+assert.match(uiJs, /if \(previousNumbers === null \|\| !card\.parentElement\.offsetHeight\) card\.hidden = !visible;/, '[7] nothing moves as the app opens, or on a screen that is closed');
+assert.ok(renderAppFn.lastIndexOf('showCard(') < renderAppFn.indexOf('previousNumbers = {') && renderAppFn.indexOf('renderBackupReminder(') < renderAppFn.indexOf('previousNumbers = {'), '[7] every card is drawn before the first drawing counts as done');
+assert.match(uiJs, /if \(stale\) \{\s*\$\('backupReminderText'\)[\s\S]*?\}\s*showCard\(reminder, stale\);/, '[7] the reminder keeps its words while it leaves');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

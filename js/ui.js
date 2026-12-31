@@ -23,7 +23,7 @@ import {
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
   glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
-  riseChart, riseRows, unfoldList
+  riseChart, riseRows, unfoldList, cardArrives, cardLeaves
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
@@ -842,7 +842,6 @@ function renderBudget(state, spend, monthLabel) {
   let newlyTriggeredLevels = [];
   if (budget && percent !== null && percent >= 50) {
     const activeThreshold = percent >= 100 ? 100 : (percent >= 80 ? 80 : 50);
-    alertBanner.hidden = false;
     alertBanner.classList.toggle('is-danger', activeThreshold >= 100);
     $('budgetAlertTitle').textContent = activeThreshold >= 100
       ? 'Monthly budget reached!'
@@ -850,13 +849,14 @@ function renderBudget(state, spend, monthLabel) {
     $('budgetAlertText').textContent = activeThreshold >= 100
       ? `You've spent ${formatRupees(spend.monthlyPaise)} of ${formatRupees(budget)} (${percent}%). Forecast: ${formatRupees(spend.forecastPaise)}.`
       : `Forecast by month-end: ${formatRupees(spend.forecastPaise)} (${formatRupees(spend.costPerDayPaise)}/day).`;
+    showCard(alertBanner, true);
     const alertedSameMonth = state.meta?.budgetAlertedMonth === spend.monthKey;
     const prevLevels = new Set(alertedSameMonth ? (state.meta?.budgetAlertedLevels ?? []) : []);
     for (const lv of [50, 80, 100]) {
       if (percent >= lv && !prevLevels.has(lv)) newlyTriggeredLevels.push(lv);
     }
   } else {
-    alertBanner.hidden = true;
+    showCard(alertBanner, false);
   }
 
   const rows = getMonthExpenses(state, spend.monthKey);
@@ -1150,16 +1150,23 @@ function renderStreaksAndBadges(state) {
   return newlyUnlocked;
 }
 
+// Shows or hides a card. It eases in or out only if its screen is open and has been drawn before.
+export function showCard(card, visible) {
+  if (card.hidden !== visible) return;
+  if (previousNumbers === null || !card.parentElement.offsetHeight) card.hidden = !visible;
+  else if (visible) cardArrives(card);
+  else cardLeaves(card);
+}
+
 function renderQuitPlan(state) {
   const plan = getQuitPlanProgress(state);
   const card = $('quitPlanCard');
   const quickLabel = $('quitPlanQuickLabel');
   if (!plan.configured) {
-    card.hidden = true;
+    showCard(card, false);
     quickLabel.textContent = 'Step-down plan';
     return;
   }
-  card.hidden = false;
   quickLabel.textContent = plan.paused ? 'Plan paused' : `Plan: ${plan.todayTarget}/day`;
   $('quitPlanTitle').textContent = plan.reachedQuitDate
     ? 'Quit date reached 🎉'
@@ -1170,26 +1177,29 @@ function renderQuitPlan(state) {
   $('quitPlanProgressFill').style.width = `${Math.max(4, plan.percentElapsed)}%`;
   $('quitPlanCaption').textContent = `${formatShortDate(plan.startDate)} (${plan.startDailyPuffs}/d) → ${formatShortDate(plan.quitDate)} (0/d)`;
   $('pauseQuitPlanButton').textContent = plan.paused ? 'Resume' : 'Pause';
+  showCard(card, true);
 }
 
 function renderNicotineCard(state, todayCount) {
   const estimate = getNicotineEstimate(state, todayCount);
   const card = $('nicotineGuessCard');
-  if (!estimate) { card.hidden = true; return; }
-  card.hidden = false;
+  if (!estimate) { showCard(card, false); return; }
   const copy = formatNicotineCardCopy(estimate);
   $('nicotineTodayValue').textContent = copy.value;
   $('nicotineMetaText').textContent = copy.detail;
+  showCard(card, true);
 }
 
 function renderBackupReminder(state) {
   const reminder = $('backupReminder');
   const last = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt) : null;
   const stale = !last || (Date.now() - last.getTime()) > 7 * 24 * 60 * 60 * 1000;
-  reminder.hidden = !stale;
-  $('backupReminderText').textContent = !last
-    ? 'Export a first backup to keep a copy outside this device.'
-    : `Your last backup was ${formatShortDate(last)}. Export a fresh copy.`;
+  if (stale) {
+    $('backupReminderText').textContent = !last
+      ? 'Export a first backup to keep a copy outside this device.'
+      : `Your last backup was ${formatShortDate(last)}. Export a fresh copy.`;
+  }
+  showCard(reminder, stale);
   $('lastBackupLabel').textContent = last ? formatRelativeBackupTime(last) : 'Not backed up yet';
 }
 
@@ -1409,7 +1419,10 @@ export function renderApp(state) {
   const savedJarPaise = renderJars(state, monthLabel);
   const yearlyPaise = renderYearlySpend(state);
   renderStoryTeaser(state);
+  renderBackupReminder(state);
+  showCard($('importWelcome'), !(state.meta.importFingerprints.length > 0 || state.events.length > 0 || state.legacy.lifetimePuffs > 0));
 
+  // From here on, a change has something to move from.
   previousNumbers = {
     today: counts.today,
     lifetime: counts.lifetime,
@@ -1421,9 +1434,6 @@ export function renderApp(state) {
   if (!isEditingSettings()) syncSettingsInputs(state);
   enhanceHapticControls(document);
   syncHapticOverlays(state.settings.hapticsEnabled !== false);
-  $('backupReminder').hidden = false;
-  renderBackupReminder(state);
-  $('importWelcome').hidden = state.meta.importFingerprints.length > 0 || state.events.length > 0 || state.legacy.lifetimePuffs > 0;
   return { newlyUnlocked, newAlertLevels, monthKey: spend.monthKey };
 }
 

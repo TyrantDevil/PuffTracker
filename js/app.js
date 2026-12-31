@@ -15,7 +15,7 @@ import {
   announceSr, flashActionFeedback,
   setTrendMode, renderDayDetail, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
-  playMoments, holdMoments, releaseMoments, endMoment, catchUpJars
+  playMoments, holdMoments, releaseMoments, endMoment, catchUpJars, showCard
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
@@ -1239,7 +1239,7 @@ async function registerServiceWorker() {
 }
 
 function showUpdateNotice() {
-  if (serviceWorkerRegistration?.waiting) $('updateNotice').hidden = false;
+  if (serviceWorkerRegistration?.waiting) showCard($('updateNotice'), true);
 }
 
 function applyWaitingUpdate() {

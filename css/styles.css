@@ -241,6 +241,7 @@ h1 {
   box-shadow: var(--shadow-soft);
 }
 .notice[hidden] { display: none; }
+.card-ghost { position: absolute; margin: 0; pointer-events: none; }
 .notice-info { border-color: rgba(124, 245, 200, 0.26); }
 .notice-welcome { border-color: rgba(184, 156, 255, 0.36); }
 .notice-update { border-color: rgba(124, 245, 200, 0.44); background: linear-gradient(125deg, #273A50, #2A2147); }

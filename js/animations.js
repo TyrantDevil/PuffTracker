@@ -1190,3 +1190,61 @@ export function settleSection(section) {
   body.classList.remove('is-unfolding');
   body.getAnimations?.().forEach(animation => animation.cancel());
 }
+
+function shownAfter(card) {
+  const cards = [...card.parentElement.children];
+  return cards.slice(cards.indexOf(card) + 1).filter(node => node.offsetHeight && !node.classList.contains('card-ghost'));
+}
+
+// Two cards can come and go together, so these moves add up instead of replacing each other.
+function slideInto(nodes, shift, delay = 0) {
+  if (!shift) return;
+  for (const node of nodes) {
+    node.animate([{ transform: `translateY(${shift}px)` }, { transform: 'translateY(0px)' }], {
+      duration: 400, delay, easing: SETTLE, fill: 'backwards', composite: 'add'
+    });
+  }
+}
+
+// Shows a card. Whatever is below it moves down to make room.
+export function cardArrives(card) {
+  if (!canAnimate(card)) {
+    card.hidden = false;
+    return;
+  }
+  const next = shownAfter(card);
+  const top = next[0]?.offsetTop;
+  card.hidden = false;
+  if (next.length) slideInto(next, top - next[0].offsetTop);
+  card.animate([
+    { opacity: 0, transform: 'translateY(-14px) scale(0.94)' },
+    { opacity: 1, transform: 'translateY(0px) scale(1.012)', offset: 0.7 },
+    { opacity: 1, transform: 'translateY(0px) scale(1)' }
+  ], { duration: 420, delay: 110, easing: POP, fill: 'backwards' });
+}
+
+// Hides a card at once. A lifeless copy fades out while whatever is below moves up.
+export function cardLeaves(card) {
+  if (!canAnimate(card)) {
+    card.hidden = true;
+    return;
+  }
+  const next = shownAfter(card);
+  const top = next[0]?.offsetTop;
+  const ghost = card.cloneNode(true);
+  ghost.classList.add('card-ghost');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.removeAttribute('aria-live');
+  ghost.inert = true;
+  [ghost, ...ghost.querySelectorAll('[id], [for]')].forEach(node => {
+    node.removeAttribute('id');
+    node.removeAttribute('for');
+  });
+  Object.assign(ghost.style, { left: `${card.offsetLeft}px`, top: `${card.offsetTop}px`, width: `${card.offsetWidth}px`, height: `${card.offsetHeight}px` });
+  card.before(ghost);
+  card.hidden = true;
+  if (next.length) slideInto(next, top - next[0].offsetTop, 110);
+  removeAfter(ghost.animate([
+    { opacity: 1, transform: 'translateY(0px) scale(1)' }, { opacity: 0, transform: 'translateY(-10px) scale(0.95)' }
+  ], { duration: 210, easing: 'ease-in', fill: 'forwards' }), [ghost], 500);
+}
