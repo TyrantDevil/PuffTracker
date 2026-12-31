@@ -1194,4 +1194,13 @@ for (const id of ['monthlyExpenseTotal', 'monthlyBudgetTotal', 'monthlyBudgetRem
   assert.doesNotMatch(uiJs, new RegExp(`\\$\\('${id}'\\)\\.textContent = `), `[4] ${id} is only written in one place`);
 }
 
+// v1.9.13 [5] Show all pods unfolds its list, and Show more raises the rows it added.
+assert.match(uiJs, /unfoldList\(container, 'data-pod-row', '\.history-show-more-wrap', \(\) => \{\s*renderPodHistory\(state\);/);
+assert.match(uiJs, /riseRows\(\[\.\.\.allContainer\.children\]\.slice\(shown\)\);/);
+let listDraws = 0;
+globalThis.window = { matchMedia: () => ({ matches: true }) };
+motion.unfoldList({ animate() { throw new Error('must not animate'); }, get offsetHeight() { throw new Error('no layout reads under reduced motion'); } }, 'data-row', '.footer', () => { listDraws += 1; });
+delete globalThis.window;
+assert.equal(listDraws, 1, '[5] the list is simply redrawn under reduced motion');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

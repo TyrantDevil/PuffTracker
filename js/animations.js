@@ -1113,3 +1113,47 @@ export function riseChart(chart) {
     ], { duration: 260, delay: 400 + index * step, easing: SETTLE, fill: 'backwards' });
   });
 }
+
+// Rows that "Show more" added rise in one after another. Those further down are out of sight anyway.
+export function riseRows(rows, wait = 0) {
+  [...rows].slice(0, 12).forEach((row, index) => {
+    if (!canAnimate(row)) return;
+    row.animate([
+      { opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'translateY(0px)' }
+    ], { duration: 340, delay: wait + index * 45, easing: SETTLE, fill: 'backwards' });
+  });
+}
+
+// Redraws a list with more or fewer rows. The list grows or shrinks to its new height, with its button at the end.
+export function unfoldList(list, rowAttr, footerClass, redraw) {
+  if (!canAnimate(list)) {
+    redraw();
+    return;
+  }
+  const rowsOf = () => [...list.querySelectorAll(`[${rowAttr}]`)];
+  const before = list.offsetHeight;
+  const old = rowsOf().map(row => ({ row, id: row.getAttribute(rowAttr), top: row.offsetTop, left: row.offsetLeft, width: row.offsetWidth, height: row.offsetHeight }));
+  redraw();
+  const after = list.offsetHeight;
+  const known = new Set(old.map(({ id }) => id));
+  const kept = new Set(rowsOf().map(row => row.getAttribute(rowAttr)));
+  const pace = { duration: 380, easing: SETTLE };
+
+  list.classList.add('is-unfolding');
+  const resize = list.animate([{ height: `${before}px` }, { height: `${after}px` }], pace);
+  const settle = () => list.classList.remove('is-unfolding');
+  resize.onfinish = settle;
+  window.setTimeout(settle, 600);
+  list.querySelector(footerClass)?.animate([{ transform: `translateY(${before - after}px)` }, { transform: 'translateY(0px)' }], pace);
+  riseRows(rowsOf().filter(row => !known.has(row.getAttribute(rowAttr))), 90);
+  for (const { row, id, top, left, width, height } of old) {
+    if (kept.has(id)) continue;
+    row.removeAttribute(rowAttr);
+    row.classList.add('row-ghost');
+    row.setAttribute('aria-hidden', 'true');
+    row.inert = true;
+    Object.assign(row.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    list.append(row);
+    removeAfter(row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 100, easing: 'ease-out', fill: 'forwards' }), [row], 300);
+  }
+}

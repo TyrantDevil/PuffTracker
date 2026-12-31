@@ -23,7 +23,7 @@ import {
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
   glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
-  riseChart
+  riseChart, riseRows, unfoldList
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
@@ -494,8 +494,10 @@ export function renderAllEventsModal(state, { resetDays = false, preserveScroll 
       moreBtn.id = 'allEventsShowMoreButton';
       moreBtn.addEventListener('click', () => {
         allEventsDayLimit += 14;
+        const shown = allContainer.children.length - 1; // all but the button
         renderAllEventsModal(state, { resetDays: false, preserveScroll: true });
         enhanceHapticControls(allContainer);
+        riseRows([...allContainer.children].slice(shown));
       });
       const wrap = element('div', 'history-show-more-wrap');
       wrap.append(moreBtn);
@@ -628,8 +630,10 @@ function fillPodHistory(container, state, rows) {
     toggle.id = 'podHistoryShowMoreBtn';
     toggle.addEventListener('click', () => {
       showAllPods = !showAllPods;
-      renderPodHistory(state);
-      enhanceHapticControls(container);
+      unfoldList(container, 'data-pod-row', '.history-show-more-wrap', () => {
+        renderPodHistory(state);
+        enhanceHapticControls(container);
+      });
     });
     wrap.append(toggle);
     container.append(wrap);
