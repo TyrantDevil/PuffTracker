@@ -294,7 +294,8 @@ export function launchConfetti(originEl = null) {
   const layer = document.createElement('div');
   layer.className = 'confetti-layer';
   layer.setAttribute('aria-hidden', 'true');
-  document.body.append(layer);
+  // An open window covers the page, so confetti from inside it has to fall inside it.
+  (originEl?.closest?.('dialog[open]') ?? document.body).append(layer);
 
   const colors = ['#7CF5C8', '#FFC857', '#FF7A7A', '#B89CFF', '#5DB9FF'];
   const pieces = 30;
@@ -387,7 +388,7 @@ export function prepareDialogExit(dialog, source = null) {
     ghost.setAttribute('aria-hidden', 'true');
     ghost.inert = true;
     for (const child of dialog.children) {
-      if (!child.classList.contains('dialog-ghost') && !child.classList.contains('dialog-ghost-backdrop')) ghost.append(child.cloneNode(true));
+      if (!child.matches('.dialog-ghost, .dialog-ghost-backdrop, .confetti-layer')) ghost.append(child.cloneNode(true));
     }
     const selects = dialog.querySelectorAll('select');
     ghost.querySelectorAll('select').forEach((select, index) => { select.value = selects[index].value; });
@@ -1057,4 +1058,41 @@ export function clearFieldErrors(root, fold = true) {
       { height: '0px', paddingTop: '0px', opacity: 0 }
     ], { duration: 200, easing: 'ease-out', fill: 'forwards' }), [note], 400);
   });
+}
+
+// The end of a breathing session: the circle blooms, the tick pops in and confetti falls in front.
+export function finishBreathing(circle, tick) {
+  if (!canAnimate(circle)) return;
+  const halo = circle.parentElement;
+  const glow = build('i', 'finish-glow');
+  halo.prepend(glow);
+  removeAfter(glow.animate([
+    { opacity: 0, transform: 'scale(0.5)' },
+    { opacity: 1, transform: 'scale(1.15)', offset: 0.35 },
+    { opacity: 0, transform: 'scale(1.5)' }
+  ], { duration: 1500, easing: 'ease-out', fill: 'both' }), [glow], 1900);
+  for (let i = 0; i < 2; i += 1) {
+    const ripple = build('i', 'breath-ripple');
+    halo.prepend(ripple);
+    removeAfter(ripple.animate([
+      { opacity: 0, transform: 'scale(0.9)' },
+      { opacity: 0.8, transform: 'scale(1.15)', offset: 0.15 },
+      { opacity: 0, transform: 'scale(2.2)' }
+    ], { duration: 1500, delay: 120 + i * 320, easing: 'cubic-bezier(0.2, 0.5, 0.4, 1)', fill: 'both' }), [ripple], 2300);
+  }
+  circle.animate([
+    { transform: getComputedStyle(circle).transform },
+    { transform: 'scale(1.26)', offset: 0.34 },
+    { transform: 'scale(0.97)', offset: 0.7 },
+    { transform: 'scale(1)' }
+  ], { duration: 820, easing: POP });
+  tick.animate([
+    { opacity: 0, transform: 'scale(0.2) rotate(-30deg)' },
+    { opacity: 1, transform: 'scale(1.35) rotate(8deg)', offset: 0.55 },
+    { opacity: 1, transform: 'scale(0.94) rotate(-2deg)', offset: 0.78 },
+    { opacity: 1, transform: 'scale(1) rotate(0deg)' }
+  ], { duration: 620, delay: 90, easing: POP, fill: 'backwards' });
+  window.setTimeout(() => {
+    if (circle.closest('dialog[open]')) launchConfetti(circle);
+  }, 230);
 }

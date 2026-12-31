@@ -22,8 +22,8 @@ import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInp
 import { getEffectiveDailyLimit, getSosStepState, getStoryPeriod, buildStoryCards } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
-  animateScreenEnter, squishButton, quickShake, launchConfetti, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
-  showFieldError, clearFieldErrors
+  animateScreenEnter, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
+  showFieldError, clearFieldErrors, finishBreathing
 } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
@@ -429,7 +429,7 @@ function startSosTimer() {
     if (sosSecondsLeft <= 0) {
       sosSecondsLeft = 0;
       stopSosTimer();
-      launchConfetti($('sosCircle'));
+      finishBreathing($('sosCircle'), $('sosSeconds'));
       return;
     }
     updateSosUI();

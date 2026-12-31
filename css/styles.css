@@ -1807,6 +1807,14 @@ select.form-input::picker-icon { display: none; }
   background: radial-gradient(circle, transparent 56%, rgba(124, 245, 200, 0.16) 100%);
   opacity: 0;
 }
+.finish-glow {
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(174, 255, 226, 0.55) 0%, rgba(124, 245, 200, 0.2) 45%, transparent 70%);
+}
 .sos-circle {
   position: relative;
   z-index: 1;

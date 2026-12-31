@@ -1176,4 +1176,9 @@ assert.equal(fieldFor('expenseForm', 'Choose a valid expense date.'), 'expenseDa
 assert.match(appJs, /addEventListener\('invalid',[\s\S]*?\}, true\);/, '[1] what the browser itself finds wrong is shown the same way');
 assert.match(appJs, /addEventListener\('close', \(\) => \{\s*clearFieldErrors\(dialog, false\);/, '[1] a window never opens with an old error');
 
+// v1.9.13 [2] A finished breathing session blooms, with the confetti in front of its window.
+assert.match(appJs, /stopSosTimer\(\);\s*finishBreathing\(\$\('sosCircle'\), \$\('sosSeconds'\)\);/);
+const animationsJs = readFileSync(new URL('../js/animations.js', import.meta.url), 'utf8');
+assert.match(animationsJs, /\(originEl\?\.closest\?\.\('dialog\[open\]'\) \?\? document\.body\)\.append\(layer\)/, '[2] confetti falls inside the window it starts from');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
