@@ -1153,4 +1153,8 @@ assert.match(css, /\.launch-screen\s*\{[^}]*pointer-events:\s*none;[^}]*animatio
 assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*\.launch-screen \{ display: none; \}/);
 assert.equal((appJs.match(/^\s*leaveLaunchScreen\(\);/gm) ?? []).length, 2, 'it leaves once the app is drawn, and if starting fails');
 
+// v1.9.13 iPhones draw the infinity emoji as a square of its own, so the Lifetime icon is drawn in the page.
+assert.match(html, /<span class="stat-icon icon-mint" aria-hidden="true"><svg [^>]*><path [^>]*\/><\/svg><\/span><span class="stat-label">LIFETIME</, 'the Lifetime icon must be drawn, not an emoji');
+assert.match(css, /\.stat-icon svg \{[^}]*stroke: currentColor/, 'the Lifetime icon takes the colour of its tile');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

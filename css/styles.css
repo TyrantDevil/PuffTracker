@@ -658,6 +658,7 @@ h1 {
 }
 .stat-heading { display: flex; align-items: center; gap: 8px; }
 .stat-icon { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 10px; font-weight: 850; font-size: 14px; line-height: 1; border: 1px solid rgba(255, 255, 255, 0.1); }
+.stat-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round; }
 .icon-mint { color: var(--mint); background: rgba(124, 245, 200, 0.15); }
 .icon-gold { color: var(--gold); background: rgba(255, 200, 87, 0.16); }
 .icon-violet { color: var(--violet); background: rgba(36, 24, 64, 0.72); }
