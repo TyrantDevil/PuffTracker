@@ -550,7 +550,7 @@ export function popHeatmap(cells, weeks) {
 
 // Holds each target's bars back until it scrolls into view, then plays its effect once.
 // Returns a function that cancels whatever has not played yet.
-export function revealOnScroll(effects) {
+export function revealOnScroll(effects, share = 0.35) {
   if (prefersReducedMotion() || typeof IntersectionObserver !== 'function') return () => {};
   const observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
@@ -559,7 +559,7 @@ export function revealOnScroll(effects) {
       entry.target.classList.remove('awaits-reveal');
       effects.get(entry.target)?.(entry.target);
     }
-  }, { threshold: 0.35, rootMargin: ABOVE_TAB_BAR });
+  }, { threshold: share, rootMargin: ABOVE_TAB_BAR });
   for (const target of effects.keys()) {
     target.classList.add('awaits-reveal');
     observer.observe(target);

@@ -1223,4 +1223,8 @@ assert.match(uiJs, /if \(previousNumbers === null \|\| !card\.parentElement\.off
 assert.ok(renderAppFn.lastIndexOf('showCard(') < renderAppFn.indexOf('previousNumbers = {') && renderAppFn.indexOf('renderBackupReminder(') < renderAppFn.indexOf('previousNumbers = {'), '[7] every card is drawn before the first drawing counts as done');
 assert.match(uiJs, /if \(stale\) \{\s*\$\('backupReminderText'\)[\s\S]*?\}\s*showCard\(reminder, stale\);/, '[7] the reminder keeps its words while it leaves');
 
+// v1.9.13 [8] The year's bars fill in when you scroll to them, once each time you open Spend.
+assert.match(uiJs, /screenId === 'spend'\) \{\s*cancelReveals = revealOnScroll\(new Map\(\[\[\$\('chartYearSpend'\), sweepHorizontalBars\]\]\), 0\.6\);/);
+assert.match(css, /\.awaits-reveal \.hbar-fill,[^{]*\{ opacity: 0; \}/, '[8] the bars stay empty until then');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

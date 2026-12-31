@@ -238,6 +238,8 @@ export function playScreenIntro(screenId) {
   cancelReveals = () => {};
   if (screenId === 'history') {
     growFromLeft($('podHistoryList').querySelectorAll('.history-bar-fill'));
+  } else if (screenId === 'spend') {
+    cancelReveals = revealOnScroll(new Map([[$('chartYearSpend'), sweepHorizontalBars]]), 0.6);
   } else if (screenId === 'trends') {
     riseChart($('chart7'));
     popHeatmap($('heatmapGrid').querySelectorAll('.heatmap-cell'), HEATMAP_WEEKS);
