@@ -1181,4 +1181,8 @@ assert.match(appJs, /stopSosTimer\(\);\s*finishBreathing\(\$\('sosCircle'\), \$\
 const animationsJs = readFileSync(new URL('../js/animations.js', import.meta.url), 'utf8');
 assert.match(animationsJs, /\(originEl\?\.closest\?\.\('dialog\[open\]'\) \?\? document\.body\)\.append\(layer\)/, '[2] confetti falls inside the window it starts from');
 
+// v1.9.13 [3] The main chart rises each time Trends opens, and never on a refresh.
+assert.match(uiJs, /screenId === 'trends'\) \{\s*riseChart\(\$\('chart7'\)\);/);
+assert.equal((uiJs.match(/riseChart\(/g) ?? []).length, 1, '[3] it rises only as the screen opens');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

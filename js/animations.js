@@ -859,7 +859,7 @@ export function animateRowRemoval(list, before, keyOf) {
 }
 
 // Chart bars rise one after another once their window has opened.
-export function raiseBars(bars) {
+export function raiseBars(bars, step = 26) {
   [...bars].forEach((bar, index) => {
     if (!canAnimate(bar)) return;
     bar.style.transformBox = 'fill-box';
@@ -868,7 +868,7 @@ export function raiseBars(bars) {
       { transform: 'scaleY(0)' },
       { transform: 'scaleY(1.08)', offset: 0.7 },
       { transform: 'scaleY(1)' }
-    ], { duration: 420, delay: 190 + index * 26, easing: POP, fill: 'backwards' });
+    ], { duration: 420, delay: 190 + index * step, easing: POP, fill: 'backwards' });
   });
 }
 
@@ -1095,4 +1095,21 @@ export function finishBreathing(circle, tick) {
   window.setTimeout(() => {
     if (circle.closest('dialog[open]')) launchConfetti(circle);
   }, 230);
+}
+
+// The main chart on Trends rises when the screen opens. Longer ranges have more bars, not a longer wait.
+export function riseChart(chart) {
+  if (chart.querySelector('.hbar-fill')) {
+    sweepHorizontalBars(chart);
+    return;
+  }
+  const bars = chart.querySelectorAll('rect');
+  const step = Math.min(26, 260 / Math.max(1, bars.length));
+  raiseBars(bars, step);
+  chart.querySelectorAll('.chart-value').forEach((label, index) => {
+    if (!canAnimate(label)) return;
+    label.animate([
+      { opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0px)' }
+    ], { duration: 260, delay: 400 + index * step, easing: SETTLE, fill: 'backwards' });
+  });
 }

@@ -22,7 +22,8 @@ import {
   animateNewRows, launchConfetti, spinUndoGlyph, animateToastPop, runToastCountdown, flipText, moveLiquid,
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
-  glideTo, captureRows, animateRowRemoval, raiseBars, slideStory
+  glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
+  riseChart
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 
@@ -237,6 +238,7 @@ export function playScreenIntro(screenId) {
   if (screenId === 'history') {
     growFromLeft($('podHistoryList').querySelectorAll('.history-bar-fill'));
   } else if (screenId === 'trends') {
+    riseChart($('chart7'));
     popHeatmap($('heatmapGrid').querySelectorAll('.heatmap-cell'), HEATMAP_WEEKS);
     cancelReveals = revealOnScroll(new Map([
       [$('peakHours'), node => growClockBars(node.querySelectorAll('line'))],
