@@ -13,7 +13,7 @@ import {
   openEditPodDialog, openEditLegacyPodDialog, resetExpenseFormForAdd,
   syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
   announceSr, flashActionFeedback,
-  setTrendMode, renderDayDetail, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
+  setTrendMode, showDay, getShownDay, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
   playMoments, holdMoments, releaseMoments, endMoment, catchUpJars, showCard,
   stepPast, showBudgetMonth
@@ -1024,17 +1024,18 @@ function bindEvents() {
   });
 
   // The window grows out of the bar or circle that was tapped.
-  const openDayDetail = (dateKey, sourceSelector) => {
+  // After a few steps to other days, it shrinks into the one it shows, if that is on the chart too.
+  const openDayDetail = (dateKey, sourceFor) => {
     if (!currentState || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
-    renderDayDetail(currentState, dateKey);
-    showDialog($('dayDetailDialog'), () => document.querySelector(sourceSelector));
+    showDay(dateKey);
+    showDialog($('dayDetailDialog'), () => document.querySelector(sourceFor(getShownDay())));
     playDayDetailIntro();
     enhanceHapticControls($('dayDetailDialog'));
     triggerHaptic('light', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn() });
   };
   const handleBarTap = event => {
     const dateKey = event.target.closest?.('[data-day-date]')?.dataset.dayDate;
-    if (dateKey) openDayDetail(dateKey, `#chart7 [data-day-date="${dateKey}"]`);
+    if (dateKey) openDayDetail(dateKey, day => `#chart7 [data-day-date="${day}"]`);
   };
   $('chart7').addEventListener('click', handleBarTap);
   $('chart7').addEventListener('keydown', event => {
@@ -1047,7 +1048,7 @@ function bindEvents() {
   // Single delegated handler for all 105 heat-map cells (no per-cell haptic overlays).
   $('heatmapGrid').addEventListener('click', event => {
     const dateKey = event.target.closest?.('[data-heatmap-date]')?.dataset.heatmapDate;
-    if (dateKey) openDayDetail(dateKey, `#heatmapGrid [data-heatmap-date="${dateKey}"]`);
+    if (dateKey) openDayDetail(dateKey, day => `#heatmapGrid [data-heatmap-date="${day}"]`);
   });
 
   const parseGroupIds = raw => {

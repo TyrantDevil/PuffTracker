@@ -1127,9 +1127,9 @@ assert.match(uiJs, /redrawRows\(container, animate && !newIds\.size,/, '[5] entr
 assert.match(uiJs, /redrawRows\(container, previousExpenseIds !== null && !\$\('screenSpend'\)\.hidden,/, '[5] expenses move only while Spend is open');
 
 // v1.9.11 [6] The day breakdown grows out of the bar or circle you tapped.
-assert.match(appJs, /showDialog\(\$\('dayDetailDialog'\), \(\) => document\.querySelector\(sourceSelector\)\);\s*playDayDetailIntro\(\);/);
-assert.match(appJs, /#chart7 \[data-day-date="\$\{dateKey\}"\]/);
-assert.match(appJs, /#heatmapGrid \[data-heatmap-date="\$\{dateKey\}"\]/);
+assert.match(appJs, /showDialog\(\$\('dayDetailDialog'\), \(\) => document\.querySelector\(sourceFor\(getShownDay\(\)\)\)\);\s*playDayDetailIntro\(\);/);
+assert.match(appJs, /#chart7 \[data-day-date="\$\{day\}"\]/);
+assert.match(appJs, /#heatmapGrid \[data-heatmap-date="\$\{day\}"\]/);
 
 // v1.9.11 [7] Words fade when the breathing step changes, and ripples spread only as you breathe out.
 const sosFn = appJs.match(/function updateSosUI\(\) \{[\s\S]*?\n\}/)?.[0] ?? '';
@@ -1280,5 +1280,10 @@ const patternsPast = createDefaultState();
 patternsPast.events = ['2026-11-05', '2026-12-31', '2027-01-01'].map((date, index) => ({ id: `pp${index}`, localDate: date, timestamp: `${date}T06:00:00.000Z`, createdAt: `${date}T06:00:00.000Z`, podId: 'pod-initial' }));
 assert.deepEqual([0, 1, 2, 3, 9].map(back => { const { label, events } = periods.getEntriesPeriod(patternsPast, back, newYear); return `${label} ${events.length}`; }),
   ['All time 3', 'January 2027 1', 'December 2026 1', 'November 2026 1', 'November 2026 1']);
+
+// v1.9.14 [3] The day breakdown turns day by day, and the entries window month by month.
+assert.deepEqual([0, 1, 2, 5000].map(back => periods.getDayPeriod(trendPast, back, newYear).date), ['2027-01-01', '2026-12-31', '2026-12-30', '2025-12-30'], '[3] it stops at the first record');
+assert.equal(periods.getDayPeriod(trendPast, 1, newYear).label, 'Thursday');
+assert.match(uiJs, /export function clearAllEventsModal\(\) \{\s*past\.entries = 0;/, '[3] the window opens on all entries');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

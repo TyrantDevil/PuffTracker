@@ -26,7 +26,7 @@ import {
   riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
-import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, monthsSince } from './periods.js';
+import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, getDayPeriod, daysBetween, monthsSince } from './periods.js';
 
 export const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -67,7 +67,7 @@ let cancelReveals = () => {};
 let previousExpenseIds = null;
 const shownAmounts = new Map();
 // How many steps back each part of the app is looking. 0 is the present, and every screen opens there.
-const past = { budget: 0, year: 0, trend: 0, heat: 0, patterns: 0 };
+const past = { budget: 0, year: 0, trend: 0, heat: 0, patterns: 0, entries: 0, day: 0 };
 let turning = 0;
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
@@ -264,6 +264,11 @@ const TURNS = {
     if (!turning) return;
     growClockBars($('peakHours').querySelectorAll('line'));
     growFromLeft($('triggersList').querySelectorAll('.trigger-bar-fill'));
+  },
+  entries: () => turnPage($('allEventsList'), turning, () => renderAllEventsModal(renderedState, { resetDays: true })),
+  day: () => {
+    drawDay();
+    playDayDetailIntro();
   }
 };
 
@@ -283,7 +288,7 @@ export function stepPast(name, step) {
 // A screen always opens on the present, so an old month is never mistaken for this one.
 function returnToPresent() {
   for (const name of Object.keys(TURNS)) {
-    if (!past[name]) continue;
+    if (!past[name] || name === 'entries' || name === 'day') continue; // windows start afresh as they open
     past[name] = 0;
     TURNS[name]();
   }
@@ -549,13 +554,16 @@ export function renderAllEventsModal(state, { resetDays = false, preserveScroll 
   const allContainer = $('allEventsList');
   if (!allContainer) return;
   if (resetDays) allEventsDayLimit = 7;
-  const groups = groupPuffs(state.events, state.pods);
+  const period = getEntriesPeriod(state, past.entries, new Date(), 'All entries');
+  past.entries = period.back;
+  setStepper('entries', period);
+  const groups = groupPuffs(period.events, state.pods);
   const dailyMap = cachedDailyTotalsMap instanceof Map ? cachedDailyTotalsMap : buildDailyTotalsMap(state);
-  $('allEventsTitle').textContent = `All puff entries (${groups.length.toLocaleString()})`;
+  $('allEventsTitle').textContent = `${period.back ? 'Puff entries' : 'All puff entries'} (${groups.length.toLocaleString()})`;
   const prevScroll = preserveScroll && !resetDays ? allContainer.scrollTop : 0;
   redrawRows(allContainer, preserveScroll && !resetDays, puffRowTest(state), () => {
     if (!groups.length) {
-      allContainer.append(element('p', 'muted-copy empty-state', '💨 No timestamped puff entries yet.'));
+      allContainer.append(element('p', 'muted-copy empty-state', period.back ? `💨 No puff entries in ${period.label}.` : '💨 No timestamped puff entries yet.'));
       return;
     }
     const sliced = sliceGroupsByRecentDays(groups, allEventsDayLimit);
@@ -581,6 +589,7 @@ export function renderAllEventsModal(state, { resetDays = false, preserveScroll 
 }
 
 export function clearAllEventsModal() {
+  past.entries = 0;
   const allContainer = $('allEventsList');
   if (allContainer) allContainer.replaceChildren();
 }
@@ -611,7 +620,6 @@ function renderEvents(state) {
   previousGroupCounts = new Map(groups.map(group => [group.id, group.count]));
   previousTopEventIds = new Set(latestThree.flatMap(group => group.eventIds));
 
-  $('allEventsTitle').textContent = `All puff entries (${groups.length.toLocaleString()})`;
   const allDialog = $('allEventsDialog');
   if (allDialog?.open) {
     renderAllEventsModal(state, { resetDays: false, preserveScroll: true });
@@ -1184,9 +1192,24 @@ function renderHeatmap(state) {
   $('heatmapMeta').textContent = !heatmap.hasLimit ? 'Daily puffs' : `${period.back ? 'Current limit' : 'Limit'} ${heatmap.limit}`;
 }
 
-export function renderDayDetail(state, dateKey) {
+// Turns the day breakdown to one day. From there, the arrows go a day at a time.
+export function showDay(dateKey) {
+  past.day = Math.max(0, daysBetween(dateKey, localDateKey()));
+  drawDay();
+}
+
+export const getShownDay = () => getDayPeriod(renderedState, past.day).date;
+
+function drawDay() {
+  const period = getDayPeriod(renderedState, past.day);
+  past.day = period.back;
+  setStepper('day', period);
+  turnLabel($('dayDetailTitle'), formatFriendlyDayLabel(period.date), turning);
+  renderDayDetail(renderedState, period.date);
+}
+
+function renderDayDetail(state, dateKey) {
   const info = getHourlyBreakdown(state, dateKey);
-  $('dayDetailTitle').textContent = formatFriendlyDayLabel(dateKey);
   $('dayDetailSummary').textContent = `${info.totalCount.toLocaleString()} ${info.totalCount === 1 ? 'puff' : 'puffs'} total (${info.eventCount} timestamped${info.legacyCount ? `, ${info.legacyCount} legacy aggregate` : ''}).`;
   renderHourlyChart($('dayHourlyChart'), info.hours);
   $('dayLegacyNote').hidden = info.legacyCount === 0;

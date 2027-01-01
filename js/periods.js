@@ -118,3 +118,13 @@ export function getEntriesPeriod(state, back, now = new Date(), everything = 'Al
   const key = localDateKey(month).slice(0, 7);
   return { back: step, max, label: formatMonthYear(month), events: state.events.filter(event => event.localDate.startsWith(key)) };
 }
+
+// The day breakdown, one day at a time.
+export function getDayPeriod(state, back, now = new Date()) {
+  const today = localDateKey(now);
+  const first = getFirstRecordDate(state);
+  const max = first ? Math.max(0, daysBetween(first, today)) : 0;
+  const step = clamp(back, max);
+  const date = dayAt(now, step);
+  return { back: step, max, date: localDateKey(date), label: date.toLocaleDateString('en-GB', { weekday: 'long' }) };
+}

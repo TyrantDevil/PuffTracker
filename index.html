@@ -589,6 +589,11 @@
         <div><p class="eyebrow"><span aria-hidden="true">📝 </span>FULL HISTORY</p><h2 id="allEventsTitle">All puff entries</h2></div>
         <button class="dialog-close" type="button" data-close="allEventsDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
+      <div class="stepper" data-stepper="entries" role="group" aria-label="Month to show">
+        <button class="stepper-arrow" type="button" data-step="1" aria-label="Earlier month" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+        <button id="entriesStepLabel" class="stepper-label" type="button" data-step="0" title="Back to all entries" disabled>All entries</button>
+        <button class="stepper-arrow" type="button" data-step="-1" aria-label="Later month" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
       <div id="allEventsList" class="fullscreen-events-list"></div>
     </div>
   </dialog>
@@ -856,6 +861,11 @@
         <button class="dialog-close" type="button" data-close="dayDetailDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="dialog-body">
+        <div class="stepper" data-stepper="day" role="group" aria-label="Day to show">
+          <button class="stepper-arrow" type="button" data-step="1" aria-label="Day before" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button id="dayStepLabel" class="stepper-label" type="button" data-step="0" title="Go to today" disabled>Today</button>
+          <button class="stepper-arrow" type="button" data-step="-1" aria-label="Day after" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
         <p id="dayDetailSummary" class="dialog-copy">—</p>
         <div id="dayHourlyChart" class="chart-container chart-container-hourly"></div>
         <p id="dayLegacyNote" class="form-help" hidden>This day includes older imported aggregate totals without individual timestamps.</p>
