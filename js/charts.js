@@ -1,3 +1,4 @@
+import { unfoldMonths } from './animations.js';
 const NS = 'http://www.w3.org/2000/svg';
 
 function svgNode(tag, attrs = {}, text = null) {
@@ -217,7 +218,7 @@ export function renderMonthlySpendChart(container, monthlyTotals, { animate = fa
     toggle.addEventListener('click', () => {
       const nextExpanded = container.dataset.showAllMonths !== '1';
       container.dataset.showAllMonths = nextExpanded ? '1' : '0';
-      emptyList.hidden = !nextExpanded;
+      unfoldMonths(emptyList, nextExpanded);
       toggle.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
       toggle.textContent = nextExpanded ? 'Hide empty months' : 'Show all months';
     });
@@ -285,7 +286,7 @@ export function renderHorizontalSeriesChart(container, series) {
     toggle.addEventListener('click', () => {
       const next = container.dataset.showAllTrendMonths !== '1';
       container.dataset.showAllTrendMonths = next ? '1' : '0';
-      hiddenList.hidden = !next;
+      unfoldMonths(hiddenList, next);
       toggle.setAttribute('aria-expanded', next ? 'true' : 'false');
       toggle.textContent = next ? 'Hide empty months' : 'Show all months';
     });

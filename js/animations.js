@@ -1381,3 +1381,27 @@ export function startSwipe(page, earlier, later) {
     }
   };
 }
+
+// Folds the empty months of a year chart out and in. A second tap turns it around from where it is.
+export function unfoldMonths(list, open) {
+  if (!canAnimate(list)) {
+    list.hidden = !open;
+    return;
+  }
+  const from = list.hidden ? 0 : list.offsetHeight;
+  list.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+  list.hidden = false;
+  const full = { height: `${list.offsetHeight}px`, marginTop: getComputedStyle(list).marginTop, opacity: 1 };
+  const shut = { height: '0px', marginTop: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 };
+  const start = from ? { height: `${from}px`, opacity: 1 } : shut;
+  list.classList.add('is-unfolding');
+  const fold = list.animate([start, open ? full : shut], { duration: open ? 400 : 280, easing: SETTLE });
+  fold.onfinish = () => {
+    list.classList.remove('is-unfolding');
+    list.hidden = !open;
+  };
+  if (!open || from) return;
+  [...list.children].forEach((row, index) => row.animate([
+    { opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'translateY(0px)' }
+  ], { duration: 300, delay: 50 + index * 34, easing: SETTLE, fill: 'backwards' }));
+}

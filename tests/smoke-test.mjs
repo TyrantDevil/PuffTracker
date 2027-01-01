@@ -1344,4 +1344,12 @@ for (const name of swipes) assert.match(html, new RegExp(`data-stepper="${name}"
 assert.match(css, /\[data-swipe\],\s*\.stepper \{ touch-action: pan-y; \}/);
 assert.match(uiJs, /const turnTo = \(page, draw\) => \(swiped \? draw\(\) : turnPage/, '[3] a page turned by hand is not animated twice');
 
+// v1.9.15 [4] The empty months of both year charts fold out and in.
+assert.equal((chartsJs.match(/unfoldMonths\(\w+List, next\w*\);/g) ?? []).length, 2);
+globalThis.window = { matchMedia: () => ({ matches: true }) };
+const monthList = { hidden: true, animate() { throw new Error('must not animate'); } };
+motion.unfoldMonths(monthList, true);
+assert.equal(monthList.hidden, false, '[4] they show at once under reduced motion');
+delete globalThis.window;
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
