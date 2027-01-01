@@ -15,6 +15,7 @@ const APP_SHELL = [
   './js/haptics.js',
   './js/animations.js',
   './js/grouping.js',
+  './js/periods.js',
   './js/features.js',
   './js/sync.js',
   './js/ui.js',

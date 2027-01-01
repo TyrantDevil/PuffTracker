@@ -554,7 +554,7 @@ assert.match(uiJs, /const monthLabel = formatMonthYear\(\);/, '[1] the month lab
 assert.match(uiJs, /renderBudget\(state, spend, monthLabel\)/);
 assert.match(uiJs, /renderJars\(state, monthLabel\)/);
 assert.match(uiJs, /\$\('moneyJarMonthLabel'\)\.textContent = monthLabel;/);
-assert.match(uiJs, /\$\('budgetMonthLabel'\)\.textContent = monthLabel;/);
+assert.match(uiJs, /const label = isPast \? period\.label : monthLabel;/);
 
 // v1.9.10 [2] Today's ring is drawn inside the circle, so overflow-x: clip can never cut it.
 const todayCellRule = css.match(/\.heatmap-cell\.is-today\s*\{([^}]*)\}/);
@@ -1226,5 +1226,35 @@ assert.match(uiJs, /if \(stale\) \{\s*\$\('backupReminderText'\)[\s\S]*?\}\s*sho
 // v1.9.13 [8] The year's bars fill in when you scroll to them, once each time you open Spend.
 assert.match(uiJs, /screenId === 'spend'\) \{\s*cancelReveals = revealOnScroll\(new Map\(\[\[\$\('chartYearSpend'\), sweepHorizontalBars\]\]\), 0\.6\);/);
 assert.match(css, /\.awaits-reveal \.hbar-fill,[^{]*\{ opacity: 0; \}/, '[8] the bars stay empty until then');
+
+// v1.9.14 [1] Spend can look back at earlier months and years.
+const periods = await import('../js/periods.js');
+const newYear = new Date(2027, 0, 1, 19, 0);
+const spendPast = createDefaultState();
+spendPast.settings.monthlyBudgetPaise = 200000;
+spendPast.podPurchases = [{ id: 'sp1', podId: 'pod-initial', podNumber: 1, amountPaise: 65000, localDate: '2026-12-25' }, { id: 'sp2', podId: 'pod-initial', podNumber: 2, amountPaise: 65000, localDate: '2027-01-01' }];
+spendPast.expenses = [{ id: 'se1', amountPaise: 45000, category: 'E-liquid', note: '', localDate: '2026-11-30' }, { id: 'se2', amountPaise: 10000, category: 'Other', note: '', localDate: '2025-06-02' }];
+assert.equal(periods.getFirstSpendDate(spendPast), '2025-06-02');
+const thisMonth = periods.getBudgetPeriod(spendPast, 0, newYear);
+assert.deepEqual([thisMonth.back, thisMonth.max, thisMonth.label, thisMonth.end], [0, 19, 'January 2027', newYear]);
+const december = periods.getBudgetPeriod(spendPast, 1, newYear);
+assert.equal(december.label, 'December 2026', '[1] one step back from January is last December');
+const decemberSpend = getSpendSummary(spendPast, december.end);
+assert.deepEqual([decemberSpend.monthlyPaise, decemberSpend.daysInMonth, decemberSpend.costPerDayPaise], [65000, 31, 2097], '[1] a past month is averaged over all its days');
+assert.equal(periods.getBudgetPeriod(spendPast, 99, newYear).label, 'June 2025', '[1] it stops at the first month with spending');
+assert.equal(periods.getBudgetPeriod(createDefaultState(), 3, newYear).back, 0, '[1] with no spending there is nothing to go back to');
+const lastYear = periods.getYearPeriod(spendPast, 1, newYear);
+const spend2026 = getYearlySpendSummary(spendPast, lastYear.end, newYear);
+assert.deepEqual([lastYear.label, lastYear.max, spend2026.totalPaise, spend2026.elapsedMonths], ['2026', 2, 110000, 2], '[1] 2026 is still there in 2027');
+assert.equal(spend2026.monthlyTotals.some(month => month.isCurrent), false, '[1] no month of a past year is marked as this month');
+assert.equal(getYearlySpendSummary(spendPast, newYear).monthlyTotals[0].isCurrent, true);
+assert.ok(shellFiles.includes('js/periods.js'), '[1] the new module works offline too');
+for (const name of ['budget', 'year']) {
+  const stepper = html.match(new RegExp(`data-stepper="${name}"[\\s\\S]*?</div>`))?.[0] ?? '';
+  assert.deepEqual([...stepper.matchAll(/data-step="(-?\d)"/g)].map(match => match[1]), ['1', '0', '-1'], `[1] ${name} goes back, to the present and forward`);
+}
+const renderBudgetFn = uiJs.slice(uiJs.indexOf('function renderBudget('), uiJs.indexOf('export function renderMonthExpensesModal('));
+assert.match(renderBudgetFn, /const used = current\.budgetPercent;/, '[1] alerts are always about this month');
+assert.match(uiJs, /cancelReveals = \(\) => \{\};\s*returnToPresent\(\);/, '[1] a screen always opens on the present');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

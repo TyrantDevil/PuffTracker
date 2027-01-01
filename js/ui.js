@@ -1,7 +1,7 @@
 import {
   getCounts, getActivePod, getHourlyCounts, formatHourShort, getTriggerBreakdown,
   getLastEvent, formatElapsed, formatLastPuffLabel, formatRupees, formatRupeesInput,
-  getSpendSummary, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
+  getSpendSummary, sumSpend, getYearlySpendSummary, getMonthExpenses, getMoneyJarSummary,
   getSavedJarSummary, FULL_MONTH_NAMES, formatMonthYear, formatEventDateTime, formatClockTime, formatShortDate, formatFriendlyDayLabel,
   formatFriendlyDateTime, formatEventSectionHeader, formatRelativeBackupTime, datetimeLocalValue,
   getPodHistoryRows, getPodHistorySummary, getPodLevelSummary, getPodUndoInfo, formatPodHeadline,
@@ -23,9 +23,10 @@ import {
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
   glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
-  riseChart, riseRows, unfoldList, cardArrives, cardLeaves
+  riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
+import { getBudgetPeriod, getYearPeriod, monthsSince } from './periods.js';
 
 export const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -65,6 +66,9 @@ let previousPodLevel = null;
 let cancelReveals = () => {};
 let previousExpenseIds = null;
 const shownAmounts = new Map();
+// How many steps back each part of the app is looking. 0 is the present, and every screen opens there.
+const past = { budget: 0, year: 0 };
+let turning = 0;
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
 let renderedState = null;
@@ -232,10 +236,61 @@ export function highlightButton(pill, button) {
   glideTo(pill, [...pill.parentElement.children].findIndex(child => child.contains(button)));
 }
 
+// Updates a ‹ › control. Its label is also the way back to the present.
+function setStepper(name, { back, max, label }) {
+  const stepper = document.querySelector(`[data-stepper="${name}"]`);
+  const button = stepper.querySelector('.stepper-label');
+  stepper.classList.toggle('is-past', back > 0);
+  stepper.querySelector('[data-step="1"]').disabled = back >= max;
+  stepper.querySelector('[data-step="-1"]').disabled = back === 0;
+  button.disabled = back === 0;
+  turnLabel(button, label, turning);
+}
+
+// Each part that can look back, and how it is drawn again.
+const TURNS = {
+  budget: () => turnPage($('monthlyExpenseList'), turning, () => {
+    previousExpenseIds = null; // another month's rows are not new or removed ones
+    renderBudget(renderedState, getSpendSummary(renderedState), formatMonthYear());
+  }),
+  year: () => turnPage($('chartYearSpend'), turning, () => renderYearlySpend(renderedState))
+};
+
+// `step` is 1 for further back, -1 for the way forward and 0 for the present.
+export function stepPast(name, step) {
+  const from = past[name];
+  past[name] = step === 0 ? 0 : Math.max(0, from + step);
+  if (past[name] === from) return;
+  cancelReveals(); // what you asked for shows at once, without waiting for a scroll
+  cancelReveals = () => {};
+  turning = past[name] > from ? -1 : 1;
+  TURNS[name]();
+  turning = 0;
+  enhanceHapticControls(document);
+}
+
+// A screen always opens on the present, so an old month is never mistaken for this one.
+function returnToPresent() {
+  for (const name of Object.keys(TURNS)) {
+    if (!past[name]) continue;
+    past[name] = 0;
+    TURNS[name]();
+  }
+}
+
+// Turns the budget to the month of an expense that was just added, so you see it arrive.
+export function showBudgetMonth(dateKey) {
+  const back = monthsSince(dateKey, new Date());
+  if (back === past.budget) return;
+  past.budget = back;
+  previousExpenseIds = null;
+}
+
 // Runs once each time a screen opens, never on a refresh.
 export function playScreenIntro(screenId) {
   cancelReveals();
   cancelReveals = () => {};
+  returnToPresent();
   if (screenId === 'history') {
     growFromLeft($('podHistoryList').querySelectorAll('.history-bar-fill'));
   } else if (screenId === 'spend') {
@@ -813,17 +868,32 @@ function showAmount(id, value, format, empty = '') {
 
 const formatSignedRupees = paise => (paise < 0 ? `-${formatRupees(-paise)}` : formatRupees(paise));
 
-function renderBudget(state, spend, monthLabel) {
+// `current` is this month, for the alerts. The panel shows it too, or the past month you turned to.
+function renderBudget(state, current, monthLabel) {
+  const period = getBudgetPeriod(state, past.budget);
+  past.budget = period.back;
+  const isPast = period.back > 0;
+  const spend = isPast ? getSpendSummary(state, period.end) : current;
   const budget = spend.monthlyBudgetPaise;
   const percent = spend.budgetPercent;
   const cappedPercent = percent === null ? 0 : Math.min(100, percent);
-  $('budgetMonthLabel').textContent = monthLabel;
+  const label = isPast ? period.label : monthLabel;
+  const monthName = label.split(' ')[0];
+  setStepper('budget', { ...period, label });
+  $('budgetKicker').textContent = isPast ? `SPENT IN ${monthName.toUpperCase()}` : 'SPENT THIS MONTH';
+  $('monthlyBudgetName').textContent = isPast ? 'Current budget' : 'Monthly budget';
+  $('monthlyRemainingName').textContent = isPast ? 'Left over' : 'Remaining';
+  $('monthForecastIcon').textContent = isPast ? '🗓️ ' : '🔮 ';
+  $('monthForecastName').textContent = isPast ? 'Month before' : 'Month forecast';
+  $('expenseListName').textContent = isPast ? `${monthName} expenses` : "This month's expenses";
   showAmount('monthlyExpenseTotal', spend.monthlyPaise, formatRupees);
   showAmount('monthlyBudgetTotal', budget, formatRupees, 'Not set');
   showAmount('monthlyBudgetRemaining', budget === null ? null : (spend.overBudget ? -spend.overBudgetPaise : spend.remainingPaise), formatSignedRupees, '—');
   showAmount('costPerDayValue', spend.costPerDayPaise, formatRupees);
-  showAmount('monthForecastValue', spend.forecastPaise, formatRupees);
-  $('monthlyBudgetCaption').textContent = budget === null
+  const before = localDateKey(period.monthBefore).slice(0, 7);
+  const beforePaise = period.hasMonthBefore ? sumSpend(state, `${before}-01`, `${before}-31`) : null;
+  showAmount('monthForecastValue', isPast ? beforePaise : spend.forecastPaise, formatRupees, '—');
+  $('monthlyBudgetCaption').textContent = isPast ? (budget === null ? label : `${label}, compared with your current budget`) : budget === null
     ? 'Tap Set budget so your Money jar and alerts work.'
     : (spend.overBudget
       ? `${formatRupees(spend.monthlyPaise)} spent · ${formatRupees(spend.overBudgetPaise)} over budget`
@@ -842,20 +912,21 @@ function renderBudget(state, spend, monthLabel) {
   // In-app 50% / 80% / 100% alert banner.
   const alertBanner = $('budgetAlertBanner');
   let newlyTriggeredLevels = [];
-  if (budget && percent !== null && percent >= 50) {
-    const activeThreshold = percent >= 100 ? 100 : (percent >= 80 ? 80 : 50);
+  const used = current.budgetPercent;
+  if (current.monthlyBudgetPaise && used !== null && used >= 50) {
+    const activeThreshold = used >= 100 ? 100 : (used >= 80 ? 80 : 50);
     alertBanner.classList.toggle('is-danger', activeThreshold >= 100);
     $('budgetAlertTitle').textContent = activeThreshold >= 100
       ? 'Monthly budget reached!'
       : `${activeThreshold}% of monthly budget used`;
     $('budgetAlertText').textContent = activeThreshold >= 100
-      ? `You've spent ${formatRupees(spend.monthlyPaise)} of ${formatRupees(budget)} (${percent}%). Forecast: ${formatRupees(spend.forecastPaise)}.`
-      : `Forecast by month-end: ${formatRupees(spend.forecastPaise)} (${formatRupees(spend.costPerDayPaise)}/day).`;
+      ? `You've spent ${formatRupees(current.monthlyPaise)} of ${formatRupees(current.monthlyBudgetPaise)} (${used}%). Forecast: ${formatRupees(current.forecastPaise)}.`
+      : `Forecast by month-end: ${formatRupees(current.forecastPaise)} (${formatRupees(current.costPerDayPaise)}/day).`;
     showCard(alertBanner, true);
-    const alertedSameMonth = state.meta?.budgetAlertedMonth === spend.monthKey;
+    const alertedSameMonth = state.meta?.budgetAlertedMonth === current.monthKey;
     const prevLevels = new Set(alertedSameMonth ? (state.meta?.budgetAlertedLevels ?? []) : []);
     for (const lv of [50, 80, 100]) {
-      if (percent >= lv && !prevLevels.has(lv)) newlyTriggeredLevels.push(lv);
+      if (used >= lv && !prevLevels.has(lv)) newlyTriggeredLevels.push(lv);
     }
   } else {
     showCard(alertBanner, false);
@@ -867,7 +938,7 @@ function renderBudget(state, spend, monthLabel) {
   $('expenseCountLabel').textContent = `${rows.length} ${rows.length === 1 ? 'record' : 'records'}`;
   redrawRows(container, previousExpenseIds !== null && !$('screenSpend').hidden, row => rowIds.has(row.dataset.expenseId), () => {
     if (rows.length) container.append(...rows.map(buildExpenseRow));
-    else container.append(element('p', 'muted-copy empty-state', '🫙 No expenses recorded this month yet.'));
+    else container.append(element('p', 'muted-copy empty-state', isPast ? `🫙 No expenses recorded in ${label}.` : '🫙 No expenses recorded this month yet.'));
   });
   animateNewRows(container, previousExpenseIds, 'data-expense-id');
   previousExpenseIds = rowIds;
@@ -891,21 +962,23 @@ export function renderMonthExpensesModal(state, monthKey) {
 }
 
 function renderYearlySpend(state) {
-  const yearly = getYearlySpendSummary(state);
-  $('yearlySpendTitle').textContent = `${yearly.year} spending`;
+  const period = getYearPeriod(state, past.year);
+  past.year = period.back;
+  const yearly = getYearlySpendSummary(state, period.end, new Date());
+  setStepper('year', period);
+  $('yearlyKicker').textContent = period.back ? 'FULL YEAR' : 'YEAR TO DATE';
+  turnLabel($('yearlySpendTitle'), `${yearly.year} spending`, turning);
   $('yearlyElapsedLabel').textContent = 'Tap a month';
-  const prevYear = previousNumbers?.yearlyPaise ?? yearly.totalPaise;
-  animateNumber($('yearlySpendTotal'), prevYear, yearly.totalPaise, formatRupees);
+  showAmount('yearlySpendTotal', yearly.totalPaise, formatRupees);
   $('yearlyAvgLabel').textContent = yearly.elapsedMonths > 0
     ? `AVG (${yearly.elapsedMonths} MO)`
     : 'MONTHLY AVG';
-  $('yearlyMonthlyAvg').textContent = formatRupees(yearly.monthlyAveragePaise);
+  showAmount('yearlyMonthlyAvg', yearly.monthlyAveragePaise, formatRupees);
   const sig = JSON.stringify(yearly.monthlyTotals);
   const changed = previousYearSignature !== null && previousYearSignature !== sig;
   previousYearSignature = sig;
   renderMonthlySpendChart($('chartYearSpend'), yearly.monthlyTotals, { animate: changed });
   if (changed) sweepHorizontalBars($('chartYearSpend'));
-  return yearly.totalPaise;
 }
 
 function renderStoryTeaser(state) {
@@ -1419,7 +1492,7 @@ export function renderApp(state) {
   const monthLabel = formatMonthYear();
   const newAlertLevels = renderBudget(state, spend, monthLabel);
   const savedJarPaise = renderJars(state, monthLabel);
-  const yearlyPaise = renderYearlySpend(state);
+  renderYearlySpend(state);
   renderStoryTeaser(state);
   renderBackupReminder(state);
   showCard($('importWelcome'), !(state.meta.importFingerprints.length > 0 || state.events.length > 0 || state.legacy.lifetimePuffs > 0));
@@ -1429,8 +1502,7 @@ export function renderApp(state) {
     today: counts.today,
     lifetime: counts.lifetime,
     currentPod: counts.currentPod,
-    savedJarPaise,
-    yearlyPaise
+    savedJarPaise
   };
 
   if (!isEditingSettings()) syncSettingsInputs(state);

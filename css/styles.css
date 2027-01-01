@@ -1944,6 +1944,29 @@ select.form-input::picker-icon { display: none; }
 .chart-nodata-axis { fill: var(--muted-2); font-size: 11px; font-family: inherit; }
 .chart-nodata-note { margin: 8px 2px 0; font-size: 11px; color: var(--muted); }
 
+/* Looking back: one control for every month, year and range */
+.stepper {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 46px;
+  align-items: center;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-well);
+  overflow: clip;
+  transition: border-color .2s ease;
+}
+.stepper.is-past { border-color: rgba(124, 245, 200, 0.36); }
+.stepper-arrow,
+.stepper-label { width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--text); }
+.stepper-arrow { display: grid; place-items: center; color: var(--mint); }
+.stepper-arrow:disabled { color: var(--muted-2); opacity: 0.35; }
+.stepper-arrow svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.stepper-label { font-family: var(--font-rounded); font-size: 13.5px; font-weight: 800; line-height: 1.2; }
+.stepper-label:disabled { color: var(--text); opacity: 1; }
+.stepper.is-past .stepper-label { color: var(--mint); }
+.stepper.is-past .stepper-label::after { content: ' ↺'; font-weight: 700; }
+
 /* Horizontal Full-Month Bars (2026 Spending & 1Y Trends) */
 .hbar-list { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px; }
 .hbar-row {

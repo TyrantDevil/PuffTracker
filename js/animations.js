@@ -1248,3 +1248,34 @@ export function cardLeaves(card) {
     { opacity: 1, transform: 'translateY(0px) scale(1)' }, { opacity: 0, transform: 'translateY(-10px) scale(0.95)' }
   ], { duration: 210, easing: 'ease-in', fill: 'forwards' }), [ghost], 500);
 }
+
+/* v1.9.14 effects: turning to another month, year or range. `direction` is -1 for the past and 1 for the way back. */
+
+export function turnLabel(node, text, direction) {
+  if (node.textContent === text) return;
+  node.textContent = text;
+  if (!direction || !canAnimate(node)) return;
+  node.animate([
+    { opacity: 0, transform: `translateX(${direction * 26}px)` }, { opacity: 1, transform: 'translateX(0px)' }
+  ], { duration: 300, easing: SETTLE });
+}
+
+// Redraws part of a screen. The new content comes in from the side of its time, and the height follows.
+export function turnPage(page, direction, draw) {
+  if (!canAnimate(page) || !page.offsetHeight) {
+    draw();
+    return;
+  }
+  const before = page.offsetHeight;
+  draw();
+  const after = page.offsetHeight;
+  page.classList.add('is-unfolding');
+  if (before !== after) page.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 360, easing: SETTLE });
+  window.setTimeout(() => page.classList.remove('is-unfolding'), 620);
+  [...page.children].slice(0, 14).forEach((part, index) => {
+    if (part.hidden) return;
+    part.animate([
+      { opacity: 0, transform: `translateX(${direction * 44}px)` }, { opacity: 1, transform: 'translateX(0px)' }
+    ], { duration: 330, delay: Math.min(index, 8) * 24, easing: SETTLE, fill: 'backwards' });
+  });
+}

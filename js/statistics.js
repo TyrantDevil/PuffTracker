@@ -379,7 +379,8 @@ export function getMonthExpenses(state, monthKey) {
    .sort((a, b) => b.localDate.localeCompare(a.localDate) || String(b.id).localeCompare(String(a.id)));
 }
 
-export function getYearlySpendSummary(state, now = new Date()) {
+// For a past year, `now` is its last day and `today` the real one.
+export function getYearlySpendSummary(state, now = new Date(), today = now) {
   const year = now.getFullYear();
   const yearPrefix = `${year}-`;
   const currentMonthIndex = now.getMonth(); // 0-based
@@ -389,7 +390,7 @@ export function getYearlySpendSummary(state, now = new Date()) {
     label: name,
     totalPaise: 0,
     count: 0,
-    isCurrent: index === currentMonthIndex
+    isCurrent: year === today.getFullYear() && index === today.getMonth()
   }));
   let firstExpenseMonthIndex = null;
   const addRecord = (localDate, amountPaise) => {

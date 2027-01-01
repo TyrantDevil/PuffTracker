@@ -15,7 +15,8 @@ import {
   announceSr, flashActionFeedback,
   setTrendMode, renderDayDetail, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
-  playMoments, holdMoments, releaseMoments, endMoment, catchUpJars, showCard
+  playMoments, holdMoments, releaseMoments, endMoment, catchUpJars, showCard,
+  stepPast, showBudgetMonth
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
@@ -640,6 +641,15 @@ function bindEvents() {
     performSync({ notify: true }).catch(() => {});
   });
 
+  document.querySelectorAll('[data-stepper]').forEach(stepper => {
+    stepper.addEventListener('click', event => {
+      const button = event.target.closest('[data-step]');
+      if (!button || button.disabled) return;
+      stepPast(stepper.dataset.stepper, Number(button.dataset.step));
+      syncHapticOverlays(hapticsOn());
+    });
+  });
+
   $('addExpenseButton').addEventListener('click', () => {
     resetExpenseFormForAdd();
     showDialog($('expenseDialog'));
@@ -673,6 +683,7 @@ function bindEvents() {
           localDate,
           note: $('expenseNoteInput').value.trim()
         });
+        showBudgetMonth(localDate);
         toast('🪙 Expense added to your Money jar.');
       }
       closeDialog($('expenseDialog'));

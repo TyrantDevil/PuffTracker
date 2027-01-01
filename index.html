@@ -360,17 +360,22 @@
         </section>
 
         <section id="spending" class="section-block budget-section">
-          <div class="section-heading"><div><h2><span aria-hidden="true">🧾 </span>Monthly Budget</h2></div><span id="budgetMonthLabel" class="section-meta">This month</span></div>
+          <div class="section-heading"><div><h2><span aria-hidden="true">🧾 </span>Monthly Budget</h2></div></div>
           <div class="panel budget-panel">
+            <div class="stepper" data-stepper="budget" role="group" aria-label="Month to show">
+              <button class="stepper-arrow" type="button" data-step="1" aria-label="Month before" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+              <button id="budgetMonthLabel" class="stepper-label" type="button" data-step="0" title="Back to this month" disabled>This month</button>
+              <button class="stepper-arrow" type="button" data-step="-1" aria-label="Month after" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+            </div>
             <div class="budget-summary">
-              <div><span class="budget-kicker">SPENT THIS MONTH</span><strong id="monthlyExpenseTotal" class="budget-spent rounded-num">₹0</strong><span id="monthlyBudgetCaption" class="budget-caption">Set a monthly budget to track your spending.</span></div>
+              <div><span id="budgetKicker" class="budget-kicker">SPENT THIS MONTH</span><strong id="monthlyExpenseTotal" class="budget-spent rounded-num">₹0</strong><span id="monthlyBudgetCaption" class="budget-caption">Set a monthly budget to track your spending.</span></div>
               <div class="budget-meter-wrap" aria-hidden="true"><svg class="budget-meter" viewBox="0 0 100 100"><circle class="budget-meter-track" cx="50" cy="50" r="42"></circle><circle id="budgetMeterProgress" class="budget-meter-progress" cx="50" cy="50" r="42"></circle></svg><div class="budget-meter-label"><strong id="budgetMeterPercent" class="rounded-num">—</strong><span>used</span></div></div>
             </div>
             <div class="budget-breakdown">
-              <div><span>Monthly budget</span><strong id="monthlyBudgetTotal" class="rounded-num">Not set</strong></div>
-              <div><span>Remaining</span><strong id="monthlyBudgetRemaining" class="rounded-num">—</strong></div>
+              <div><span id="monthlyBudgetName">Monthly budget</span><strong id="monthlyBudgetTotal" class="rounded-num">Not set</strong></div>
+              <div><span id="monthlyRemainingName">Remaining</span><strong id="monthlyBudgetRemaining" class="rounded-num">—</strong></div>
               <div><span><span aria-hidden="true">📆 </span>Cost / day</span><strong id="costPerDayValue" class="rounded-num">₹0</strong></div>
-              <div><span><span aria-hidden="true">🔮 </span>Month forecast</span><strong id="monthForecastValue" class="rounded-num">₹0</strong></div>
+              <div><span><span id="monthForecastIcon" aria-hidden="true">🔮 </span><span id="monthForecastName">Month forecast</span></span><strong id="monthForecastValue" class="rounded-num">₹0</strong></div>
             </div>
             <div class="budget-progress-track" role="progressbar" aria-label="Monthly budget used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="monthlyBudgetProgress"><span id="monthlyBudgetProgressFill"></span></div>
             <div class="budget-actions">
@@ -381,14 +386,19 @@
               </div>
               <button id="budgetSettingsButton" class="secondary-button" type="button"><span aria-hidden="true">🎯 </span>Set budget</button>
             </div>
-            <div class="expense-list-heading"><strong><span aria-hidden="true">🧾 </span>This month's expenses</strong><span id="expenseCountLabel">0 records</span></div>
+            <div class="expense-list-heading"><strong><span aria-hidden="true">🧾 </span><span id="expenseListName">This month's expenses</span></strong><span id="expenseCountLabel">0 records</span></div>
             <div id="monthlyExpenseList" class="expense-list"><p class="muted-copy empty-state"><span aria-hidden="true">🫙 </span>No expenses recorded this month.</p></div>
           </div>
         </section>
 
         <section class="section-block">
-          <div class="section-heading"><div><p class="eyebrow"><span aria-hidden="true">📅 </span>YEAR TO DATE</p><h2 id="yearlySpendTitle">2026 spending</h2></div><span id="yearlyElapsedLabel" class="section-meta">Tap a month</span></div>
+          <div class="section-heading"><div><p class="eyebrow"><span aria-hidden="true">📅 </span><span id="yearlyKicker">YEAR TO DATE</span></p><h2 id="yearlySpendTitle">2026 spending</h2></div><span id="yearlyElapsedLabel" class="section-meta">Tap a month</span></div>
           <div class="panel year-panel">
+            <div class="stepper" data-stepper="year" role="group" aria-label="Year to show">
+              <button class="stepper-arrow" type="button" data-step="1" aria-label="Year before" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+              <button id="yearlyStepLabel" class="stepper-label" type="button" data-step="0" title="Back to this year" disabled>This year</button>
+              <button class="stepper-arrow" type="button" data-step="-1" aria-label="Year after" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+            </div>
             <div class="year-metrics">
               <div class="year-metric"><span>YEAR TOTAL</span><strong id="yearlySpendTotal" class="rounded-num">₹0</strong></div>
               <div class="year-metric"><span id="yearlyAvgLabel">MONTHLY AVG</span><strong id="yearlyMonthlyAvg" class="rounded-num">₹0</strong></div>
