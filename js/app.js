@@ -1,4 +1,4 @@
-import { DB_NAME, getState, listSnapshots, localDateKey, mutateState } from './database.js';
+import { DB_NAME, KEPT_COPIES, getState, listSnapshots, pickOldSnapshots, removeOldSnapshots, localDateKey, mutateState } from './database.js';
 import {
   recordPuff, undoLastPuff, changePod, removePodReplacement, editPuffEvent, deletePuffEvent,
   editGroupPuffEvents, deleteGroupPuffEvents,
@@ -16,10 +16,10 @@ import {
   setTrendMode, showDay, getShownDay, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
   playMoments, holdMoments, releaseMoments, endMoment, catchUpJars, showCard,
-  stepPast, showBudgetMonth, setStoryKind, getShownStory
+  stepPast, showBudgetMonth, setStoryKind, getShownStory, measureStorage
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
-import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
+import { getCounts, formatBytes, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
 import { getEffectiveDailyLimit, getSosStepState } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
@@ -356,14 +356,24 @@ function openFilePicker() {
   $('importFileInput').click();
 }
 
+const RESTORE = ['♻️ ', 'RESTORE BACKUP', 'Replace local data?'];
+
+function askToConfirm([icon, kicker, title], message, action) {
+  $('confirmIcon').textContent = icon;
+  $('confirmKicker').textContent = kicker;
+  $('confirmTitle').textContent = title;
+  $('confirmMessage').textContent = message;
+  $('confirmActionButton').textContent = action;
+  showDialog($('confirmDialog'));
+  enhanceHapticControls($('confirmDialog'));
+}
+
 async function handleImportFile(file) {
   const result = await importSelectedJSON(file);
   if (result.kind === 'backup-needs-confirmation') {
     pendingRestore = result.state;
     pendingRestoreKind = 'backup';
-    $('confirmMessage').textContent = 'This Puff Tracker backup will replace the current tracker data. A recovery snapshot of your current data will be saved first.';
-    $('confirmActionButton').textContent = 'Restore backup';
-    showDialog($('confirmDialog'));
+    askToConfirm(RESTORE, 'This Puff Tracker backup will replace the current tracker data. A recovery snapshot of your current data will be saved first.', 'Restore backup');
     return;
   }
   if (result.kind === 'legacy-imported') toast('Legacy totals imported. No historical times were invented.');
@@ -1201,6 +1211,15 @@ function bindEvents() {
   $('confirmForm').addEventListener('submit', event => {
     event.preventDefault();
     enqueue(async () => {
+      if (pendingRestoreKind === 'clean') {
+        pendingRestoreKind = null;
+        const { bytes } = await removeOldSnapshots();
+        closeDialog($('confirmDialog'));
+        await measureStorage();
+        syncHapticOverlays(hapticsOn());
+        toast(`🧹 ${formatBytes(bytes)} freed.`);
+        return;
+      }
       if (pendingRestoreKind === 'backup' && pendingRestore) {
         currentState = await restoreConfirmedBackup(pendingRestore);
         toast('Backup restored. Your previous data is in local recovery snapshots.');
@@ -1215,6 +1234,18 @@ function bindEvents() {
     });
   });
 
+  $('cleanStorageButton').addEventListener('click', async () => {
+    try {
+      const old = pickOldSnapshots(await listSnapshots()).length;
+      if (!old) return;
+      pendingRestoreKind = 'clean';
+      pendingRestore = null;
+      askToConfirm(['🧹 ', 'STORAGE', `Remove ${old} old ${old === 1 ? 'copy' : 'copies'}?`], `The newest ${KEPT_COPIES} stay, so you can still recover. Your puffs, pods and spending are not touched.`, 'Remove');
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
   $('repairButton').addEventListener('click', async () => {
     try {
       const snapshots = await listSnapshots();
@@ -1224,10 +1255,7 @@ function bindEvents() {
       }
       pendingRestoreKind = 'local';
       pendingRestore = null;
-      $('confirmMessage').textContent = `Restore the most recent valid local recovery snapshot (${new Date(snapshots[0].createdAt).toLocaleString()})?`;
-      $('confirmActionButton').textContent = 'Recover snapshot';
-      showDialog($('confirmDialog'));
-      enhanceHapticControls($('confirmDialog'));
+      askToConfirm(RESTORE, `Restore the most recent valid local recovery snapshot (${new Date(snapshots[0].createdAt).toLocaleString()})?`, 'Recover snapshot');
     } catch (error) {
       toast(error.message, true);
     }

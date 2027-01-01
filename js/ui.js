@@ -5,10 +5,10 @@ import {
   getSavedJarSummary, FULL_MONTH_NAMES, formatMonthYear, formatEventDateTime, formatClockTime, formatShortDate, formatFriendlyDayLabel,
   formatFriendlyDateTime, formatEventSectionHeader, formatRelativeBackupTime, datetimeLocalValue,
   getPodHistoryRows, getPodHistorySummary, getPodLevelSummary, getPodUndoInfo, formatPodHeadline,
-  buildDailyTotalsMap, sliceGroupsByRecentDays
+  buildDailyTotalsMap, sliceGroupsByRecentDays, formatBytes
 } from './statistics.js';
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart, renderPeakHoursClock } from './charts.js';
-import { localDateKey, readSeen, saveSeen } from './database.js';
+import { KEPT_COPIES, getStorageUse, localDateKey, readSeen, saveSeen } from './database.js';
 import {
   getQuitPlanProgress, getEffectiveDailyLimit,
   countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries,
@@ -23,7 +23,8 @@ import {
   launchBubbles, growFromLeft, growClockBars, popHeatmap, revealOnScroll, captureRowTops, animateRowInsert,
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
   glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
-  riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage
+  riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage,
+  moveStorage
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, getDayPeriod, getStoryChoice, daysBetween, monthsSince } from './periods.js';
@@ -66,6 +67,7 @@ let previousPodLevel = null;
 let cancelReveals = () => {};
 let previousExpenseIds = null;
 const shownAmounts = new Map();
+let shownStorage = [0, 0, 0];
 // How many steps back each part of the app is looking. 0 is the present, and every screen opens there.
 const past = { budget: 0, year: 0, trend: 0, heat: 0, patterns: 0, entries: 0, day: 0, story: null };
 let storyKind = null;
@@ -280,8 +282,10 @@ export function stepPast(name, step) {
   const from = past[name] ?? shownStory.back;
   past[name] = step === 0 ? 0 : Math.max(0, from + step);
   if (past[name] === from) return;
-  cancelReveals(); // what you asked for shows at once, without waiting for a scroll
-  cancelReveals = () => {};
+  if (name !== 'entries' && name !== 'day') {
+    cancelReveals(); // what you asked for shows at once, without waiting for a scroll
+    cancelReveals = () => {};
+  }
   turning = past[name] > from ? -1 : 1;
   TURNS[name]();
   turning = 0;
@@ -330,6 +334,8 @@ export function playScreenIntro(screenId) {
   returnToPresent();
   if (screenId === 'history') {
     growFromLeft($('podHistoryList').querySelectorAll('.history-bar-fill'));
+    shownStorage = [0, 0, 0];
+    cancelReveals = whenOnScreen($('storageCard'), measureStorage, 0.5);
   } else if (screenId === 'spend') {
     cancelReveals = revealOnScroll(new Map([[$('chartYearSpend'), sweepHorizontalBars]]), 0.6);
   } else if (screenId === 'trends') {
@@ -339,6 +345,28 @@ export function playScreenIntro(screenId) {
       [$('peakHours'), node => growClockBars(node.querySelectorAll('line'))],
       [$('triggersList'), node => growFromLeft(node.querySelectorAll('.trigger-bar-fill'))]
     ]));
+  }
+}
+
+// Measures what the app keeps on the device and moves the card there. It reads every recovery copy,
+// so it only runs when the card is on screen, and after a clean-up.
+export async function measureStorage() {
+  try {
+    const use = await getStorageUse();
+    const from = shownStorage;
+    const to = [use.dataBytes, use.copyBytes, use.appBytes];
+    const sum = sizes => sizes.reduce((all, size) => all + size, 0);
+    shownStorage = to;
+    moveStorage([...$('storageBar').children], from, to);
+    ['storageData', 'storageCopies', 'storageApp'].forEach((id, index) => animateNumber($(id), from[index], to[index], formatBytes, { duration: 900 }));
+    animateNumber($('storageTotal'), sum(from), sum(to), formatBytes, { duration: 1000 });
+    const puffs = getCounts(renderedState, cachedDailyTotalsMap).lifetime;
+    $('storagePuffs').textContent = `${puffs.toLocaleString()} ${puffs === 1 ? 'puff' : 'puffs'}`;
+    const copies = `${use.copies} ${use.copies === 1 ? 'copy' : 'copies'}`;
+    flipText($('storageCopyCount'), copies, sum(from) > 0);
+    $('cleanStorageButton').disabled = use.copies <= KEPT_COPIES;
+  } catch (error) {
+    console.warn('Storage could not be measured:', error);
   }
 }
 

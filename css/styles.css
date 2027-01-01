@@ -1137,6 +1137,22 @@ h1 {
 .backup-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border); margin-top: 14px; padding-top: 13px; color: var(--muted); font-size: 11px; }
 .backup-meta strong { color: var(--text-soft); font-size: 11px; text-align: right; }
 
+/* What the app keeps on the device */
+.storage-kicker { display: block; color: var(--muted); font-size: 11px; font-weight: 800; }
+.storage-total { display: block; margin-top: 5px; font-size: 30px; font-weight: 850; line-height: 1; color: var(--text); }
+.storage-bar { display: flex; gap: 3px; height: 16px; margin: 15px 0 13px; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, 0.07); }
+.storage-bar > i { flex: 0 0 auto; width: 0; }
+.storage-data { background: var(--mint); }
+.storage-copies { background: var(--gold); }
+.storage-app { background: var(--violet); }
+.storage-row { display: flex; align-items: center; gap: 9px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 12.5px; }
+.storage-row > i { flex: 0 0 10px; height: 10px; border-radius: 50%; }
+.storage-row b { font-weight: 750; color: var(--text); white-space: nowrap; }
+.storage-row small { min-width: 0; color: var(--muted); font-size: 11px; }
+.storage-row strong { margin-left: auto; color: var(--text); white-space: nowrap; }
+.storage-clean { width: 100%; min-height: 44px; margin-top: 10px; }
+.storage-clean:disabled { opacity: 0.45; }
+
 .app-footer { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; color: var(--muted-2); font-size: 11px; margin: 24px 0 8px; }
 .footer-lock { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; font-size: 11px; }
 

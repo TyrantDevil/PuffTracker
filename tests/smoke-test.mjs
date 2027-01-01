@@ -1309,4 +1309,16 @@ assert.equal(countNode.textContent, 200);
 delete globalThis.window;
 delete globalThis.requestAnimationFrame;
 
+// v1.9.15 [1] The storage card, and a clean-up that always leaves something to recover from.
+const { pickOldSnapshots } = await import('../js/database.js');
+const { formatBytes } = await import('../js/statistics.js');
+const copyAt = (day, valid = true) => ({ id: `s${day}`, createdAt: `2026-12-${String(day).padStart(2, '0')}T08:00:00.000Z`, state: valid ? createDefaultState() : { broken: true } });
+assert.deepEqual(pickOldSnapshots([copyAt(1), copyAt(5), copyAt(3), copyAt(4), copyAt(2)]).map(item => item.id), ['s2', 's1'], '[1] the newest three stay');
+assert.deepEqual(pickOldSnapshots([copyAt(1), copyAt(2), copyAt(3), copyAt(4, false)]).map(item => item.id), ['s4'], '[1] a damaged copy does not count as one of them');
+assert.deepEqual(pickOldSnapshots([copyAt(1), copyAt(2)]), []);
+assert.deepEqual(pickOldSnapshots([copyAt(1, false)]), [], '[1] nothing is removed when none can be restored');
+assert.deepEqual([0, 300, 1024 * 900, 1024 * 1024 * 21.37].map(formatBytes), ['0 KB', '1 KB', '900 KB', '21.4 MB']);
+assert.match(uiJs, /cancelReveals = whenOnScreen\(\$\('storageCard'\), measureStorage, 0\.5\);/, '[1] copies are only read while the card is on screen');
+assert.match(appJs, /if \(pendingRestoreKind === 'clean'\) \{\s*pendingRestoreKind = null;\s*const \{ bytes \} = await removeOldSnapshots\(\);/, '[1] only after confirming');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

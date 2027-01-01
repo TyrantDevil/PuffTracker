@@ -500,6 +500,11 @@ export function getSavedJarSummary(state, now = new Date(), dailyTotalsMap = nul
   };
 }
 
+export function formatBytes(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 export function formatRupees(paise) {
   const rounded = Math.round(paise || 0);
   const hasPaise = rounded % 100 !== 0;

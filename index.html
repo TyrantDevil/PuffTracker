@@ -529,6 +529,18 @@
             <div class="backup-meta"><span>Last backup</span><strong id="lastBackupLabel">Not backed up yet</strong></div>
           </div>
         </section>
+        <section id="storageCard" class="section-block">
+          <div class="section-heading"><div><h2><span aria-hidden="true">📱 </span>Storage</h2></div><span class="section-meta">Estimate</span></div>
+          <div class="panel data-panel">
+            <span class="storage-kicker">USED ON THIS DEVICE</span>
+            <strong id="storageTotal" class="storage-total rounded-num">—</strong>
+            <div id="storageBar" class="storage-bar" aria-hidden="true"><i class="storage-data"></i><i class="storage-copies"></i><i class="storage-app"></i></div>
+            <div class="storage-row"><i class="storage-data" aria-hidden="true"></i><b>Your data</b><small id="storagePuffs"></small><strong id="storageData" class="rounded-num">—</strong></div>
+            <div class="storage-row"><i class="storage-copies" aria-hidden="true"></i><b>Recovery copies</b><small id="storageCopyCount"></small><strong id="storageCopies" class="rounded-num">—</strong></div>
+            <div class="storage-row"><i class="storage-app" aria-hidden="true"></i><b>The app</b><small id="storageAppNote">works offline</small><strong id="storageApp" class="rounded-num">—</strong></div>
+            <button id="cleanStorageButton" class="secondary-button storage-clean" type="button" disabled><span aria-hidden="true">🧹 </span>Remove old copies</button>
+          </div>
+        </section>
       </div>
 
       <footer class="app-footer"><span class="footer-lock" aria-hidden="true">🔒</span><span>Private by design ·</span><span id="appVersion">Puff Tracker 1.9.14</span></footer>
@@ -903,7 +915,7 @@
 
   <dialog id="confirmDialog" class="app-dialog">
     <form id="confirmForm" class="dialog-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow"><span aria-hidden="true">♻️ </span>RESTORE BACKUP</p><h2>Replace local data?</h2></div><button class="dialog-close" type="button" data-close="confirmDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <div class="dialog-heading"><div><p class="eyebrow"><span id="confirmIcon" aria-hidden="true">♻️ </span><span id="confirmKicker">RESTORE BACKUP</span></p><h2 id="confirmTitle">Replace local data?</h2></div><button class="dialog-close" type="button" data-close="confirmDialog" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
       <div class="dialog-body">
         <p id="confirmMessage" class="dialog-copy">Your current data will be saved to a recovery snapshot before this restore.</p>
       </div>

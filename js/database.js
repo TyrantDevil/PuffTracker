@@ -5,6 +5,7 @@ export const DB_NAME = /^pt-[0-9a-f]{32}$/i.test(testDatabaseToken ?? '')
 export const DB_VERSION = 1;
 const MAIN_KEY = 'main';
 const SNAPSHOT_LIMIT = 12;
+export const KEPT_COPIES = 3;
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -399,6 +400,43 @@ export async function markBackupMade() {
   });
   await saveSnapshot(result.state, 'json-export');
   return result.state;
+}
+
+const bytesOf = value => new Blob([typeof value === 'string' ? value : JSON.stringify(value)]).size;
+
+// The app's own files, kept so that it opens offline.
+async function getAppBytes() {
+  if (!globalThis.caches) return 0;
+  let bytes = 0;
+  for (const name of await caches.keys()) {
+    if (!name.startsWith('puff-tracker-shell')) continue;
+    const cache = await caches.open(name);
+    for (const request of await cache.keys()) bytes += (await (await cache.match(request)).blob()).size;
+  }
+  return bytes;
+}
+
+// What the app keeps on this device, before the browser compresses any of it.
+export async function getStorageUse() {
+  const [state, snapshots, appBytes] = await Promise.all([getState(), listSnapshots(), getAppBytes()]);
+  return { dataBytes: bytesOf(state), copies: snapshots.length, copyBytes: snapshots.reduce((sum, item) => sum + bytesOf(item), 0), appBytes };
+}
+
+// Which recovery copies to remove: all but the newest few that can really be restored.
+export function pickOldSnapshots(snapshots, keep = KEPT_COPIES) {
+  const newestFirst = snapshots.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const kept = new Set(newestFirst.filter(item => validateAppState(item.state)).slice(0, keep));
+  return kept.size ? newestFirst.filter(item => !kept.has(item)) : [];
+}
+
+export async function removeOldSnapshots() {
+  const old = pickOldSnapshots(await listSnapshots());
+  const db = await openDB();
+  const tx = db.transaction('snapshots', 'readwrite');
+  const done = transactionDone(tx);
+  for (const item of old) tx.objectStore('snapshots').delete(item.id);
+  await done;
+  return { removed: old.length, bytes: old.reduce((sum, item) => sum + bytesOf(item), 0) };
 }
 
 export async function getSnapshotStats() {

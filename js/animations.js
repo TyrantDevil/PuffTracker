@@ -1280,3 +1280,16 @@ export function turnPage(page, direction, draw) {
     ], { duration: 330, delay: Math.min(index, 8) * 24, easing: SETTLE, fill: 'backwards' });
   });
 }
+
+/* v1.9.15 effects */
+
+// Moves the parts of the storage bar from their old sizes to the new ones. Both are on the same scale, so less is shorter.
+export function moveStorage(bars, from, to) {
+  const sum = sizes => sizes.reduce((all, size) => all + size, 0);
+  const scale = Math.max(sum(from), sum(to), 1);
+  const width = size => `${size ? Math.max(1.5, (size / scale) * 97) : 0}%`;
+  bars.forEach((bar, index) => {
+    bar.style.width = width(to[index]);
+    if (canAnimate(bar)) bar.animate([{ width: width(from[index]) }, { width: width(to[index]) }], { duration: 820, delay: index * 110, easing: SETTLE, fill: 'backwards' });
+  });
+}
