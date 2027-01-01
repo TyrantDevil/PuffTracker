@@ -1321,4 +1321,20 @@ assert.deepEqual([0, 300, 1024 * 900, 1024 * 1024 * 21.37].map(formatBytes), ['0
 assert.match(uiJs, /cancelReveals = whenOnScreen\(\$\('storageCard'\), measureStorage, 0\.5\);/, '[1] copies are only read while the card is on screen');
 assert.match(appJs, /if \(pendingRestoreKind === 'clean'\) \{\s*pendingRestoreKind = null;\s*const \{ bytes \} = await removeOldSnapshots\(\);/, '[1] only after confirming');
 
+// v1.9.15 [2] The ring fills once, as the app opens. A refresh meanwhile doesn't cut the count short.
+assert.match(appJs, /await refreshState\(\);\s*leaveLaunchScreen\(\);\s*playOpening\(\);/);
+assert.equal((appJs.match(/playOpening\(\)/g) ?? []).length, 1);
+const openFrames = [];
+globalThis.window = { matchMedia: () => ({ matches: false }) };
+globalThis.requestAnimationFrame = frame => openFrames.push(frame);
+let cutShort = 0;
+globalThis.cancelAnimationFrame = () => { cutShort += 1; };
+const openNode = { textContent: '15' };
+motion.animateNumber(openNode, 0, 15, String);
+motion.animateNumber(openNode, 15, 15, String);
+assert.deepEqual([cutShort, openNode.textContent], [0, '15'], '[2] the same number lets the count run on');
+motion.animateNumber(openNode, 15, 16, String);
+assert.equal(cutShort, 1, '[2] a new number takes over');
+for (const name of ['window', 'requestAnimationFrame', 'cancelAnimationFrame']) delete globalThis[name];
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

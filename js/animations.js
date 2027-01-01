@@ -11,8 +11,10 @@ export function prefersReducedMotion() {
 
 export function animateNumber(node, fromValue, toValue, formatFn, { duration = 420 } = {}) {
   if (!node) return;
-  const previousFrame = numberFrames.get(node);
-  if (previousFrame) cancelAnimationFrame(previousFrame);
+  const running = numberFrames.get(node);
+  // A refresh with the same number must not cut short a count that is on its way there.
+  if (running && fromValue === toValue && running.to === toValue && !prefersReducedMotion()) return;
+  if (running) cancelAnimationFrame(running.frame);
 
   if (prefersReducedMotion() || !Number.isFinite(fromValue) || fromValue === toValue) {
     node.textContent = formatFn(toValue);
@@ -29,12 +31,12 @@ export function animateNumber(node, fromValue, toValue, formatFn, { duration = 4
     const current = fromValue + delta * eased;
     node.textContent = formatFn(progress < 1 ? current : toValue);
     if (progress < 1) {
-      numberFrames.set(node, requestAnimationFrame(step));
+      numberFrames.set(node, { frame: requestAnimationFrame(step), to: toValue });
     } else {
       numberFrames.delete(node);
     }
   };
-  numberFrames.set(node, requestAnimationFrame(step));
+  numberFrames.set(node, { frame: requestAnimationFrame(step), to: toValue });
 }
 
 export function launchSmokeBurst(stage) {
@@ -1292,4 +1294,17 @@ export function moveStorage(bars, from, to) {
     bar.style.width = width(to[index]);
     if (canAnimate(bar)) bar.animate([{ width: width(from[index]) }, { width: width(to[index]) }], { duration: 820, delay: index * 110, easing: SETTLE, fill: 'backwards' });
   });
+}
+
+// The Today ring fills up as the launch screen fades. `wait` is how long that screen still covers it.
+export function fillRing({ ring, smoke, count, value, wait = 200 }) {
+  if (!canAnimate(ring)) return;
+  const empty = ring.getAttribute('stroke-dasharray');
+  const filled = ring.getAttribute('stroke-dashoffset');
+  if (filled !== empty) ring.animate([{ strokeDashoffset: `${empty}px` }, { strokeDashoffset: `${filled}px` }], { duration: 950, delay: wait, easing: 'cubic-bezier(0.22, 0.88, 0.28, 1)', fill: 'backwards' });
+  smoke.animate([{ transform: 'translateY(100%)' }, { transform: smoke.style.transform }], { duration: 1100, delay: wait, easing: SETTLE, fill: 'backwards' });
+  const text = count.textContent;
+  window.setTimeout(() => {
+    if (count.textContent === text) animateNumber(count, 0, value, number => Math.round(number).toLocaleString(), { duration: 900 }); // unless a puff was just recorded
+  }, wait);
 }

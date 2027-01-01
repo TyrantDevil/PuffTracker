@@ -24,7 +24,7 @@ import {
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
   glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
   riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage,
-  moveStorage
+  moveStorage, fillRing
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, getDayPeriod, getStoryChoice, daysBetween, monthsSince } from './periods.js';
@@ -325,6 +325,12 @@ export function showBudgetMonth(dateKey) {
   if (back === past.budget) return;
   past.budget = back;
   previousExpenseIds = null;
+}
+
+// Once per fresh start, as the launch screen leaves.
+export function playOpening() {
+  const { today } = previousNumbers;
+  if (today > 0 && !$('screenToday').hidden) fillRing({ ring: $('dailyRingProgress'), smoke: $('ringSmokeFill'), count: $('todayCount'), value: today });
 }
 
 // Runs once each time a screen opens, never on a refresh.
@@ -1531,14 +1537,13 @@ export function renderApp(state) {
   const activePod = getActivePod(state);
   const lastEvent = getLastEvent(state);
   const todayNode = $('todayCount');
-  const nextTodayCount = counts.today.toLocaleString();
-  const countChanged = todayNode.textContent !== nextTodayCount;
+  const countChanged = previousNumbers !== null && previousNumbers.today !== counts.today;
   $('todayDate').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const prevToday = previousNumbers?.today ?? counts.today;
   const prevLifetime = previousNumbers?.lifetime ?? counts.lifetime;
   const prevPod = previousNumbers?.currentPod ?? counts.currentPod;
   animateNumber(todayNode, prevToday, counts.today, v => Math.round(v).toLocaleString(), { duration: 360 });
-  if (countChanged && previousNumbers !== null) {
+  if (countChanged) {
     todayNode.classList.remove('is-updated');
     void todayNode.offsetWidth;
     todayNode.classList.add('is-updated');

@@ -16,7 +16,7 @@ import {
   setTrendMode, showDay, getShownDay, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
   playMoments, holdMoments, releaseMoments, endMoment, catchUpJars, showCard,
-  stepPast, showBudgetMonth, setStoryKind, getShownStory, measureStorage
+  stepPast, showBudgetMonth, setStoryKind, getShownStory, measureStorage, playOpening
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatBytes, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
@@ -1325,6 +1325,7 @@ async function boot() {
   $('applyUpdateButton').addEventListener('click', applyWaitingUpdate);
   await refreshState();
   leaveLaunchScreen();
+  playOpening();
   syncRingSmokePause();
   const ringWrap = $('dailyRingWrap');
   if (ringWrap && 'IntersectionObserver' in window) {
