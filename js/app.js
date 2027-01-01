@@ -24,7 +24,7 @@ import { getEffectiveDailyLimit, getSosStepState } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
   animateScreenEnter, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
-  showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection, startSwipe
+  showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection, startSwipe, drawTick
 } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
@@ -1254,11 +1254,13 @@ function bindEvents() {
     await exportJSON();
     currentState = await getState();
     applyRender(currentState);
+    drawTick($('exportJsonButton').querySelector('span'));
     toast('JSON backup prepared. Save it to Files.');
   }));
   $('reminderExportButton').addEventListener('click', () => $('exportJsonButton').click());
   $('exportCsvButton').addEventListener('click', () => enqueue(async () => {
     await exportCSV();
+    drawTick($('exportCsvButton').querySelector('span'));
     toast('CSV export prepared.');
   }));
   $('importButton').addEventListener('click', openFilePicker);

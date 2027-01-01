@@ -68,6 +68,7 @@ let cancelReveals = () => {};
 let previousExpenseIds = null;
 const shownAmounts = new Map();
 let shownStorage = [0, 0, 0];
+let previousBackupAt = null;
 // How many steps back each part of the app is looking. 0 is the present, and every screen opens there.
 let swiped = false; // the page was already turned by hand, so it isn't animated again
 const past = { budget: 0, year: 0, trend: 0, heat: 0, patterns: 0, entries: 0, day: 0, story: null };
@@ -1435,7 +1436,10 @@ function renderBackupReminder(state) {
       : `Your last backup was ${formatShortDate(last)}. Export a fresh copy.`;
   }
   showCard(reminder, stale);
-  $('lastBackupLabel').textContent = last ? formatRelativeBackupTime(last) : 'Not backed up yet';
+  // Flips for a new backup, and not each time "Just now" grows older.
+  const isNew = previousNumbers !== null && previousBackupAt !== state.meta.lastBackupAt && !$('screenHistory').hidden;
+  previousBackupAt = state.meta.lastBackupAt;
+  flipText($('lastBackupLabel'), last ? formatRelativeBackupTime(last) : 'Not backed up yet', isNew);
 }
 
 function updateRingSmoke(todayCount, limit) {

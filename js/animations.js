@@ -1440,3 +1440,30 @@ export function glidePreset(host, from, to) {
   glide.onfinish = settle;
   window.setTimeout(settle, 700);
 }
+
+// A tick draws itself in place of a button's icon, for a file that is ready.
+export function drawTick(icon) {
+  if (!canAnimate(icon) || icon.hidden) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'draw-tick');
+  svg.setAttribute('aria-hidden', 'true');
+  const [circle, tick] = ['M12 2.6a9.4 9.4 0 1 1 0 18.8 9.4 9.4 0 0 1 0-18.8', 'm7.6 12.4 3 3 5.8-6.4'].map(d => {
+    const path = document.createElementNS(ns, 'path');
+    for (const [name, value] of [['d', d], ['pathLength', '1'], ['stroke-dasharray', '1']]) path.setAttribute(name, value);
+    svg.append(path);
+    return path;
+  });
+  icon.hidden = true;
+  icon.after(svg);
+  const draw = [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }];
+  circle.animate(draw, { duration: 420, easing: 'ease-in-out', fill: 'backwards' });
+  tick.animate(draw, { duration: 260, delay: 380, easing: 'ease-out', fill: 'backwards' });
+  svg.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.28)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: 360, delay: 560, easing: 'ease-out' });
+  window.setTimeout(() => {
+    svg.remove();
+    icon.hidden = false;
+    if (canAnimate(icon)) icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
+  }, 2300);
+}

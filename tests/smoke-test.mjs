@@ -1356,4 +1356,8 @@ delete globalThis.window;
 assert.match(uiJs, /if \(to && to !== from\) glidePreset\(host, from, to\);/);
 assert.equal((appJs.match(/syncBudgetPresets\(/g) ?? []).length, 5, '[5] on every way to open or change the budget');
 
+// v1.9.15 [6] A tick for a finished export, and only then.
+assert.match(appJs, /await exportJSON\(\);[\s\S]{0,160}drawTick\(\$\('exportJsonButton'\)/);
+assert.match(appJs, /await exportCSV\(\);\s*drawTick\(\$\('exportCsvButton'\)/);
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
