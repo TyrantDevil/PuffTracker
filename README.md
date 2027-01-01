@@ -1,4 +1,4 @@
-# Puff Tracker PWA (v1.9.15)
+# Puff Tracker PWA (v1.9.16)
 
 Puff Tracker is a private, offline-first iPhone PWA. By default, puff events, pod history, expenses, budgets, and settings stay strictly in IndexedDB on your device. GitHub Pages serves static app files with zero external scripts, fonts, CDNs, analytics, ads, or runtime dependencies.
 
@@ -11,7 +11,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - One-tap **Record puff** (plus quick Record in the bottom dock), calm non-live **`Last puff X ago`** caption below Record when idle, **instant Undo** (no confirmation dialog; removes only the newest single puff and pops a motivating non-repeating emoji in the ring with no smoke burst and an `aria-live` announcement), and optional mood/trigger tags and notes on entries.
 - **Step-down quit plan** (linear daily target to your quit date, pause or adjust anytime).
 - **Full-screen Craving SOS**: auto-starts a 60-second guided breathing reset on open (4-3-2-1 countdown, progress bar, Pause/Resume, and **I'm okay now** exit). A finished session ends with a bloom and confetti.
-- **Rough-guess nicotine estimate** (`NICOTINE TODAY`) hidden cleanly when unconfigured, with a single **Rough guess** pill.
+- **Rough-guess nicotine estimate** (`Nicotine today`) hidden cleanly when unconfigured, with a single **Rough guess** pill.
 - Lifetime, current pod (`💨`), pods used, time since last puff, and a Saved jar teaser.
 
 ### Trends (`📊 Usage Trends` & `🔥 Streaks & Milestones`)
@@ -30,7 +30,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - **Money jar** (3D beveled coins showing **remaining** monthly budget; turns coral when over budget) and **Saved jar** (finished days under usual daily puffs × cost per puff, never below zero). When you open Spend, both move from the amounts you last saw to the current ones.
 - In-app alerts at **50%, 80%, and 100%**, cost per day, month-end forecast, and calm tap-row editable expenses (whole rupees drop `.00`, delete moved inside Edit dialog).
 - **Editable pod costs in Expenses & monthly breakdown:** replacement pod costs (`podPurchases`) update the single `podPurchases` record directly (never double-counts) and **Remove cost** deletes only the cost while keeping the pod in **Pod History**.
-- **2026 spending:** months with spending appear first; zero-spend months collapse behind a **Show all months** toggle. Monthly average counts only months since your first expense. The bars fill in when you scroll to them.
+- **2026 Spending:** months with spending appear first; zero-spend months collapse behind a **Show all months** toggle. Monthly average counts only months since your first expense. The bars fill in when you scroll to them.
 - **Looking back:** `‹ ›` steps **Monthly Budget** to earlier months and the year chart to earlier years. Past months are compared with your current budget, because earlier budgets are not stored. Tap the label to return to the present; every screen also opens there.
 - **Your year / month story card:** opens a full-screen 5-card story (`Your YYYY` from 25 Dec–7 Jan, `Your Month` the rest of the year) with count-up numbers, growing bars, any past month or year with **Month / Year** and `‹ ›`, tap left/right, hold-to-pause, and empty-card skipping (no auto-play under `prefers-reduced-motion`).
 
@@ -49,6 +49,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 ### Branding, readability & iPhone Pro Max feel
 - **Coin & Breath logo & launch screen:** Vector header/favicon emblem (`assets/icon.svg`), opaque RGB PNG icons (`icon-180.png`, `icon-192.png`, `icon-512.png`), and a `1284×2778` `apple-touch-startup-image` launch screen (`assets/splash-13-pro-max.png`) for iPhone 13 Pro Max (`428×926 @3x`).
 - **Readable dark plum UI:** Minimum `11px` text (including SVG charts), `--muted-2: #9388B8`, 3-tier corner radii (`10px`, `16px`, `22px`, plus pills `99px` and circles `50%`), clean single-status header with optically centered title, frosted safe-area status-bar strip behind the clock and battery, and unified friendly dates (`Today`, `Yesterday`, `21 Dec`, lowercase `am/pm`).
+- **One box per thing:** a card is the only box, and what is inside it is separated by space or a thin line. Cards share one outline, corner and padding, and labels, pills and buttons each have one style.
 - **No accidental zoom:** All inputs and selects are at least `16px`, viewport blocks pinch/double-tap zoom (`maximum-scale=1,user-scalable=no`, `touch-action: pan-x pan-y`), and `gesturestart` is cancelled.
 - **Errors where you can read them:** a wrong field shakes and shows the reason under it, inside the open window.
 - **Safe-area, keyboard-aware dialogs:** Every dialog respects `100dvh` minus top/bottom safe areas, **Settings** is grouped into compact collapsible sections (**Daily target & feel**, **Pod cost & budget**, **Nicotine estimate**, **Home Screen widget sync**), and **Cancel / Save** stay pinned above the software keyboard via `visualViewport`.
@@ -83,14 +84,14 @@ No packages need to be installed. With Node.js 20 or later, run the full check s
 npm test
 ```
 
-- `tests/smoke-test.mjs` validates legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, heat map, 24h peak clock & triggers, draining pod bottle, ring smoke pause, full-screen SOS, Your year/month story, 1-minute puff grouping, instant Undo, pod & pod-cost edits, newest-first Pod History sorting, replaced-pod delta adjustments (incl. `applyServerSync`), viewport/zoom/CSP rules, `16px` input sizing, launch-screen metadata, and the `APP_SHELL` (`puff-tracker-shell-v38`) cache list.
+- `tests/smoke-test.mjs` validates legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, heat map, 24h peak clock & triggers, draining pod bottle, ring smoke pause, full-screen SOS, Your year/month story, 1-minute puff grouping, instant Undo, pod & pod-cost edits, newest-first Pod History sorting, replaced-pod delta adjustments (incl. `applyServerSync`), viewport/zoom/CSP rules, `16px` input sizing, launch-screen metadata, and the `APP_SHELL` (`puff-tracker-shell-v39`) cache list.
 - `tests/widget-test.mjs` validates Scriptable header/invariants, 3-state ring logic, responsive iPhone sizing, offline queue retries, duplicate replay guards, day rollover, `400`/`401` handling, single-fill arc ribbons, uniform native button layout, Medium fallback, and `<1.8` URL fallback.
 
 To run the browser suite against real IndexedDB (in an isolated `puff-tracker-test-*` database that never touches your real data), open `tests/browser-test.html` over HTTPS or `localhost`.
 
 ## Update GitHub Pages
 
-Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v38`).
+Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v39`).
 
 1. Export a JSON backup from your installed iPhone app first.
 2. Commit and push only app source files (never personal backups, `JUULTracker.json`, CSVs, recovery codes, or personal `wrangler.toml`).
@@ -107,7 +108,7 @@ Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.githu
 
 ## iPhone Pro Max checklist
 
-- [ ] Confirm footer shows **`🔒 Private by design · Puff Tracker 1.9.15`**.
+- [ ] Confirm footer shows **`🔒 Private by design · Puff Tracker 1.9.16`**.
 - [ ] Pinch and double-tap → screen does not zoom.
 - [ ] Open **Settings**, **Pod replacement**, **Edit Pod**, and **Add / Edit expense** → tapping any input never zooms, dialog top stays below the notch, and **Cancel / Save** stay visible above the keyboard.
 - [ ] Tap **Record puff** (dashboard & bottom dock) → adds **+1** only with ripple, deep press, quick shake, and loud click sound; **Undo** removes 1 puff instantly with a motivating ring emoji (no confirm dialog, no smoke burst).
