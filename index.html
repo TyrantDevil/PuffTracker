@@ -237,6 +237,11 @@
           </div>
 
           <div class="panel trend-panel">
+            <div class="stepper" data-stepper="trend" role="group" aria-label="Dates to show">
+              <button class="stepper-arrow" type="button" data-step="1" aria-label="Earlier" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+              <button id="trendStepLabel" class="stepper-label" type="button" data-step="0" title="Back to today" disabled>Last 7 days</button>
+              <button class="stepper-arrow" type="button" data-step="-1" aria-label="Later" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+            </div>
             <div class="trend-summary-head">
               <div class="trend-summary-left">
                 <strong id="sevenDayTotal" class="trend-big-total rounded-num">0</strong>
@@ -249,10 +254,15 @@
             <p id="trendChartHint" class="trend-hint-note">Tap any bar for hourly breakdown</p>
             <p id="chartNoDataNote" class="chart-nodata-note" hidden><span aria-hidden="true">ℹ️ </span>Days before your first recorded entry show <strong>no data</strong> instead of zero.</p>
           </div>
-          <div class="panel heatmap-panel" aria-label="Last 15 weeks activity heat map">
+          <div class="panel heatmap-panel" aria-label="Daily activity heat map">
             <div class="heatmap-head">
-              <strong>Last 15 weeks</strong>
+              <strong>Daily activity</strong>
               <span id="heatmapMeta" class="heatmap-meta"></span>
+            </div>
+            <div class="stepper" data-stepper="heat" role="group" aria-label="Weeks to show">
+              <button class="stepper-arrow" type="button" data-step="1" aria-label="Earlier weeks" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+              <button id="heatmapStepLabel" class="stepper-label" type="button" data-step="0" title="Back to the last 15 weeks" disabled>Last 15 weeks</button>
+              <button class="stepper-arrow" type="button" data-step="-1" aria-label="Later weeks" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
             </div>
             <div id="heatmapGrid" class="heatmap-container"></div>
             <div id="heatmapLegend" class="heatmap-legend" aria-hidden="true"></div>
@@ -270,7 +280,15 @@
           </div>
         </section>
 
-        <section class="two-column-section">
+        <section class="section-block">
+          <div class="section-heading"><div><h2><span aria-hidden="true">🕒 </span>Your Patterns</h2></div></div>
+          <div class="stepper" data-stepper="patterns" role="group" aria-label="Month to show">
+            <button class="stepper-arrow" type="button" data-step="1" aria-label="Earlier month" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+            <button id="patternsStepLabel" class="stepper-label" type="button" data-step="0" title="Back to all time" disabled>All time</button>
+            <button class="stepper-arrow" type="button" data-step="-1" aria-label="Later month" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
+        </section>
+        <section class="two-column-section two-column-patterns">
           <article class="panel compact-panel compact-peaks">
             <div class="mini-heading"><strong>Peak hours</strong></div>
             <div id="peakHours" class="peak-clock-wrap"><p class="muted-copy">Log a puff to build your clock.</p></div>

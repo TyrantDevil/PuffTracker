@@ -1257,4 +1257,28 @@ const renderBudgetFn = uiJs.slice(uiJs.indexOf('function renderBudget('), uiJs.i
 assert.match(renderBudgetFn, /const used = current\.budgetPercent;/, '[1] alerts are always about this month');
 assert.match(uiJs, /cancelReveals = \(\) => \{\};\s*returnToPresent\(\);/, '[1] a screen always opens on the present');
 
+// v1.9.14 [2] Trends can look back at earlier ranges, weeks, months and years.
+const trendPast = createDefaultState();
+trendPast.legacy.dailyTotals = { '2025-12-30': 50, '2026-08-01': 10, '2026-12-20': 5, '2026-12-27': 7, '2027-01-01': 3 };
+const weekNow = periods.getTrendPeriod(trendPast, '7d', 0, newYear);
+assert.deepEqual([weekNow.label, weekNow.comparison.currentTotal, weekNow.before], ['26 Dec 2026 – 1 Jan', 10, null]);
+const weekBefore = periods.getTrendPeriod(trendPast, '7d', 1, newYear);
+assert.deepEqual([weekBefore.label, weekBefore.comparison.currentTotal, weekBefore.before], ['19 Dec – 25 Dec 2026', 5, 'the week before'], '[2] the windows follow on from each other');
+const oldest = periods.getTrendPeriod(trendPast, '7d', 999, newYear);
+assert.ok(oldest.comparison.currentSeries.some(day => day.date === '2025-12-30'), '[2] the furthest step reaches the first record');
+assert.equal(periods.getTrendPeriod(trendPast, '7d', oldest.max + 1, newYear).back, oldest.max);
+const year2026 = periods.getTrendPeriod(trendPast, '1y', 1, newYear);
+assert.deepEqual([year2026.label, year2026.comparison.currentTotal, year2026.comparison.previousTotal, year2026.comparison.currentSeries.length], ['2026', 22, 50, 12], '[2] 1Y goes back a calendar year at a time');
+assert.equal(formatPeriodDeltaCopy(year2026.comparison, year2026.before).text, '56% fewer than 2025');
+const weeksNow = periods.getHeatmapPeriod(trendPast, 0, 15, newYear);
+const weeksBefore = periods.getHeatmapPeriod(trendPast, 1, 15, newYear);
+const cellsNow = getHeatmapSeries(trendPast, { now: weeksNow.end, limit: 10 }).cells;
+const cellsBefore = getHeatmapSeries(trendPast, { now: weeksBefore.end, today: newYear, limit: 10 }).cells;
+assert.equal(periods.daysBetween(cellsBefore.at(-1).date, cellsNow[0].date), 1, '[2] no day is skipped or shown twice');
+assert.equal(cellsBefore.some(cell => cell.isToday || cell.isFuture), false, '[2] earlier weeks have no today');
+const patternsPast = createDefaultState();
+patternsPast.events = ['2026-11-05', '2026-12-31', '2027-01-01'].map((date, index) => ({ id: `pp${index}`, localDate: date, timestamp: `${date}T06:00:00.000Z`, createdAt: `${date}T06:00:00.000Z`, podId: 'pod-initial' }));
+assert.deepEqual([0, 1, 2, 3, 9].map(back => { const { label, events } = periods.getEntriesPeriod(patternsPast, back, newYear); return `${label} ${events.length}`; }),
+  ['All time 3', 'January 2027 1', 'December 2026 1', 'November 2026 1', 'November 2026 1']);
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

@@ -836,6 +836,7 @@ h1 {
 .year-metric strong { font-size: clamp(17px, 4.8vw, 21px); font-weight: 850; color: var(--gold); overflow-wrap: anywhere; }
 
 /* Peak Hours & Spending Mini Cards */
+.two-column-section.two-column-patterns { margin-top: 0; }
 .two-column-section { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; margin-top: 12px; }
 .compact-panel { padding: 15px 14px; min-width: 0; }
 .mini-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 13px; }

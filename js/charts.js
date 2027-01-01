@@ -15,7 +15,7 @@ function chartMaximum(value) {
   return step * magnitude;
 }
 
-export function renderBarChart(container, series, { compact = false, showEvery = false, animate = false, interactive = true, limit = null, weekdayLabels = false } = {}) {
+export function renderBarChart(container, series, { compact = false, showEvery = false, animate = false, interactive = true, limit = null, weekdayLabels = false, endsToday = true } = {}) {
   container.replaceChildren();
   if (!Array.isArray(series) || series.length === 0) {
     container.setAttribute('aria-label', 'No usage data is available for this period.');
@@ -80,7 +80,7 @@ export function renderBarChart(container, series, { compact = false, showEvery =
       }
     } else {
       const barHeight = total > 0 ? Math.max(3, (total / max) * innerHeight) : 1.5;
-      const isLast = item.date === lastDate;
+      const isLast = endsToday && item.date === lastDate;
       let barTone;
       if (hasLimit) {
         if (total > limit) barTone = 'chart-bar-over';
@@ -119,7 +119,7 @@ export function renderBarChart(container, series, { compact = false, showEvery =
     if (shouldLabel) {
       let label = item.label;
       if (weekdayLabels && /^\d{4}-\d{2}-\d{2}$/.test(item.date)) {
-        if (index === series.length - 1) {
+        if (endsToday && index === series.length - 1) {
           label = 'Today';
         } else {
           const [y, m, d] = item.date.split('-').map(Number);
@@ -129,7 +129,7 @@ export function renderBarChart(container, series, { compact = false, showEvery =
         label = item.date.slice(8);
       }
       svg.append(svgNode('text', {
-        x: center, y: height - 8, 'text-anchor': 'middle', class: noData ? 'chart-nodata-axis' : (weekdayLabels && index === series.length - 1 ? 'chart-label-active' : 'chart-label')
+        x: center, y: height - 8, 'text-anchor': 'middle', class: noData ? 'chart-nodata-axis' : (weekdayLabels && endsToday && index === series.length - 1 ? 'chart-label-active' : 'chart-label')
       }, label));
     }
   });

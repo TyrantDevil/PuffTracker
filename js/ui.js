@@ -10,7 +10,7 @@ import {
 import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart, renderPeakHoursClock } from './charts.js';
 import { localDateKey, readSeen, saveSeen } from './database.js';
 import {
-  getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison,
+  getQuitPlanProgress, getEffectiveDailyLimit,
   countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries,
   getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges, getMorningStreak,
   getRingSmokeState, getStoryPeriod, buildStoryCards
@@ -26,7 +26,7 @@ import {
   riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
-import { getBudgetPeriod, getYearPeriod, monthsSince } from './periods.js';
+import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, monthsSince } from './periods.js';
 
 export const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -67,7 +67,7 @@ let cancelReveals = () => {};
 let previousExpenseIds = null;
 const shownAmounts = new Map();
 // How many steps back each part of the app is looking. 0 is the present, and every screen opens there.
-const past = { budget: 0, year: 0 };
+const past = { budget: 0, year: 0, trend: 0, heat: 0, patterns: 0 };
 let turning = 0;
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
@@ -253,7 +253,18 @@ const TURNS = {
     previousExpenseIds = null; // another month's rows are not new or removed ones
     renderBudget(renderedState, getSpendSummary(renderedState), formatMonthYear());
   }),
-  year: () => turnPage($('chartYearSpend'), turning, () => renderYearlySpend(renderedState))
+  year: () => turnPage($('chartYearSpend'), turning, () => renderYearlySpend(renderedState)),
+  trend: () => turnPage($('chart7'), turning, () => renderTrends(renderedState, Boolean(turning))),
+  heat: () => {
+    renderHeatmap(renderedState);
+    if (turning) popHeatmap($('heatmapGrid').querySelectorAll('.heatmap-cell'), HEATMAP_WEEKS);
+  },
+  patterns: () => {
+    renderPeakHours(renderedState);
+    if (!turning) return;
+    growClockBars($('peakHours').querySelectorAll('line'));
+    growFromLeft($('triggersList').querySelectorAll('.trigger-bar-fill'));
+  }
 };
 
 // `step` is 1 for further back, -1 for the way forward and 0 for the present.
@@ -437,7 +448,11 @@ export function flashActionFeedback(message) {
   flashActionFeedback.timer = window.setTimeout(() => { node.textContent = ''; }, 2400);
 }
 
-function renderPeakHours(state) {
+function renderPeakHours(wholeState) {
+  const period = getEntriesPeriod(wholeState, past.patterns);
+  past.patterns = period.back;
+  setStepper('patterns', period);
+  const state = { ...wholeState, events: period.events };
   const clockContainer = $('peakHours');
   if (clockContainer) {
     renderPeakHoursClock(clockContainer, getHourlyCounts(state), formatHourShort);
@@ -447,7 +462,7 @@ function renderPeakHours(state) {
     triggersContainer.replaceChildren();
     const breakdown = getTriggerBreakdown(state, 4);
     if (!breakdown.items.length) {
-      triggersContainer.append(element('p', 'muted-copy', 'Tag a puff to see your triggers'));
+      triggersContainer.append(element('p', 'muted-copy', period.back ? 'No tagged puffs this month' : 'Tag a puff to see your triggers'));
       return;
     }
     for (const item of breakdown.items) {
@@ -1074,6 +1089,7 @@ function drawStoryCard(body, card, reduced) {
 
 export function setTrendMode(mode, state) {
   trendMode = ['7d', '30d', '60d', '90d', '1y'].includes(mode) ? mode : '7d';
+  past.trend = 0;
   document.querySelectorAll('[data-compare-mode]').forEach(btn => {
     const active = btn.dataset.compareMode === trendMode;
     btn.classList.toggle('is-active', active);
@@ -1086,7 +1102,11 @@ export function setTrendMode(mode, state) {
 }
 
 function renderTrends(state, forceAnimate = false) {
-  const comp = getPeriodComparison(state, trendMode, new Date(), cachedDailyTotalsMap);
+  const period = getTrendPeriod(state, trendMode, past.trend, new Date(), cachedDailyTotalsMap);
+  past.trend = period.back;
+  const isPast = period.back > 0;
+  const comp = period.comparison;
+  setStepper('trend', period);
   const { limit } = getEffectiveDailyLimit(state);
   const titles = {
     '7d': ['puffs in the last 7 days', 'Daily', 'Tap any bar for hourly breakdown'],
@@ -1096,11 +1116,11 @@ function renderTrends(state, forceAnimate = false) {
     '1y': ['puffs in the last 12 months', 'Monthly', 'Full calendar months']
   };
   const [chartTitle, granLabel, hint] = titles[comp.mode] ?? titles['7d'];
-  $('trendChartTitle').textContent = chartTitle;
+  $('trendChartTitle').textContent = !isPast ? chartTitle : (comp.mode === '1y' ? `puffs in ${period.label}` : chartTitle.replace('the last', 'these'));
   $('trendChartHint').textContent = hint;
   $('trendGranularityBadge').textContent = granLabel;
 
-  const deltaCopy = formatPeriodDeltaCopy(comp);
+  const deltaCopy = formatPeriodDeltaCopy(comp, period.before);
   const badge = $('comparisonDeltaBadge');
   badge.classList.remove('is-down', 'is-up');
   badge.textContent = deltaCopy.text;
@@ -1129,18 +1149,20 @@ function renderTrends(state, forceAnimate = false) {
       animate: false,
       interactive: isDaily,
       limit: chartLimit,
-      weekdayLabels: comp.mode === '7d'
+      weekdayLabels: comp.mode === '7d',
+      endsToday: !isPast
     });
     if (overNote) {
       if (chartLimit !== null) {
         const overCount = countDaysOverLimit(comp.currentSeries, chartLimit);
-        const scope = comp.mode === '7d' ? 'this week' : 'in the last 30 days';
+        const scope = isPast ? 'in these days' : (comp.mode === '7d' ? 'this week' : 'in the last 30 days');
+        const limitName = isPast ? 'current limit' : 'limit';
         overNote.replaceChildren();
         const dot = element('span', `trend-over-dot${overCount === 0 ? ' is-clear' : ''}`);
         dot.setAttribute('aria-hidden', 'true');
         const text = overCount === 0
-          ? `No days over your limit ${scope}`
-          : `${overCount} ${overCount === 1 ? 'day' : 'days'} over your limit ${scope}`;
+          ? `No days over your ${limitName} ${scope}`
+          : `${overCount} ${overCount === 1 ? 'day' : 'days'} over your ${limitName} ${scope}`;
         overNote.append(dot, element('span', '', text));
         overNote.hidden = false;
       } else {
@@ -1149,15 +1171,17 @@ function renderTrends(state, forceAnimate = false) {
     }
     if (changed) sweepBars(chartContainer);
   }
+}
 
-  const heatmapGrid = $('heatmapGrid');
-  if (heatmapGrid) {
-    const heatmap = getHeatmapSeries(state, { weeks: HEATMAP_WEEKS, now: new Date(), dailyTotalsMap: cachedDailyTotalsMap, limit });
-    renderHeatmapChart(heatmapGrid, $('heatmapLegend'), heatmap);
-    if ($('heatmapMeta')) {
-      $('heatmapMeta').textContent = heatmap.hasLimit ? `Limit ${heatmap.limit}` : 'Daily puffs';
-    }
-  }
+function renderHeatmap(state) {
+  const today = new Date();
+  const { limit } = getEffectiveDailyLimit(state);
+  const period = getHeatmapPeriod(state, past.heat, HEATMAP_WEEKS, today);
+  past.heat = period.back;
+  setStepper('heat', period);
+  const heatmap = getHeatmapSeries(state, { weeks: HEATMAP_WEEKS, now: period.end, today, dailyTotalsMap: cachedDailyTotalsMap, limit });
+  renderHeatmapChart($('heatmapGrid'), $('heatmapLegend'), heatmap);
+  $('heatmapMeta').textContent = !heatmap.hasLimit ? 'Daily puffs' : `${period.back ? 'Current limit' : 'Limit'} ${heatmap.limit}`;
 }
 
 export function renderDayDetail(state, dateKey) {
@@ -1480,6 +1504,7 @@ export function renderApp(state) {
   renderQuitPlan(state);
   renderNicotineCard(state, counts.today);
   renderTrends(state);
+  renderHeatmap(state);
   const newlyUnlocked = renderStreaksAndBadges(state);
   renderPeakHours(state);
   renderEvents(state);

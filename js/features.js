@@ -145,9 +145,9 @@ export function countDaysOverLimit(series, limit) {
   return series.reduce((sum, item) => sum + (item.hasData !== false && (Number(item.total) || 0) > limit ? 1 : 0), 0);
 }
 
-export function formatPeriodDeltaCopy(comp) {
+export function formatPeriodDeltaCopy(comp, before = null) {
   if (!comp) return { text: 'no data', tone: 'neutral' };
-  const periodLabel = {
+  const periodLabel = before ?? {
     '7d': 'last week',
     '30d': 'prior 30 days',
     '60d': 'prior 60 days',
@@ -166,12 +166,13 @@ export function formatPeriodDeltaCopy(comp) {
   return { text: `Same as ${periodLabel}`, tone: 'neutral' };
 }
 
-export function getHeatmapSeries(state, { weeks = 15, now = new Date(), dailyTotalsMap = null, limit = undefined } = {}) {
+// For earlier weeks, `now` is their last Sunday and `today` the real day.
+export function getHeatmapSeries(state, { weeks = 15, now = new Date(), today = now, dailyTotalsMap = null, limit = undefined } = {}) {
   const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const firstDate = getFirstRecordDate(state);
   const effectiveLimit = limit === undefined ? getEffectiveDailyLimit(state, now).limit : limit;
   const hasLimit = effectiveLimit !== null && Number.isFinite(effectiveLimit) && effectiveLimit > 0;
-  const todayKey = localDateKey(now);
+  const todayKey = localDateKey(today);
   const todayDowMon = (now.getDay() + 6) % 7; // Mon=0..Sun=6
   const startOffsetDays = todayDowMon + (weeks - 1) * 7;
   const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - startOffsetDays);
