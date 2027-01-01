@@ -1,4 +1,4 @@
-# Puff Tracker PWA (v1.9.13)
+# Puff Tracker PWA (v1.9.14)
 
 Puff Tracker is a private, offline-first iPhone PWA. By default, puff events, pod history, expenses, budgets, and settings stay strictly in IndexedDB on your device. GitHub Pages serves static app files with zero external scripts, fonts, CDNs, analytics, ads, or runtime dependencies.
 
@@ -21,6 +21,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - **24-hour peak clock** and **Triggers** card (top 4 mood tags `%`).
 - Days before your first recorded entry display **`no data`** instead of zero.
 - The main chart rises each time you open Trends.
+- **Looking back:** `‹ ›` steps the main chart to earlier ranges (1Y goes a calendar year at a time), the heat map to earlier weeks, and peak hours and triggers from all time to single months. The day breakdown steps day by day.
 - **Streaks & Milestones:** a new badge pops up over the Today ring, flies to Trends and lights up there. The first time you open the app after a day within your limit, a flame counts your streak up.
 
 ### Spend (`💰 Spent & Saved`)
@@ -29,11 +30,12 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - In-app alerts at **50%, 80%, and 100%**, cost per day, month-end forecast, and calm tap-row editable expenses (whole rupees drop `.00`, delete moved inside Edit dialog).
 - **Editable pod costs in Expenses & monthly breakdown:** replacement pod costs (`podPurchases`) update the single `podPurchases` record directly (never double-counts) and **Remove cost** deletes only the cost while keeping the pod in **Pod History**.
 - **2026 spending:** months with spending appear first; zero-spend months collapse behind a **Show all months** toggle. Monthly average counts only months since your first expense. The bars fill in when you scroll to them.
-- **Your year / month story card:** opens a full-screen 5-card story (`Your YYYY` from 25 Dec–7 Jan, `Your Month` the rest of the year) with count-up numbers, growing bars, tap left/right, hold-to-pause, and empty-card skipping (no auto-play under `prefers-reduced-motion`).
+- **Looking back:** `‹ ›` steps **Monthly Budget** to earlier months and the year chart to earlier years. Past months are compared with your current budget, because earlier budgets are not stored. Tap the label to return to the present; every screen also opens there.
+- **Your year / month story card:** opens a full-screen 5-card story (`Your YYYY` from 25 Dec–7 Jan, `Your Month` the rest of the year) with count-up numbers, growing bars, any past month or year with **Month / Year** and `‹ ›`, tap left/right, hold-to-pause, and empty-card skipping (no auto-play under `prefers-reduced-motion`).
 
 ### History & Backup (`📦 Pod Management`, `📝 Puff Entries`, `🔄 Pod History`, `💾 Backup & Restore`)
 - **Pod Management** with draining **pod bottle SVG** (green `>40%`, gold `15–40%`, red `<15%`, rough days-left estimate) and **Replace pod** button.
-- **Puff Entries** showing the latest 3 as calm tap-rows with day headers (`Today`, `Yesterday`, `Sun, 27 Dec`) and a **Maximize (`All`)** button that loads lazily in 7-day pages (`Show more` +14 days):
+- **Puff Entries** showing the latest 3 as calm tap-rows with day headers (`Today`, `Yesterday`, `Sun, 27 Dec`) and a **Maximize (`All`)** button that loads lazily in 7-day pages (`Show more` +14 days), for all entries or one month with `‹ ›`:
   - **1-minute display-only grouping:** rapid puffs on the same pod and local day within `< 60s` of the group's first puff appear as one row (`×N` badge, time range to the second, pod, **Edit** / **Remove**). Every tap is still stored as its own event, so totals, Trends, sync, the widget, and backups stay exact.
   - **Tag last puff** still tags the newest single puff. Group **Edit** updates mood and note across the whole group (timestamp edits stay on single puffs); **Remove** deletes the group with confirmation and per-ID sync tombstones.
 - **Pod History** sorted **newest-first** by replaced date with consistent date formatting (without inventing times for date-only imported records), inline cost display (`· ₹N`), and **Edit** on every row (no Delete button):
@@ -79,14 +81,14 @@ No packages need to be installed. With Node.js 20 or later, run the full check s
 npm test
 ```
 
-- `tests/smoke-test.mjs` validates legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, heat map, 24h peak clock & triggers, draining pod bottle, ring smoke pause, full-screen SOS, Your year/month story, 1-minute puff grouping, instant Undo, pod & pod-cost edits, newest-first Pod History sorting, replaced-pod delta adjustments (incl. `applyServerSync`), viewport/zoom/CSP rules, `16px` input sizing, launch-screen metadata, and the `APP_SHELL` (`puff-tracker-shell-v36`) cache list.
+- `tests/smoke-test.mjs` validates legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, heat map, 24h peak clock & triggers, draining pod bottle, ring smoke pause, full-screen SOS, Your year/month story, 1-minute puff grouping, instant Undo, pod & pod-cost edits, newest-first Pod History sorting, replaced-pod delta adjustments (incl. `applyServerSync`), viewport/zoom/CSP rules, `16px` input sizing, launch-screen metadata, and the `APP_SHELL` (`puff-tracker-shell-v37`) cache list.
 - `tests/widget-test.mjs` validates Scriptable header/invariants, 3-state ring logic, responsive iPhone sizing, offline queue retries, duplicate replay guards, day rollover, `400`/`401` handling, single-fill arc ribbons, uniform native button layout, Medium fallback, and `<1.8` URL fallback.
 
 To run the browser suite against real IndexedDB (in an isolated `puff-tracker-test-*` database that never touches your real data), open `tests/browser-test.html` over HTTPS or `localhost`.
 
 ## Update GitHub Pages
 
-Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v36`).
+Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v37`).
 
 1. Export a JSON backup from your installed iPhone app first.
 2. Commit and push only app source files (never personal backups, `JUULTracker.json`, CSVs, recovery codes, or personal `wrangler.toml`).
@@ -103,7 +105,7 @@ Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.githu
 
 ## iPhone Pro Max checklist
 
-- [ ] Confirm footer shows **`🔒 Private by design · Puff Tracker 1.9.13`**.
+- [ ] Confirm footer shows **`🔒 Private by design · Puff Tracker 1.9.14`**.
 - [ ] Pinch and double-tap → screen does not zoom.
 - [ ] Open **Settings**, **Pod replacement**, **Edit Pod**, and **Add / Edit expense** → tapping any input never zooms, dialog top stays below the notch, and **Cancel / Save** stay visible above the keyboard.
 - [ ] Tap **Record puff** (dashboard & bottom dock) → adds **+1** only with ripple, deep press, quick shake, and loud click sound; **Undo** removes 1 puff instantly with a motivating ring emoji (no confirm dialog, no smoke burst).
