@@ -426,11 +426,23 @@
         </section>
 
         <section id="storyCard" class="panel story-teaser-card" aria-label="Usage story">
+          <div class="story-teaser-row">
           <div class="story-teaser-copy">
             <h3 id="storyCardTitle">Your year</h3>
             <p id="storyCardSubtitle" class="story-teaser-sub">Your year in five quick cards</p>
           </div>
           <button id="playStoryButton" class="primary-button story-play-btn" type="button">Play</button>
+          </div>
+          <div class="story-kinds glide-host" role="group" aria-label="Story length">
+            <span id="storyKindGlide" class="glide range-glide" aria-hidden="true"></span>
+            <button class="range-chip is-active" type="button" data-story-kind="month">Month</button>
+            <button class="range-chip" type="button" data-story-kind="year">Year</button>
+          </div>
+          <div class="stepper" data-stepper="story" role="group" aria-label="Story to play">
+            <button class="stepper-arrow" type="button" data-step="1" aria-label="Earlier story" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+            <button id="storyStepLabel" class="stepper-label" type="button" data-step="0" title="Back to now" disabled>This month</button>
+            <button class="stepper-arrow" type="button" data-step="-1" aria-label="Later story" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
         </section>
       </div>
 

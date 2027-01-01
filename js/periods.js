@@ -2,7 +2,7 @@
 // `back` counts steps into the past, and 0 is the present. `max` is the furthest step that has data.
 import { localDateKey } from './database.js';
 import { FULL_MONTH_NAMES, buildDailyTotalsMap, formatMonthYear, formatShortDate, getFirstRecordDate } from './statistics.js';
-import { getPeriodComparison } from './features.js';
+import { getMonthStory, getPeriodComparison, getStoryPeriod, getYearStory } from './features.js';
 
 export const monthAt = (now, back) => new Date(now.getFullYear(), now.getMonth() - back, 1);
 export const lastDayOf = month => new Date(month.getFullYear(), month.getMonth() + 1, 0);
@@ -127,4 +127,17 @@ export function getDayPeriod(state, back, now = new Date()) {
   const step = clamp(back, max);
   const date = dayAt(now, step);
   return { back: step, max, date: localDateKey(date), label: date.toLocaleDateString('en-GB', { weekday: 'long' }) };
+}
+
+// The story card. `back` is null until you choose, which offers the story that fits the date.
+export function getStoryChoice(state, kind, back, now = new Date()) {
+  const first = earliest([getFirstRecordDate(state), getFirstSpendDate(state)]);
+  const offered = getStoryPeriod(now);
+  const shownKind = kind ?? offered.kind;
+  const home = shownKind === 'year' && offered.kind === 'year' ? now.getFullYear() - offered.year : 0;
+  const max = shownKind === 'year' ? yearsSince(first, now) : monthsSince(first, now);
+  const step = clamp(back ?? home, max);
+  const month = monthAt(now, step);
+  const story = shownKind === 'year' ? getYearStory(now.getFullYear() - step) : getMonthStory(month.getFullYear(), month.getMonth(), now);
+  return { kind: shownKind, back: step, max, label: shownKind === 'year' ? String(story.year) : formatMonthYear(month), story };
 }

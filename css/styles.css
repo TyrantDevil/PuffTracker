@@ -2018,13 +2018,25 @@ select.form-input::picker-icon { display: none; }
 .expense-edit { min-height: 29px; min-width: 38px; padding: 5px 8px; font-size: 11px; }
 
 /* Year/Month Story teaser card & full-screen deck */
-.story-teaser-card {
-  margin-top: 22px;
-  padding: 18px 18px;
+.story-teaser-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+}
+.story-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 15px 0 8px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-well);
+}
+.story-teaser-card .stepper { margin-bottom: 0; }
+.story-teaser-card {
+  margin-top: 22px;
+  padding: 18px 18px;
   border-color: rgba(124, 245, 200, 0.28);
   background: linear-gradient(145deg, #27374F 0%, var(--surface) 64%);
 }

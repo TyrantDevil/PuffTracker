@@ -270,36 +270,33 @@ export function getRingSmokeState(todayCount, limit) {
   return { ratio, fillPercent: Math.round(ratio * 100), tone, active: true };
 }
 
+export function getYearStory(year) {
+  return {
+    kind: 'year',
+    year,
+    label: String(year),
+    title: `Your ${year}`,
+    subtitle: 'Your year in five quick cards',
+    startDate: `${year}-01-01`,
+    endDate: `${year}-12-31`
+  };
+}
+
+// The story to offer first: the year around New Year, and the month otherwise.
 export function getStoryPeriod(now = new Date()) {
   const year = now.getFullYear();
   const month = now.getMonth();
   const day = now.getDate();
-  if (month === 11 && day >= 25) {
-    return {
-      kind: 'year',
-      year,
-      label: String(year),
-      title: `Your ${year}`,
-      subtitle: 'Your year in five quick cards',
-      startDate: `${year}-01-01`,
-      endDate: `${year}-12-31`
-    };
-  }
-  if (month === 0 && day <= 7) {
-    const prevYear = year - 1;
-    return {
-      kind: 'year',
-      year: prevYear,
-      label: String(prevYear),
-      title: `Your ${prevYear}`,
-      subtitle: 'Your year in five quick cards',
-      startDate: `${prevYear}-01-01`,
-      endDate: `${prevYear}-12-31`
-    };
-  }
+  if (month === 11 && day >= 25) return getYearStory(year);
+  if (month === 0 && day <= 7) return getYearStory(year - 1);
+  return getMonthStory(year, month, now);
+}
+
+export function getMonthStory(year, month, now = new Date()) {
   const mm = String(month + 1).padStart(2, '0');
   const lastDay = String(new Date(year, month + 1, 0).getDate()).padStart(2, '0');
-  const monthName = FULL_MONTH_NAMES[month];
+  const name = FULL_MONTH_NAMES[month];
+  const monthName = year === now.getFullYear() ? name : `${name} ${year}`;
   return {
     kind: 'month',
     year,
@@ -312,8 +309,7 @@ export function getStoryPeriod(now = new Date()) {
   };
 }
 
-export function buildStoryCards(state, now = new Date(), dailyTotalsMap = null) {
-  const period = getStoryPeriod(now);
+export function buildStoryCards(state, now = new Date(), dailyTotalsMap = null, period = getStoryPeriod(now)) {
   const map = dailyTotalsMap instanceof Map ? dailyTotalsMap : buildDailyTotalsMap(state);
   const today = localDateKey(now);
   const periodEndCap = period.endDate < today ? period.endDate : today;

@@ -13,7 +13,7 @@ import {
   getQuitPlanProgress, getEffectiveDailyLimit,
   countDaysOverLimit, formatPeriodDeltaCopy, getHeatmapSeries,
   getHourlyBreakdown, getNicotineEstimate, formatNicotineCardCopy, getStreaksAndBadges, getMorningStreak,
-  getRingSmokeState, getStoryPeriod, buildStoryCards
+  getRingSmokeState, buildStoryCards
 } from './features.js';
 import { enhanceHapticControls, syncHapticOverlays } from './haptics.js';
 import {
@@ -26,7 +26,7 @@ import {
   riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
-import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, getDayPeriod, daysBetween, monthsSince } from './periods.js';
+import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, getDayPeriod, getStoryChoice, daysBetween, monthsSince } from './periods.js';
 
 export const $ = id => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -67,7 +67,9 @@ let cancelReveals = () => {};
 let previousExpenseIds = null;
 const shownAmounts = new Map();
 // How many steps back each part of the app is looking. 0 is the present, and every screen opens there.
-const past = { budget: 0, year: 0, trend: 0, heat: 0, patterns: 0, entries: 0, day: 0 };
+const past = { budget: 0, year: 0, trend: 0, heat: 0, patterns: 0, entries: 0, day: 0, story: null };
+let storyKind = null;
+let shownStory = null;
 let turning = 0;
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
@@ -269,12 +271,13 @@ const TURNS = {
   day: () => {
     drawDay();
     playDayDetailIntro();
-  }
+  },
+  story: () => renderStoryTeaser(renderedState)
 };
 
 // `step` is 1 for further back, -1 for the way forward and 0 for the present.
 export function stepPast(name, step) {
-  const from = past[name];
+  const from = past[name] ?? shownStory.back;
   past[name] = step === 0 ? 0 : Math.max(0, from + step);
   if (past[name] === from) return;
   cancelReveals(); // what you asked for shows at once, without waiting for a scroll
@@ -288,11 +291,29 @@ export function stepPast(name, step) {
 // A screen always opens on the present, so an old month is never mistaken for this one.
 function returnToPresent() {
   for (const name of Object.keys(TURNS)) {
-    if (!past[name] || name === 'entries' || name === 'day') continue; // windows start afresh as they open
+    if (!past[name] || ['entries', 'day', 'story'].includes(name)) continue; // windows start afresh as they open
     past[name] = 0;
     TURNS[name]();
   }
+  if (storyKind || past.story !== null) {
+    storyKind = null;
+    past.story = null;
+    renderStoryTeaser(renderedState);
+  }
 }
+
+// Month or Year on the story card. Each starts at the one that fits the date.
+export function setStoryKind(kind) {
+  if (kind === shownStory.kind) return;
+  storyKind = kind;
+  past.story = null;
+  turning = 1;
+  renderStoryTeaser(renderedState);
+  turning = 0;
+}
+
+// What the Play button plays.
+export const getShownStory = () => shownStory;
 
 // Turns the budget to the month of an expense that was just added, so you see it arrive.
 export function showBudgetMonth(dateKey) {
@@ -1005,15 +1026,25 @@ function renderYearlySpend(state) {
 }
 
 function renderStoryTeaser(state) {
-  const period = getStoryPeriod(new Date());
-  const cards = buildStoryCards(state, new Date(), cachedDailyTotalsMap);
+  const choice = getStoryChoice(state, storyKind, past.story);
+  const period = choice.story;
+  const cards = buildStoryCards(state, new Date(), cachedDailyTotalsMap, period);
+  shownStory = { kind: choice.kind, back: choice.back, title: period.title, cards };
+  if (past.story !== null) past.story = choice.back;
+  setStepper('story', choice);
+  document.querySelectorAll('[data-story-kind]').forEach(button => {
+    const active = button.dataset.storyKind === choice.kind;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+    if (active) highlightButton($('storyKindGlide'), button);
+  });
   const titleEl = $('storyCardTitle');
   const subEl = $('storyCardSubtitle');
   const playBtn = $('playStoryButton');
   if (!titleEl || !subEl || !playBtn) return;
-  titleEl.textContent = period.title;
+  turnLabel(titleEl, period.title, turning);
   if (!cards.length) {
-    subEl.textContent = 'Log a few days to unlock your story';
+    subEl.textContent = choice.max ? `Nothing recorded in ${period.label}` : 'Log a few days to unlock your story';
     playBtn.disabled = true;
     return;
   }

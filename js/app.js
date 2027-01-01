@@ -16,11 +16,11 @@ import {
   setTrendMode, showDay, getShownDay, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
   playMoments, holdMoments, releaseMoments, endMoment, catchUpJars, showCard,
-  stepPast, showBudgetMonth
+  stepPast, showBudgetMonth, setStoryKind, getShownStory
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
-import { getEffectiveDailyLimit, getSosStepState, getStoryPeriod, buildStoryCards } from './features.js';
+import { getEffectiveDailyLimit, getSosStepState } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
   animateScreenEnter, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
@@ -937,15 +937,21 @@ function bindEvents() {
   if (playBtn) {
     playBtn.addEventListener('click', () => {
       if (!currentState) return;
-      const period = getStoryPeriod(new Date());
-      storyCards = buildStoryCards(currentState, new Date());
-      if (!storyCards.length) return;
-      storyPeriodTitle = period.title;
+      const story = getShownStory();
+      if (!story?.cards.length) return;
+      storyCards = story.cards;
+      storyPeriodTitle = story.title;
       showDialog($('storyDialog'));
       enhanceHapticControls($('storyDialog'));
       showStoryCard(0, { opening: true });
     });
   }
+  document.querySelectorAll('[data-story-kind]').forEach(button => {
+    button.addEventListener('click', () => {
+      setStoryKind(button.dataset.storyKind);
+      syncHapticOverlays(hapticsOn());
+    });
+  });
   const storyStage = $('storyStage');
   if (storyStage) {
     storyStage.addEventListener('pointerdown', () => {

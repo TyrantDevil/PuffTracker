@@ -1286,4 +1286,14 @@ assert.deepEqual([0, 1, 2, 5000].map(back => periods.getDayPeriod(trendPast, bac
 assert.equal(periods.getDayPeriod(trendPast, 1, newYear).label, 'Thursday');
 assert.match(uiJs, /export function clearAllEventsModal\(\) \{\s*past\.entries = 0;/, '[3] the window opens on all entries');
 
+// v1.9.14 [4] Any past month or year has its story.
+const offeredStory = periods.getStoryChoice(trendPast, null, null, newYear);
+assert.deepEqual([offeredStory.kind, offeredStory.back, offeredStory.max, offeredStory.story.title], ['year', 1, 2, 'Your 2026'], '[4] in the first week of January the past year is offered first');
+assert.equal(periods.getStoryChoice(trendPast, 'year', 0, newYear).story.title, 'Your 2027');
+assert.equal(periods.getStoryChoice(trendPast, 'month', null, newYear).story.title, 'Your January');
+assert.equal(periods.getStoryChoice(trendPast, 'month', 1, newYear).story.title, 'Your December 2026', '[4] a month of another year names it');
+const decemberCards = buildStoryCards(trendPast, newYear, null, periods.getStoryChoice(trendPast, 'month', 1, newYear).story);
+assert.equal(decemberCards.at(-1).headline, '12 puffs', '[4] the cards are about that month only');
+assert.equal(buildStoryCards(trendPast, newYear).at(-1).headline, '22 puffs', '[4] without a choice, the offered story plays');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
