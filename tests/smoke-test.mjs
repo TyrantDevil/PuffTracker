@@ -1363,4 +1363,14 @@ assert.match(appJs, /await exportCSV\(\);\s*drawTick\(\$\('exportCsvButton'\)/);
 // v1.9.15 [7] The status pill eases between online and offline, but not as the app opens.
 assert.match(appJs, /if \(currentState && words\.textContent !== label\) changeStatus\(status, draw\);\s*else draw\(\);/);
 
+// v1.9.16 [1] A card is the only box: nothing inside one draws its own, and every card shares one outline.
+const cssRule = selector => css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.\\-]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? assert.fail(`no rule for ${selector}`);
+for (const inner of ['.hero-metrics', '.chart-container', '.stepper', '.streak-metric', '.badge-tile', '.badge-tile.is-unlocked', '.year-metric', '.toggle-row']) {
+  assert.doesNotMatch(cssRule(inner), /border:|border-color|background/, `[1] ${inner} must not be a box inside a card`);
+}
+for (const card of ['.panel', '.hero-panel', '.stat-card']) {
+  assert.match(cssRule(card), /border: 1px solid var\(--card-line\);/, `[1] ${card} uses the shared outline`);
+  assert.match(cssRule(card), /border-radius: 22px;/);
+}
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
