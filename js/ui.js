@@ -998,7 +998,7 @@ function renderBudget(state, current, monthLabel) {
   const label = isPast ? period.label : monthLabel;
   const monthName = label.split(' ')[0];
   setStepper('budget', { ...period, label });
-  $('budgetKicker').textContent = isPast ? `SPENT IN ${monthName.toUpperCase()}` : 'SPENT THIS MONTH';
+  $('budgetKicker').textContent = isPast ? `Spent in ${monthName}` : 'Spent this month';
   $('monthlyBudgetName').textContent = isPast ? 'Current budget' : 'Monthly budget';
   $('monthlyRemainingName').textContent = isPast ? 'Left over' : 'Remaining';
   $('monthForecastIcon').textContent = isPast ? '🗓️ ' : '🔮 ';
@@ -1084,13 +1084,12 @@ function renderYearlySpend(state) {
   past.year = period.back;
   const yearly = getYearlySpendSummary(state, period.end, new Date());
   setStepper('year', period);
-  $('yearlyKicker').textContent = period.back ? 'FULL YEAR' : 'YEAR TO DATE';
-  turnLabel($('yearlySpendTitle'), `${yearly.year} spending`, turning);
-  $('yearlyElapsedLabel').textContent = 'Tap a month';
+  $('yearlyKicker').textContent = period.back ? 'Full year' : 'Year to date';
+  turnLabel($('yearlySpendTitle'), `${yearly.year} Spending`, turning);
   showAmount('yearlySpendTotal', yearly.totalPaise, formatRupees);
   $('yearlyAvgLabel').textContent = yearly.elapsedMonths > 0
-    ? `AVG (${yearly.elapsedMonths} MO)`
-    : 'MONTHLY AVG';
+    ? `Average (${yearly.elapsedMonths} ${yearly.elapsedMonths === 1 ? 'month' : 'months'})`
+    : 'Monthly average';
   showAmount('yearlyMonthlyAvg', yearly.monthlyAveragePaise, formatRupees);
   const sig = JSON.stringify(yearly.monthlyTotals);
   const changed = !swiped && previousYearSignature !== null && previousYearSignature !== sig;
@@ -1476,7 +1475,7 @@ function renderDailyRing(state, todayCount) {
     }
     previousRingOffset = RING_CIRCUMFERENCE;
     progress.setAttribute('stroke', 'url(#ringGradUnset)');
-    $('ringEyebrow').textContent = 'PUFFS TODAY';
+    $('ringEyebrow').textContent = 'Puffs today';
     $('ringSubLabel').textContent = todayCount === 1 ? 'puff recorded' : 'puffs recorded';
     $('ringPercent').textContent = 'Set daily limit';
     $('limitChipText').textContent = 'Set limit';
@@ -1525,7 +1524,7 @@ function renderDailyRing(state, todayCount) {
   }
   previousRingOffset = nextOffset;
   progress.setAttribute('stroke', gradient);
-  $('ringEyebrow').textContent = source === 'plan' ? 'PLAN TARGET' : 'DAILY LIMIT';
+  $('ringEyebrow').textContent = source === 'plan' ? 'Plan target' : 'Daily limit';
   $('ringSubLabel').textContent = `of ${limit.toLocaleString()} puffs`;
   $('ringPercent').textContent = badgeText;
   $('limitChipText').textContent = source === 'plan' ? `Plan: ${limit.toLocaleString()}` : `Limit: ${limit.toLocaleString()}`;

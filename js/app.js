@@ -365,7 +365,7 @@ function openFilePicker() {
   $('importFileInput').click();
 }
 
-const RESTORE = ['♻️ ', 'RESTORE BACKUP', 'Replace local data?'];
+const RESTORE = ['♻️ ', 'Restore backup', 'Replace local data?'];
 
 function askToConfirm([icon, kicker, title], message, action) {
   $('confirmIcon').textContent = icon;
@@ -1309,7 +1309,7 @@ function bindEvents() {
       if (!old) return;
       pendingRestoreKind = 'clean';
       pendingRestore = null;
-      askToConfirm(['🧹 ', 'STORAGE', `Remove ${old} old ${old === 1 ? 'copy' : 'copies'}?`], `The newest ${KEPT_COPIES} stay, so you can still recover. Your puffs, pods and spending are not touched.`, 'Remove');
+      askToConfirm(['🧹 ', 'Storage', `Remove ${old} old ${old === 1 ? 'copy' : 'copies'}?`], `The newest ${KEPT_COPIES} stay, so you can still recover. Your puffs, pods and spending are not touched.`, 'Remove');
     } catch (error) {
       toast(error.message, true);
     }

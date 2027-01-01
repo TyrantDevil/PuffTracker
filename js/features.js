@@ -366,14 +366,14 @@ export function buildStoryCards(state, now = new Date(), dailyTotalsMap = null, 
 
     cards.push({
       id: 'pace',
-      kicker: 'PUFFS A DAY',
+      kicker: 'Puffs a day',
       headline: `${avg.toLocaleString()} a day`,
       animateTarget: { to: avg, format: 'number', suffix: ' a day' },
       body,
       bars,
       stats: [
-        { label: 'LOGGED DAYS', value: finishedEntries.length.toLocaleString() },
-        { label: 'PERIOD AVG', value: `${avg.toLocaleString()}/d` }
+        { label: 'Logged days', value: finishedEntries.length.toLocaleString() },
+        { label: 'Average', value: `${avg.toLocaleString()}/d` }
       ]
     });
   }
@@ -394,16 +394,16 @@ export function buildStoryCards(state, now = new Date(), dailyTotalsMap = null, 
   }
   if (spentPaise > 0 || savedPaise > 0) {
     const primaryIsSpend = spentPaise > 0;
-    const stats = [{ label: 'SPENT', value: formatRupees(spentPaise) }];
+    const stats = [{ label: 'Spent', value: formatRupees(spentPaise) }];
     if (savedConfigured || savedPaise > 0) {
-      stats.push({ label: 'SAVED', value: formatRupees(savedPaise) });
+      stats.push({ label: 'Saved', value: formatRupees(savedPaise) });
     }
     const body = savedPaise > 0
       ? `Spent ${formatRupees(spentPaise)} and kept ${formatRupees(savedPaise)} on lighter finished days.`
       : `Recorded ${formatRupees(spentPaise)} in pod costs and expenses during ${period.label}.`;
     cards.push({
       id: 'money',
-      kicker: 'MONEY',
+      kicker: 'Money',
       headline: primaryIsSpend ? formatRupees(spentPaise) : formatRupees(savedPaise),
       animateTarget: { to: primaryIsSpend ? spentPaise : savedPaise, format: 'rupees', suffix: '' },
       subline: primaryIsSpend ? 'spent' : 'estimated saved',
@@ -439,15 +439,15 @@ export function buildStoryCards(state, now = new Date(), dailyTotalsMap = null, 
       : `Your lightest finished day was ${lightestLabel} with ${lightest[1].toLocaleString()} ${lightest[1] === 1 ? 'puff' : 'puffs'}.`;
     cards.push({
       id: 'streak',
-      kicker: bestStreak > 0 ? 'BEST STREAK' : 'LIGHTEST DAY',
+      kicker: bestStreak > 0 ? 'Best streak' : 'Lightest day',
       headline,
       animateTarget: bestStreak > 0
         ? { to: bestStreak, format: 'number', suffix: bestStreak === 1 ? ' day' : ' days' }
         : { to: lightest[1], format: 'number', suffix: lightest[1] === 1 ? ' puff' : ' puffs' },
       body,
       stats: [
-        { label: 'BEST STREAK', value: `${bestStreak}d` },
-        { label: 'LIGHTEST DAY', value: lightestLabel }
+        { label: 'Best streak', value: `${bestStreak}d` },
+        { label: 'Lightest day', value: lightestLabel }
       ]
     });
   }
@@ -478,13 +478,13 @@ export function buildStoryCards(state, now = new Date(), dailyTotalsMap = null, 
       : `Most logged around ${peakLabel}. Tag puffs to spot triggers.`;
     cards.push({
       id: 'rhythm',
-      kicker: 'YOUR RHYTHM',
+      kicker: 'Your rhythm',
       headline: peakLabel,
       animateTarget: null,
       body,
       stats: [
-        { label: 'BUSIEST HOUR', value: peakLabel },
-        { label: 'TOP TRIGGER', value: topMoodEntry ? topMoodEntry[0] : 'None tagged' }
+        { label: 'Busiest hour', value: peakLabel },
+        { label: 'Top trigger', value: topMoodEntry ? topMoodEntry[0] : 'None tagged' }
       ]
     });
   }
@@ -493,16 +493,16 @@ export function buildStoryCards(state, now = new Date(), dailyTotalsMap = null, 
   const totalPuffs = periodAllEntries.reduce((sum, [, count]) => sum + count, 0);
   const activeDays = periodAllEntries.length;
   if (totalPuffs > 0 || spentPaise > 0 || finishedEntries.length > 0) {
-    const stats = [{ label: 'ACTIVE DAYS', value: activeDays.toLocaleString() }];
-    if (spentPaise > 0) stats.push({ label: 'TOTAL SPENT', value: formatRupees(spentPaise) });
+    const stats = [{ label: 'Active days', value: activeDays.toLocaleString() }];
+    if (spentPaise > 0) stats.push({ label: 'Total spent', value: formatRupees(spentPaise) });
     else if (finishedEntries.length > 0) {
       const avgAll = Math.round(finishedEntries.reduce((s, [, c]) => s + c, 0) / finishedEntries.length);
-      stats.push({ label: 'AVG / DAY', value: avgAll.toLocaleString() });
+      stats.push({ label: 'Average a day', value: avgAll.toLocaleString() });
     }
-    if (savedPaise > 0) stats.push({ label: 'SAVED', value: formatRupees(savedPaise) });
+    if (savedPaise > 0) stats.push({ label: 'Saved', value: formatRupees(savedPaise) });
     cards.push({
       id: 'summary',
-      kicker: period.title.toUpperCase(),
+      kicker: period.title,
       headline: `${totalPuffs.toLocaleString()} puffs`,
       animateTarget: { to: totalPuffs, format: 'number', suffix: ' puffs' },
       body: `Tracked across ${activeDays} logged ${activeDays === 1 ? 'day' : 'days'} in ${period.label}. All data stays on your device.`,

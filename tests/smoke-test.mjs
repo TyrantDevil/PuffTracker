@@ -322,7 +322,7 @@ assert.doesNotMatch(topbarMatch[1], /OFFLINE|PERSONAL · PRIVATE/i, 'topbar must
 const nicSectionMatch = html.match(/<section id="nicotineGuessCard"[\s\S]*?<\/section>/);
 assert.ok(nicSectionMatch, '[14] nicotineGuessCard must exist');
 assert.match(nicSectionMatch[0], /aria-label="Nicotine estimate"/);
-assert.match(nicSectionMatch[0], /NICOTINE TODAY/);
+assert.match(nicSectionMatch[0], /Nicotine today/);
 assert.equal((nicSectionMatch[0].match(/Rough guess/gi) || []).length, 1, '[14] Rough guess must appear exactly once');
 const lastPuffTagMatch = html.match(/<p[^>]*id="lastPuffInline"[^>]*>/);
 assert.doesNotMatch(html, /class="panel comparison-card"/, '[3] separate comparison card must be merged into trend card');
@@ -1154,7 +1154,7 @@ assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*\.launch-screen \{ 
 assert.equal((appJs.match(/^\s*leaveLaunchScreen\(\);/gm) ?? []).length, 2, 'it leaves once the app is drawn, and if starting fails');
 
 // v1.9.13 iPhones draw the infinity emoji as a square of its own, so the Lifetime icon is drawn in the page.
-assert.match(html, /<span class="stat-icon icon-mint" aria-hidden="true"><svg [^>]*><path [^>]*\/><\/svg><\/span><span class="stat-label">LIFETIME</, 'the Lifetime icon must be drawn, not an emoji');
+assert.match(html, /<span class="stat-icon icon-mint" aria-hidden="true"><svg [^>]*><path [^>]*\/><\/svg><\/span><span class="stat-label">Lifetime</, 'the Lifetime icon must be drawn, not an emoji');
 assert.match(css, /\.stat-icon svg \{[^}]*stroke: currentColor/, 'the Lifetime icon takes the colour of its tile');
 
 // v1.9.13 [1] An open window covers the toast, so its errors show inside it, under the field they are about.
@@ -1372,5 +1372,12 @@ for (const card of ['.panel', '.hero-panel', '.stat-card']) {
   assert.match(cssRule(card), /border: 1px solid var\(--card-line\);/, `[1] ${card} uses the shared outline`);
   assert.match(cssRule(card), /border-radius: 22px;/);
 }
+
+// v1.9.16 [2] Every section has an emoji and a title, and small labels use normal letters in one style.
+for (const heading of html.match(/<div class="section-heading">[\s\S]*?<\/h2>/g)) assert.match(heading, /<h2><span aria-hidden="true">[^<]+ <\/span>/, '[2] a section title starts with its emoji');
+assert.deepEqual([...html.matchAll(/>([^<>]*[A-Z]{4,} ?[A-Z]*)</g)].map(match => match[1]).filter(text => !/JSON/.test(text)), [], '[2] no label is written in capitals');
+assert.doesNotMatch(css, /text-transform: uppercase/);
+assert.match(html, /id="yearlyKicker" class="section-meta"/);
+assert.match(html, /Tap any month to see its expenses/);
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
