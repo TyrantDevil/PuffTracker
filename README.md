@@ -1,4 +1,4 @@
-# Puff Tracker PWA (v1.9.14)
+# Puff Tracker PWA (v1.9.15)
 
 Puff Tracker is a private, offline-first iPhone PWA. By default, puff events, pod history, expenses, budgets, and settings stay strictly in IndexedDB on your device. GitHub Pages serves static app files with zero external scripts, fonts, CDNs, analytics, ads, or runtime dependencies.
 
@@ -22,6 +22,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - Days before your first recorded entry display **`no data`** instead of zero.
 - The main chart rises each time you open Trends.
 - **Looking back:** `‹ ›` steps the main chart to earlier ranges (1Y goes a calendar year at a time), the heat map to earlier weeks, and peak hours and triggers from all time to single months. The day breakdown steps day by day.
+- Swipe the main chart or the heat map sideways to step back and forward too. The same works on **Monthly Budget** expenses and the year chart.
 - **Streaks & Milestones:** a new badge pops up over the Today ring, flies to Trends and lights up there. The first time you open the app after a day within your limit, a flame counts your streak up.
 
 ### Spend (`💰 Spent & Saved`)
@@ -42,6 +43,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
   - **Edit Pod N** corrects puffs (`finalPuffs` only — Today, Lifetime, Trends, and the widget stay unchanged), shifts **Replaced on** (validated after start, before next replacement, not in future; updates the next pod's `startedAt` and reassigns puffs in the moved window, while any typed puff count wins), and edits/adds/clears the matching `podPurchases` record.
   - Imported legacy pods edit puffs and date only (cost hidden) while keeping their original record keys.
   - Replaced pods automatically adjust `finalPuffs` by delta on puff deletion, undo, group deletion, timestamp reassignment, and sync (including late widget puffs and tombstoned deletes) while preserving manual corrections.
+- **Storage card:** an estimate of what the app keeps on the device (your data, recovery copies, the app), and a button that removes all but the newest 3 recovery copies after asking.
 - JSON backup and restore, CSV export, local recovery snapshots (saved automatically before edits/restores), and a 7-day backup reminder.
 
 ### Branding, readability & iPhone Pro Max feel
@@ -81,14 +83,14 @@ No packages need to be installed. With Node.js 20 or later, run the full check s
 npm test
 ```
 
-- `tests/smoke-test.mjs` validates legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, heat map, 24h peak clock & triggers, draining pod bottle, ring smoke pause, full-screen SOS, Your year/month story, 1-minute puff grouping, instant Undo, pod & pod-cost edits, newest-first Pod History sorting, replaced-pod delta adjustments (incl. `applyServerSync`), viewport/zoom/CSP rules, `16px` input sizing, launch-screen metadata, and the `APP_SHELL` (`puff-tracker-shell-v37`) cache list.
+- `tests/smoke-test.mjs` validates legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, heat map, 24h peak clock & triggers, draining pod bottle, ring smoke pause, full-screen SOS, Your year/month story, 1-minute puff grouping, instant Undo, pod & pod-cost edits, newest-first Pod History sorting, replaced-pod delta adjustments (incl. `applyServerSync`), viewport/zoom/CSP rules, `16px` input sizing, launch-screen metadata, and the `APP_SHELL` (`puff-tracker-shell-v38`) cache list.
 - `tests/widget-test.mjs` validates Scriptable header/invariants, 3-state ring logic, responsive iPhone sizing, offline queue retries, duplicate replay guards, day rollover, `400`/`401` handling, single-fill arc ribbons, uniform native button layout, Medium fallback, and `<1.8` URL fallback.
 
 To run the browser suite against real IndexedDB (in an isolated `puff-tracker-test-*` database that never touches your real data), open `tests/browser-test.html` over HTTPS or `localhost`.
 
 ## Update GitHub Pages
 
-Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v37`).
+Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v38`).
 
 1. Export a JSON backup from your installed iPhone app first.
 2. Commit and push only app source files (never personal backups, `JUULTracker.json`, CSVs, recovery codes, or personal `wrangler.toml`).
@@ -105,7 +107,7 @@ Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.githu
 
 ## iPhone Pro Max checklist
 
-- [ ] Confirm footer shows **`🔒 Private by design · Puff Tracker 1.9.14`**.
+- [ ] Confirm footer shows **`🔒 Private by design · Puff Tracker 1.9.15`**.
 - [ ] Pinch and double-tap → screen does not zoom.
 - [ ] Open **Settings**, **Pod replacement**, **Edit Pod**, and **Add / Edit expense** → tapping any input never zooms, dialog top stays below the notch, and **Cancel / Save** stay visible above the keyboard.
 - [ ] Tap **Record puff** (dashboard & bottom dock) → adds **+1** only with ripple, deep press, quick shake, and loud click sound; **Undo** removes 1 puff instantly with a motivating ring emoji (no confirm dialog, no smoke burst).
