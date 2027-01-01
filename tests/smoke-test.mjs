@@ -1296,4 +1296,17 @@ const decemberCards = buildStoryCards(trendPast, newYear, null, periods.getStory
 assert.equal(decemberCards.at(-1).headline, '12 puffs', '[4] the cards are about that month only');
 assert.equal(buildStoryCards(trendPast, newYear).at(-1).headline, '22 puffs', '[4] without a choice, the offered story plays');
 
+// v1.9.14 A count never leaves the range between its two numbers, even if the first frame is timed early.
+const countFrames = [];
+globalThis.window = { matchMedia: () => ({ matches: false }) };
+globalThis.requestAnimationFrame = frame => countFrames.push(frame);
+const countNode = {};
+motion.animateNumber(countNode, 100, 200, value => value, { duration: 500 });
+countFrames.shift()(performance.now() - 60);
+assert.equal(countNode.textContent, 100);
+countFrames.shift()(performance.now() + 900);
+assert.equal(countNode.textContent, 200);
+delete globalThis.window;
+delete globalThis.requestAnimationFrame;
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

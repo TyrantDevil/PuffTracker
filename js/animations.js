@@ -23,7 +23,8 @@ export function animateNumber(node, fromValue, toValue, formatFn, { duration = 4
   const started = performance.now();
   const delta = toValue - fromValue;
   const step = now => {
-    const progress = Math.min(1, (now - started) / duration);
+    // A frame's own time can be slightly before `started`, which must not count backwards.
+    const progress = Math.min(1, Math.max(0, (now - started) / duration));
     const eased = 1 - ((1 - progress) ** 3);
     const current = fromValue + delta * eased;
     node.textContent = formatFn(progress < 1 ? current : toValue);
