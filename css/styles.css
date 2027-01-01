@@ -1238,7 +1238,7 @@ html[data-keyboard-open] .app-dialog {
 .dialog-ghost * { animation: none !important; }
 .dialog-ghost.sos-fullscreen { background: #0B141D; }
 .dialog-ghost.story-fullscreen { background: #100C1F; }
-.dialog-ghost-backdrop { position: fixed; inset: 0; z-index: 44; pointer-events: none; background: rgba(12, 8, 24, 0.78); }
+.dialog-ghost-backdrop { position: fixed; inset: 0; z-index: 44; pointer-events: none; background: rgba(12, 8, 24, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .dialog-form,
 .dialog-card {
   width: 100%;

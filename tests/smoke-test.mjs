@@ -269,7 +269,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v40/, 'the static asset cache version must be bumped to v40 for v1.9.17');
+assert.match(serviceWorker, /puff-tracker-shell-v41/, 'the static asset cache version must be bumped to v41 for v1.9.18');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -292,7 +292,7 @@ assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
 assert.match(html, /<link rel="apple-touch-startup-image" href="\.\/assets\/splash-13-pro-max\.png" media="\(device-width: 428px\) and \(device-height: 926px\) and \(-webkit-device-pixel-ratio: 3\)">/, 'apple-touch-startup-image link must reference the 13 Pro Max splash PNG');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-assert.equal(pkg.version, '1.9.17', 'package.json version must be 1.9.17');
+assert.equal(pkg.version, '1.9.18', 'package.json version must be 1.9.18');
 assert.match(html, new RegExp(`id="appVersion">Puff Tracker ${pkg.version.replaceAll('.', '\\.')}<`), 'footer version must match package.json');
 assert.doesNotMatch(html, /No account · No analytics/, 'footer must drop No account · No analytics');
 
@@ -1432,5 +1432,11 @@ assert.match(appJs, /document\.querySelectorAll\('dialog'\)\.forEach\(dialog => 
   assert.ok(!dialog.open && bringBack, 'and it is still unsaved after that');
   performance.now = realNow;
 }
+
+// v1.9.18 Closing a window eases out. The copy looks the same as the window did, blur included, so nothing jumps.
+const realBackdrop = css.match(/\.app-dialog::backdrop \{([^}]*)\}/)[1];
+const ghostBackdrop = css.match(/\.dialog-ghost-backdrop \{([^}]*)\}/)[1];
+for (const look of ['background: rgba(12, 8, 24, 0.78);', 'backdrop-filter: blur(8px);']) assert.ok(realBackdrop.includes(look) && ghostBackdrop.includes(look), `the closing copy keeps ${look}`);
+assert.match(ghostBackdrop, /pointer-events: none/, 'and never takes a tap');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

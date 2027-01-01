@@ -376,12 +376,13 @@ export function animateDialogOpen(dialog, source = null) {
   ], { duration: 340, easing: 'cubic-bezier(0.25, 0.7, 0.35, 1)' });
 }
 
-// Call before dialog.close(); run the returned function after it. The window itself closes at once,
-// and only a lifeless copy fades out, or shrinks back into `source`.
+// Call before dialog.close(); run the returned function after it. The window itself closes at once, so
+// the app can be used straight away, and only a lifeless copy sinks out of sight, or shrinks back into `source`.
 export function prepareDialogExit(dialog, source = null) {
   if (typeof document === 'undefined' || !dialog?.open || !canAnimate(dialog)) return null;
   const target = source ? offsetBetween(dialog.firstElementChild, source) : null;
   const scrollTops = [...dialog.querySelectorAll(WINDOW_SCROLLERS)].map(node => node.scrollTop);
+  const box = dialog.getBoundingClientRect();
   return () => {
     const fullScreen = dialog.matches(FULL_SCREEN_WINDOWS);
     const ghost = document.createElement('div');
@@ -402,6 +403,8 @@ export function prepareDialogExit(dialog, source = null) {
 
     const nodes = [ghost];
     if (!fullScreen) {
+      // Pinned in place, because the keyboard may slide away at the same time.
+      Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, right: 'auto', maxWidth: 'none', maxHeight: 'none', margin: '0' });
       const backdrop = document.createElement('div');
       backdrop.className = 'dialog-ghost-backdrop';
       backdrop.setAttribute('aria-hidden', 'true');
@@ -411,14 +414,17 @@ export function prepareDialogExit(dialog, source = null) {
     (document.querySelector('dialog[open]') ?? document.body).append(...nodes);
     ghost.querySelectorAll(WINDOW_SCROLLERS).forEach((node, index) => { node.scrollTop = scrollTops[index] ?? 0; });
 
-    const options = { duration: 190, easing: 'ease-out', fill: 'forwards' };
-    if (!fullScreen) nodes[0].animate([{ opacity: 1 }, { opacity: 0 }], options);
-    const smaller = target ? `translate(${target.x}px, ${target.y}px) scale(0.05)` : 'scale(0.96)';
-    const exit = ghost.animate(fullScreen
-      ? [{ opacity: 1 }, { opacity: 0 }]
-      : [{ opacity: 1, transform: target ? 'translate(0px, 0px) scale(1)' : 'scale(1)' }, { opacity: 0, transform: smaller }],
-    target ? { duration: 230, easing: 'cubic-bezier(0.5, 0, 0.75, 0.4)', fill: 'forwards' } : options);
-    removeAfter(exit, nodes, 400);
+    // The window leaves while the screen behind is still blurred, and only then does the blur clear.
+    // Both at once would show two screens through each other.
+    const options = { duration: fullScreen || target ? 320 : 250, easing: 'cubic-bezier(0.4, 0, 0.3, 1)', fill: 'forwards' };
+    const rest = 'translate(0px, 0px) scale(1)';
+    const exit = ghost.animate(fullScreen ? [{ opacity: 1 }, { opacity: 0 }] : target ? [
+      { opacity: 1, transform: rest },
+      { opacity: 1, transform: `translate(${target.x * 0.6}px, ${target.y * 0.6}px) scale(0.43)`, offset: 0.6 },
+      { opacity: 0, transform: `translate(${target.x}px, ${target.y}px) scale(0.05)` }
+    ] : [{ opacity: 1, transform: rest }, { opacity: 0, transform: 'translate(0px, 36px) scale(0.93)' }], options);
+    const last = fullScreen ? exit : nodes[0].animate([{ opacity: 1 }, { opacity: 0 }], { duration: 290, delay: 120, easing: 'ease-in-out', fill: 'both' });
+    removeAfter(last, nodes, 700);
   };
 }
 
