@@ -249,7 +249,7 @@
               </div>
               <span id="comparisonDeltaBadge" class="comparison-badge">—</span>
             </div>
-            <div id="chart7" class="chart-container" role="group" aria-label="Puff totals for selected trend range"></div>
+            <div id="chart7" data-swipe="trend" class="chart-container" role="group" aria-label="Puff totals for selected trend range"></div>
             <p id="trendOverLimitNote" class="trend-over-note" hidden></p>
             <p id="trendChartHint" class="trend-hint-note">Tap any bar for hourly breakdown</p>
             <p id="chartNoDataNote" class="chart-nodata-note" hidden><span aria-hidden="true">ℹ️ </span>Days before your first recorded entry show <strong>no data</strong> instead of zero.</p>
@@ -264,7 +264,7 @@
               <button id="heatmapStepLabel" class="stepper-label" type="button" data-step="0" title="Back to the last 15 weeks" disabled>Last 15 weeks</button>
               <button class="stepper-arrow" type="button" data-step="-1" aria-label="Later weeks" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
             </div>
-            <div id="heatmapGrid" class="heatmap-container"></div>
+            <div id="heatmapGrid" data-swipe="heat" class="heatmap-container"></div>
             <div id="heatmapLegend" class="heatmap-legend" aria-hidden="true"></div>
           </div>
         </section>
@@ -405,7 +405,7 @@
               <button id="budgetSettingsButton" class="secondary-button" type="button"><span aria-hidden="true">🎯 </span>Set budget</button>
             </div>
             <div class="expense-list-heading"><strong><span aria-hidden="true">🧾 </span><span id="expenseListName">This month's expenses</span></strong><span id="expenseCountLabel">0 records</span></div>
-            <div id="monthlyExpenseList" class="expense-list"><p class="muted-copy empty-state"><span aria-hidden="true">🫙 </span>No expenses recorded this month.</p></div>
+            <div id="monthlyExpenseList" data-swipe="budget" class="expense-list"><p class="muted-copy empty-state"><span aria-hidden="true">🫙 </span>No expenses recorded this month.</p></div>
           </div>
         </section>
 
@@ -421,7 +421,7 @@
               <div class="year-metric"><span>YEAR TOTAL</span><strong id="yearlySpendTotal" class="rounded-num">₹0</strong></div>
               <div class="year-metric"><span id="yearlyAvgLabel">MONTHLY AVG</span><strong id="yearlyMonthlyAvg" class="rounded-num">₹0</strong></div>
             </div>
-            <div id="chartYearSpend" class="chart-container chart-container-year" role="group" aria-label="Monthly spending across the year. Tap a month to inspect expenses."></div>
+            <div id="chartYearSpend" data-swipe="year" class="chart-container chart-container-year" role="group" aria-label="Monthly spending across the year. Tap a month to inspect expenses."></div>
           </div>
         </section>
 

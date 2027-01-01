@@ -16,7 +16,7 @@ import {
   setTrendMode, showDay, getShownDay, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
   playMoments, holdMoments, releaseMoments, endMoment, catchUpJars, showCard,
-  stepPast, showBudgetMonth, setStoryKind, getShownStory, measureStorage, playOpening
+  stepPast, showBudgetMonth, setStoryKind, getShownStory, measureStorage, playOpening, drawBeside
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatBytes, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
@@ -24,7 +24,7 @@ import { getEffectiveDailyLimit, getSosStepState } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
   animateScreenEnter, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
-  showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection
+  showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection, startSwipe
 } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
@@ -462,6 +462,64 @@ function openQuitPlanEditor() {
   $('disableQuitPlanButton').hidden = !existing?.enabled;
   showDialog($('quitPlanDialog'));
   enhanceHapticControls($('quitPlanDialog'));
+}
+
+// A sideways drag on a chart, on the expenses or on their ‹ › bar turns to the time before or after.
+let swiping = false;
+
+function bindSwipes() {
+  document.querySelectorAll('[data-swipe]').forEach(page => {
+    const stepper = document.querySelector(`[data-stepper="${page.dataset.swipe}"]`);
+    for (const surface of [page, stepper]) surface.addEventListener('pointerdown', event => followSwipe(event, page, stepper));
+  });
+}
+
+function followSwipe(event, page, stepper) {
+  if (swiping || !event.isPrimary || event.button > 0 || !currentState) return;
+  const name = page.dataset.swipe;
+  const canStep = step => !stepper.querySelector(`[data-step="${step}"]`).disabled;
+  const begin = { x: event.clientX, y: event.clientY };
+  let last = { x: begin.x, time: event.timeStamp };
+  let speed = 0;
+  let swipe = null;
+  const move = next => {
+    if (next.pointerId !== event.pointerId) return;
+    const dx = next.clientX - begin.x;
+    const dy = next.clientY - begin.y;
+    if (!swipe) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) stop(); // scrolling
+      if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+      swiping = true;
+      begin.x += Math.sign(dx) * 10; // starts from rest, without a jump
+      swipe = startSwipe(page, canStep(1) ? drawBeside(name, 1) : null, canStep(-1) ? drawBeside(name, -1) : null);
+    }
+    speed = (next.clientX - last.x) / Math.max(1, next.timeStamp - last.time);
+    last = { x: next.clientX, time: next.timeStamp };
+    swipe.move(next.clientX - begin.x);
+  };
+  const stop = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+  };
+  const end = next => {
+    if (next.pointerId !== event.pointerId) return;
+    stop();
+    if (!swipe) return;
+    // Letting go must not also tap what is under the finger.
+    const block = click => { click.preventDefault(); click.stopPropagation(); };
+    window.addEventListener('click', block, true);
+    window.setTimeout(() => { window.removeEventListener('click', block, true); swiping = false; }, 360);
+    const rested = next.timeStamp - last.time > 90;
+    swipe.release(rested || next.type === 'pointercancel' ? 0 : speed, step => {
+      stepPast(name, step, { bySwipe: true });
+      syncHapticOverlays(hapticsOn());
+      triggerHaptic('tap', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn() });
+    });
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
 }
 
 function bindEvents() {
@@ -1307,6 +1365,7 @@ async function boot() {
   bindStatusBarFrost();
   bindEvents();
   bindFormErrors();
+  bindSwipes();
   bindNavigation();
   initHaptics();
   const hapticsNote = $('hapticsSupportNote');

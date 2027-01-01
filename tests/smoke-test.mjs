@@ -1337,4 +1337,11 @@ motion.animateNumber(openNode, 15, 16, String);
 assert.equal(cutShort, 1, '[2] a new number takes over');
 for (const name of ['window', 'requestAnimationFrame', 'cancelAnimationFrame']) delete globalThis[name];
 
+// v1.9.15 [3] Everything that turns by swiping has its ‹ › bar too, and scrolling still works over it.
+const swipes = [...html.matchAll(/data-swipe="(\w+)"/g)].map(match => match[1]);
+assert.deepEqual(swipes.slice().sort(), ['budget', 'heat', 'trend', 'year']);
+for (const name of swipes) assert.match(html, new RegExp(`data-stepper="${name}"`), `[3] ${name} can also be turned with buttons`);
+assert.match(css, /\[data-swipe\],\s*\.stepper \{ touch-action: pan-y; \}/);
+assert.match(uiJs, /const turnTo = \(page, draw\) => \(swiped \? draw\(\) : turnPage/, '[3] a page turned by hand is not animated twice');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

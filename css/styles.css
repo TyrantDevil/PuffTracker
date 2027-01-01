@@ -1973,6 +1973,12 @@ select.form-input::picker-icon { display: none; }
   overflow: clip;
   transition: border-color .2s ease;
 }
+/* Sideways drags turn the page; up and down still scrolls */
+[data-swipe],
+.stepper { touch-action: pan-y; }
+.is-swiping { position: relative; overflow: clip; }
+.is-swiping > * { transform: translateX(var(--swipe, 0px)); }
+.swipe-side { position: absolute; pointer-events: none; }
 .stepper.is-past { border-color: rgba(124, 245, 200, 0.36); }
 .stepper-arrow,
 .stepper-label { width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--text); }

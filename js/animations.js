@@ -1308,3 +1308,76 @@ export function fillRing({ ring, smoke, count, value, wait = 200 }) {
     if (count.textContent === text) animateNumber(count, 0, value, number => Math.round(number).toLocaleString(), { duration: 900 }); // unless a puff was just recorded
   }, wait);
 }
+
+// Lets a chart or list follow the finger sideways, with what comes before and after it on either side.
+// `earlier` and `later` are ready-drawn copies, or null where there is nothing more.
+export function startSwipe(page, earlier, later) {
+  const follows = canAnimate(page);
+  const style = getComputedStyle(page);
+  const left = parseFloat(style.paddingLeft);
+  const width = page.clientWidth - left - parseFloat(style.paddingRight);
+  const span = width + 24;
+  let at = 0;
+  const addSide = (node, x) => {
+    node.classList.add('swipe-side');
+    node.setAttribute('aria-hidden', 'true');
+    node.inert = true;
+    Object.assign(node.style, { left: `${left + x}px`, top: style.paddingTop, width: `${width}px` });
+    page.append(node);
+  };
+  const slide = (nodes, from, to, duration) => nodes.forEach(node => node.animate([
+    { transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }
+  ], { duration, easing: SETTLE, fill: 'both' }));
+  const clear = () => {
+    page.classList.remove('is-swiping');
+    page.style.removeProperty('--swipe');
+    page.querySelectorAll(':scope > .swipe-side').forEach(node => node.remove());
+  };
+  if (follows) {
+    page.classList.add('is-swiping');
+    if (earlier) addSide(earlier, -span);
+    if (later) addSide(later, span);
+  }
+  return {
+    move(x) {
+      at = (x > 0 && !earlier) || (x < 0 && !later) ? x * 0.22 : x; // nothing further that way, so it only gives a little
+      if (follows) page.style.setProperty('--swipe', `${at}px`);
+    },
+    // Lets go. It turns the page if it was pulled or flicked far enough, and springs back if not.
+    release(speed, turn) {
+      const far = Math.abs(at) > width * 0.26 || (Math.abs(speed) > 0.45 && Math.abs(at) > 24);
+      const step = far && at > 0 && earlier ? 1 : far && at < 0 && later ? -1 : 0;
+      if (!follows) {
+        if (step) turn(step);
+        return;
+      }
+      if (!step) {
+        const nodes = [...page.children];
+        page.style.removeProperty('--swipe');
+        slide(nodes, at, 0, 340);
+        window.setTimeout(() => {
+          nodes.forEach(node => node.getAnimations().forEach(animation => animation.cancel()));
+          clear();
+        }, 350);
+        return;
+      }
+      // The old page becomes a lifeless copy that leaves, and the real one is drawn in its place.
+      const before = page.offsetHeight;
+      const old = build('div', '');
+      old.append(...[...page.childNodes].filter(node => !node.classList?.contains('swipe-side')));
+      clear();
+      turn(step);
+      const after = page.offsetHeight;
+      const drawn = [...page.children];
+      page.classList.add('is-swiping');
+      addSide(old, 0);
+      slide(drawn, at - step * span, 0, 320);
+      slide([old], at, step * span, 320);
+      if (before !== after) page.animate([{ height: `${before}px` }, { height: `${after}px` }], { duration: 320, easing: SETTLE });
+      window.setTimeout(() => {
+        drawn.forEach(node => node.getAnimations().forEach(animation => animation.cancel()));
+        clear();
+      }, 330);
+    }
+  };
+}

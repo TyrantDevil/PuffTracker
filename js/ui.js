@@ -69,6 +69,7 @@ let previousExpenseIds = null;
 const shownAmounts = new Map();
 let shownStorage = [0, 0, 0];
 // How many steps back each part of the app is looking. 0 is the present, and every screen opens there.
+let swiped = false; // the page was already turned by hand, so it isn't animated again
 const past = { budget: 0, year: 0, trend: 0, heat: 0, patterns: 0, entries: 0, day: 0, story: null };
 let storyKind = null;
 let shownStory = null;
@@ -251,17 +252,42 @@ function setStepper(name, { back, max, label }) {
   turnLabel(button, label, turning);
 }
 
+const turnTo = (page, draw) => (swiped ? draw() : turnPage(page, turning, draw));
+
+// What a swipe shows beside a chart or list: the same thing, `step` further back, drawn on its own.
+export function drawBeside(name, step) {
+  const state = renderedState;
+  const page = element('div');
+  const today = new Date();
+  const back = past[name] + step;
+  if (name === 'budget') {
+    const period = getBudgetPeriod(state, back);
+    const rows = getMonthExpenses(state, localDateKey(period.end).slice(0, 7));
+    if (rows.length) page.append(...rows.map(buildExpenseRow));
+    else page.append(element('p', 'muted-copy empty-state', `🫙 No expenses recorded in ${period.label}.`));
+  } else if (name === 'year') {
+    renderMonthlySpendChart(page, getYearlySpendSummary(state, getYearPeriod(state, back).end, today).monthlyTotals);
+  } else if (name === 'heat') {
+    const { limit } = getEffectiveDailyLimit(state);
+    const { end } = getHeatmapPeriod(state, back, HEATMAP_WEEKS, today);
+    renderHeatmapChart(page, null, getHeatmapSeries(state, { weeks: HEATMAP_WEEKS, now: end, today, dailyTotalsMap: cachedDailyTotalsMap, limit }));
+  } else {
+    drawTrendChart(page, getTrendPeriod(state, trendMode, back, today, cachedDailyTotalsMap), getEffectiveDailyLimit(state).limit);
+  }
+  return page;
+}
+
 // Each part that can look back, and how it is drawn again.
 const TURNS = {
-  budget: () => turnPage($('monthlyExpenseList'), turning, () => {
+  budget: () => turnTo($('monthlyExpenseList'), () => {
     previousExpenseIds = null; // another month's rows are not new or removed ones
     renderBudget(renderedState, getSpendSummary(renderedState), formatMonthYear());
   }),
-  year: () => turnPage($('chartYearSpend'), turning, () => renderYearlySpend(renderedState)),
-  trend: () => turnPage($('chart7'), turning, () => renderTrends(renderedState, Boolean(turning))),
+  year: () => turnTo($('chartYearSpend'), () => renderYearlySpend(renderedState)),
+  trend: () => turnTo($('chart7'), () => renderTrends(renderedState, Boolean(turning))),
   heat: () => {
     renderHeatmap(renderedState);
-    if (turning) popHeatmap($('heatmapGrid').querySelectorAll('.heatmap-cell'), HEATMAP_WEEKS);
+    if (turning && !swiped) popHeatmap($('heatmapGrid').querySelectorAll('.heatmap-cell'), HEATMAP_WEEKS);
   },
   patterns: () => {
     renderPeakHours(renderedState);
@@ -278,7 +304,7 @@ const TURNS = {
 };
 
 // `step` is 1 for further back, -1 for the way forward and 0 for the present.
-export function stepPast(name, step) {
+export function stepPast(name, step, { bySwipe = false } = {}) {
   const from = past[name] ?? shownStory.back;
   past[name] = step === 0 ? 0 : Math.max(0, from + step);
   if (past[name] === from) return;
@@ -287,8 +313,10 @@ export function stepPast(name, step) {
     cancelReveals = () => {};
   }
   turning = past[name] > from ? -1 : 1;
+  swiped = bySwipe;
   TURNS[name]();
   turning = 0;
+  swiped = false;
   enhanceHapticControls(document);
 }
 
@@ -1053,7 +1081,7 @@ function renderYearlySpend(state) {
     : 'MONTHLY AVG';
   showAmount('yearlyMonthlyAvg', yearly.monthlyAveragePaise, formatRupees);
   const sig = JSON.stringify(yearly.monthlyTotals);
-  const changed = previousYearSignature !== null && previousYearSignature !== sig;
+  const changed = !swiped && previousYearSignature !== null && previousYearSignature !== sig;
   previousYearSignature = sig;
   renderMonthlySpendChart($('chartYearSpend'), yearly.monthlyTotals, { animate: changed });
   if (changed) sweepHorizontalBars($('chartYearSpend'));
@@ -1174,6 +1202,25 @@ export function setTrendMode(mode, state) {
   }
 }
 
+// Draws the main chart of one period. Returns the limit it shows, if any.
+function drawTrendChart(container, { comparison, back }, limit) {
+  if (comparison.mode === '1y') {
+    renderHorizontalSeriesChart(container, comparison.currentSeries);
+    return null;
+  }
+  const isDaily = comparison.granularity === 'daily';
+  const chartLimit = isDaily && limit !== null && limit > 0 ? limit : null;
+  renderBarChart(container, comparison.currentSeries, {
+    compact: comparison.mode === '30d',
+    animate: false,
+    interactive: isDaily,
+    limit: chartLimit,
+    weekdayLabels: comparison.mode === '7d',
+    endsToday: back === 0
+  });
+  return chartLimit;
+}
+
 function renderTrends(state, forceAnimate = false) {
   const period = getTrendPeriod(state, trendMode, past.trend, new Date(), cachedDailyTotalsMap);
   past.trend = period.back;
@@ -1204,27 +1251,17 @@ function renderTrends(state, forceAnimate = false) {
   animateNumber($('sevenDayTotal'), totalFrom, comp.currentTotal, v => Math.round(v).toLocaleString(), { duration: 520 });
   previousTrendTotal = comp.currentTotal;
   const sig = JSON.stringify([comp.mode, comp.currentSeries, limit]);
-  const changed = forceAnimate || (previousTrendSignature !== null && previousTrendSignature !== sig);
+  const changed = !swiped && (forceAnimate || (previousTrendSignature !== null && previousTrendSignature !== sig));
   previousTrendSignature = sig;
   const chartContainer = $('chart7');
   const hasNoData = comp.currentSeries.some(item => item.hasData === false);
   if ($('chartNoDataNote')) $('chartNoDataNote').hidden = !hasNoData;
   const overNote = $('trendOverLimitNote');
+  const chartLimit = drawTrendChart(chartContainer, period, limit);
   if (comp.mode === '1y') {
     if (overNote) overNote.hidden = true;
-    renderHorizontalSeriesChart(chartContainer, comp.currentSeries);
     if (changed) sweepHorizontalBars(chartContainer);
   } else {
-    const isDaily = comp.granularity === 'daily';
-    const chartLimit = isDaily && limit !== null && limit > 0 ? limit : null;
-    renderBarChart(chartContainer, comp.currentSeries, {
-      compact: comp.mode === '30d',
-      animate: false,
-      interactive: isDaily,
-      limit: chartLimit,
-      weekdayLabels: comp.mode === '7d',
-      endsToday: !isPast
-    });
     if (overNote) {
       if (chartLimit !== null) {
         const overCount = countDaysOverLimit(comp.currentSeries, chartLimit);
