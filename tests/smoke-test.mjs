@@ -1380,4 +1380,13 @@ assert.doesNotMatch(css, /text-transform: uppercase/);
 assert.match(html, /id="yearlyKicker" class="section-meta"/);
 assert.match(html, /Tap any month to see its expenses/);
 
+// v1.9.16 [3] One main and one quieter button style, all the same height, and one size of pill.
+for (const button of ['.secondary-button, .primary-button, .danger-button', '.quick-tool-pill', '.show-more-button']) {
+  assert.match(cssRule(button), /min-height: 46px;/, `[3] ${button} has the shared height`);
+  assert.match(cssRule(button), /border-radius: 16px;/);
+}
+for (const quiet of ['.secondary-button', '.undo-button', '.quick-tool-pill', '.show-more-button']) assert.match(cssRule(quiet), /background: var\(--surface-raised\);/, `[3] ${quiet} is the quieter style`);
+assert.doesNotMatch(html + css, /subtle-button|quick-tool-sos|pod-replace-btn/);
+assert.match(css, /\.section-meta, \.jar-pill, \.comparison-badge, \.nicotine-pill, \.history-count, \.event-tag-pill \{/);
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
