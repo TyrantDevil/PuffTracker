@@ -15,7 +15,7 @@ import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, build
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs } from '../js/grouping.js';
 import * as motion from '../js/animations.js';
-import { showDialog, closeDialog } from '../js/settings.js';
+import { showDialog, closeDialog, closeOnOutsideTap } from '../js/settings.js';
 import {
   applyEditReplacedPod, applyEditLegacyPod, applyEditPodPurchase, applyDeletePodPurchase, applyRemovePodReplacement,
   applyUndoLastPuff, applyDeletePuffEvent, applyDeleteGroupPuffEvents, applyEditPuffEvent
@@ -269,7 +269,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v39/, 'the static asset cache version must be bumped to v39 for v1.9.16');
+assert.match(serviceWorker, /puff-tracker-shell-v40/, 'the static asset cache version must be bumped to v40 for v1.9.17');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -292,7 +292,7 @@ assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
 assert.match(html, /<link rel="apple-touch-startup-image" href="\.\/assets\/splash-13-pro-max\.png" media="\(device-width: 428px\) and \(device-height: 926px\) and \(-webkit-device-pixel-ratio: 3\)">/, 'apple-touch-startup-image link must reference the 13 Pro Max splash PNG');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-assert.equal(pkg.version, '1.9.16', 'package.json version must be 1.9.16');
+assert.equal(pkg.version, '1.9.17', 'package.json version must be 1.9.17');
 assert.match(html, new RegExp(`id="appVersion">Puff Tracker ${pkg.version.replaceAll('.', '\\.')}<`), 'footer version must match package.json');
 assert.doesNotMatch(html, /No account · No analytics/, 'footer must drop No account · No analytics');
 
@@ -1388,5 +1388,49 @@ for (const button of ['.secondary-button, .primary-button, .danger-button', '.qu
 for (const quiet of ['.secondary-button', '.undo-button', '.quick-tool-pill', '.show-more-button']) assert.match(cssRule(quiet), /background: var\(--surface-raised\);/, `[3] ${quiet} is the quieter style`);
 assert.doesNotMatch(html + css, /subtle-button|quick-tool-sos|pod-replace-btn/);
 assert.match(css, /\.section-meta, \.jar-pill, \.comparison-badge, \.nicotine-pill, \.history-count, \.event-tag-pill \{/);
+
+// v1.9.17 A tap on the empty space around any window closes it, and typed changes can be brought back.
+assert.match(appJs, /document\.querySelectorAll\('dialog'\)\.forEach\(dialog => \{[\s\S]*?closeOnOutsideTap\(dialog, bringBack => toast\([^\n]*undoLabel: 'Keep editing'/, 'every window closes on a tap outside');
+{
+  const listeners = {};
+  const field = { type: 'text', value: '40', dispatchEvent() {} };
+  const box = { left: 12, right: 363, top: 47, bottom: 400 };
+  const dialog = {
+    open: false, scrollLeft: 0,
+    showModal() { this.open = true; }, close() { this.open = false; },
+    querySelectorAll: selector => (selector.startsWith('input') ? [field] : []),
+    getBoundingClientRect: () => box,
+    addEventListener: (type, listener) => { listeners[type] = listener; }
+  };
+  let bringBack = null;
+  closeOnOutsideTap(dialog, restore => { bringBack = restore; });
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  const tap = ([x1, y1], [x2, y2] = [x1, y1], target = dialog) => {
+    listeners.pointerdown({ target, isPrimary: true, clientX: x1, clientY: y1 });
+    listeners.click({ target, clientX: x2, clientY: y2 });
+  };
+  const reopen = () => { field.value = '40'; bringBack = null; showDialog(dialog); clock += 1000; };
+  reopen(); tap([100, 600]);
+  assert.deepEqual([dialog.open, bringBack], [false, null], 'a tap outside closes, without a message when nothing changed');
+  reopen(); tap([100, 200]);
+  assert.equal(dialog.open, true, 'a tap inside does not close');
+  tap([100, 200], [100, 600]);
+  assert.equal(dialog.open, true, 'a drag that starts inside does not close');
+  tap([100, 600], [100, 200]);
+  assert.equal(dialog.open, true, 'nor one that ends in it');
+  tap([100, 600], [100, 600], field);
+  assert.equal(dialog.open, true, 'a tap on something in the window does not close');
+  dialog.close(); reopen(); clock -= 900; tap([100, 600]);
+  assert.equal(dialog.open, true, 'the second tap of a double tap does not close');
+  clock += 900; field.value = '55'; tap([100, 600]);
+  assert.equal(dialog.open, false);
+  field.value = '40'; bringBack(); clock += 1000;
+  assert.deepEqual([dialog.open, field.value], [true, '55'], 'what was typed comes back');
+  bringBack = null; tap([100, 600]);
+  assert.ok(!dialog.open && bringBack, 'and it is still unsaved after that');
+  performance.now = realNow;
+}
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

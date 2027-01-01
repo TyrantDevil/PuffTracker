@@ -7,7 +7,7 @@ import {
   setMonthlyBudgetOnly, confirmMonthlyBudgetMonth, recordBudgetAlert
 } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
-import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
+import { saveSettingsFromForm, showDialog, closeDialog, closeOnOutsideTap } from './settings.js';
 import {
   $, toast, renderApp, fillPodCost, openEditEntry, openEditGroup, openEditExpense, openEditPodPurchase,
   openEditPodDialog, openEditLegacyPodDialog, resetExpenseFormForAdd,
@@ -1249,9 +1249,11 @@ function bindEvents() {
       event.preventDefault();
       closeDialog(dialog);
     });
+    closeOnOutsideTap(dialog, bringBack => toast('Your changes weren\'t saved.', false, { onUndo: bringBack, undoLabel: 'Keep editing' }));
     // Whatever waited behind the window can play now.
     dialog.addEventListener('close', () => {
       clearFieldErrors(dialog, false);
+      if (dialog.contains($('toast'))) document.body.append($('toast'));
       playMoments();
       catchUpJars();
     });

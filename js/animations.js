@@ -391,7 +391,7 @@ export function prepareDialogExit(dialog, source = null) {
     ghost.setAttribute('aria-hidden', 'true');
     ghost.inert = true;
     for (const child of dialog.children) {
-      if (!child.matches('.dialog-ghost, .dialog-ghost-backdrop, .confetti-layer')) ghost.append(child.cloneNode(true));
+      if (!child.matches('.dialog-ghost, .dialog-ghost-backdrop, .confetti-layer, .toast')) ghost.append(child.cloneNode(true));
     }
     const selects = dialog.querySelectorAll('select');
     ghost.querySelectorAll('select').forEach((select, index) => { select.value = selects[index].value; });

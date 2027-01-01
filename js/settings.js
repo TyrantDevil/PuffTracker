@@ -3,6 +3,14 @@ import { normalizeSyncUrl } from './sync.js';
 import { animateDialogOpen, prepareDialogExit } from './animations.js';
 
 const openedFrom = new WeakMap();
+const openedAt = new WeakMap();
+const startValues = new WeakMap();
+
+// What is typed or chosen in a window, in order.
+const getFields = dialog => [...dialog.querySelectorAll('input:not(.haptic-switch-input, [type="file"]), select, textarea')];
+const readField = field => (field.type === 'checkbox' ? field.checked : field.value);
+const readFields = dialog => getFields(dialog).map(readField);
+const sameValues = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
 
 // `findSource` returns the element the window grows out of, and shrinks back into when it closes. It is
 // looked up each time, because the screen behind an open window may be redrawn.
@@ -21,6 +29,8 @@ export function showDialog(dialog, findSource = null) {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resetScroll);
   if (wasOpen) return;
   openedFrom.set(dialog, findSource);
+  openedAt.set(dialog, performance.now());
+  startValues.set(dialog, readFields(dialog));
   animateDialogOpen(dialog, findSource?.());
 }
 
@@ -30,6 +40,45 @@ export function closeDialog(dialog) {
   if (typeof dialog.close === 'function') dialog.close();
   else dialog.removeAttribute('open');
   playExit?.();
+}
+
+// A tap on the empty space around a window closes it. Full-screen windows have no such space. It has to be
+// a tap that starts out there, so selecting text past the edge closes nothing, and the second tap of a
+// double tap on the button that opened the window is ignored. Where it ends is compared with its start and
+// not with the window, which moves when the tap puts the keyboard away.
+// `onUnsaved` is called with a function that brings the window back as it was, if something was changed in it.
+export function closeOnOutsideTap(dialog, onUnsaved) {
+  const isOutside = event => {
+    if (event.target !== dialog) return false;
+    const box = dialog.getBoundingClientRect();
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  };
+  let start = null;
+  dialog.addEventListener('pointerdown', event => {
+    const counts = event.isPrimary && isOutside(event) && performance.now() - openedAt.get(dialog) > 350;
+    start = counts ? { x: event.clientX, y: event.clientY } : null;
+  });
+  dialog.addEventListener('click', event => {
+    const isTap = start && event.target === dialog && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 12;
+    start = null;
+    if (!isTap) return;
+    const savedValues = startValues.get(dialog);
+    const values = readFields(dialog);
+    const source = openedFrom.get(dialog);
+    closeDialog(dialog);
+    if (sameValues(savedValues, values)) return;
+    onUnsaved(() => {
+      showDialog(dialog, source);
+      // The app may have refreshed these fields meanwhile.
+      getFields(dialog).forEach((field, index) => {
+        if (readField(field) === values[index]) return;
+        if (field.type === 'checkbox') field.checked = values[index];
+        else field.value = values[index];
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      startValues.set(dialog, savedValues);
+    });
+  });
 }
 
 export async function saveSettingsFromForm(formValues) {

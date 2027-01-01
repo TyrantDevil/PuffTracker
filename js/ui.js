@@ -119,20 +119,22 @@ function hideToast() {
   if (button) window.setTimeout(() => { button.disabled = true; }, 0);
 }
 
-// `onUndo` adds an Undo button and keeps the message up for 8 seconds. Routine messages wait their
+// `onUndo` adds an Undo button (or one that says `undoLabel`) and keeps the message up for 8 seconds. Routine messages wait their
 // turn meanwhile; errors, a new undo message and `replaceUndo` (the result of an undo) go straight through.
-export function toast(message, isError = false, { onUndo = null, replaceUndo = false } = {}) {
+export function toast(message, isError = false, { onUndo = null, undoLabel = 'Undo', replaceUndo = false } = {}) {
   if (undoToastOpen && !isError && !onUndo && !replaceUndo) {
     heldToast = message;
     return;
   }
   const node = $('toast');
+  // Nothing outside an open window can be tapped, so a message with a button has to be inside it.
+  (onUndo && [...document.querySelectorAll('dialog[open]')].at(-1) || document.body).append(node);
   undoToastOpen = Boolean(onUndo);
   heldToast = null;
   node.classList.toggle('error', isError);
   node.classList.toggle('has-undo', undoToastOpen);
   if (onUndo) {
-    const button = element('button', 'pod-undo-button', 'Undo');
+    const button = element('button', 'pod-undo-button', undoLabel);
     button.type = 'button';
     button.dataset.podUndo = '';
     let used = false;
