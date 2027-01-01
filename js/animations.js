@@ -1405,3 +1405,38 @@ export function unfoldMonths(list, open) {
     { opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'translateY(0px)' }
   ], { duration: 300, delay: 50 + index * 34, easing: SETTLE, fill: 'backwards' }));
 }
+
+// Slides the highlight of a row of amounts from one button to another. The button itself stays the one
+// that is highlighted; only the moving copy comes and goes.
+export function glidePreset(host, from, to) {
+  if (!canAnimate(to) || !to.offsetHeight) return;
+  if (!from) {
+    to.animate([{ transform: 'scale(0.86)' }, { transform: 'scale(1.07)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 300, easing: POP });
+    return;
+  }
+  host.querySelectorAll('.preset-glide').forEach(pill => pill.remove());
+  host.querySelectorAll('.is-arriving').forEach(chip => chip.classList.remove('is-arriving'));
+  const frame = host.getBoundingClientRect();
+  const end = to.getBoundingClientRect();
+  const begin = from.getBoundingClientRect();
+  const x = begin.left - end.left;
+  const y = begin.top - end.top;
+  const pill = build('i', 'preset-glide');
+  pill.setAttribute('aria-hidden', 'true');
+  Object.assign(pill.style, { left: `${end.left - frame.left}px`, top: `${end.top - frame.top}px`, width: `${end.width}px`, height: `${end.height}px` });
+  host.append(pill);
+  to.classList.add('is-arriving');
+  const glide = pill.animate([
+    { transform: `translate(${x}px, ${y}px) scaleX(1)` },
+    { transform: `translate(${x * 0.34}px, ${y * 0.34}px) scaleX(${y ? 1 : 1.18})`, offset: 0.36 },
+    { transform: `translate(${x * -0.035}px, 0px) scaleX(0.985)`, offset: 0.76 },
+    { transform: 'translate(0px, 0px) scaleX(1)' }
+  ], { duration: 400, easing: 'cubic-bezier(0.3, 0.6, 0.35, 1)' });
+  const settle = () => {
+    if (!pill.isConnected) return;
+    pill.remove();
+    to.classList.remove('is-arriving');
+  };
+  glide.onfinish = settle;
+  window.setTimeout(settle, 700);
+}

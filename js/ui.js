@@ -24,7 +24,7 @@ import {
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
   glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
   riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage,
-  moveStorage, fillRing
+  moveStorage, fillRing, glidePreset
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, getDayPeriod, getStoryChoice, daysBetween, monthsSince } from './periods.js';
@@ -161,11 +161,22 @@ export function toast(message, isError = false, { onUndo = null, replaceUndo = f
 
 export function syncLimitPresets(value) {
   const normalized = value === '' || value === null || value === undefined ? '0' : String(Number(value));
-  document.querySelectorAll('[data-limit-preset]').forEach(chip => {
-    const active = chip.dataset.limitPreset === normalized;
-    chip.classList.toggle('is-selected', active);
-    chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+  selectPreset(document.querySelector('.preset-chips'), chip => chip.dataset.limitPreset === normalized);
+}
+
+export function syncBudgetPresets(value) {
+  selectPreset(document.querySelector('.budget-chips'), chip => chip.dataset.budgetPreset === String(value));
+}
+
+function selectPreset(host, matches) {
+  const chips = [...host.querySelectorAll('.preset-chip')];
+  const from = chips.find(chip => chip.classList.contains('is-selected'));
+  const to = chips.find(matches);
+  chips.forEach(chip => {
+    chip.classList.toggle('is-selected', chip === to);
+    chip.setAttribute('aria-pressed', String(chip === to));
   });
+  if (to && to !== from) glidePreset(host, from, to);
 }
 
 function nextDistinctEmoji() {

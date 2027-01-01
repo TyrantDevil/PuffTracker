@@ -1352,4 +1352,8 @@ motion.unfoldMonths(monthList, true);
 assert.equal(monthList.hidden, false, '[4] they show at once under reduced motion');
 delete globalThis.window;
 
+// v1.9.15 [5] The preset highlight glides, and always matches the amount in the field.
+assert.match(uiJs, /if \(to && to !== from\) glidePreset\(host, from, to\);/);
+assert.equal((appJs.match(/syncBudgetPresets\(/g) ?? []).length, 5, '[5] on every way to open or change the budget');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

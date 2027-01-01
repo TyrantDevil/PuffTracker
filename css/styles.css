@@ -1444,6 +1444,12 @@ select.form-input::picker-icon { display: none; }
 .preset-chips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 9px; }
 .preset-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 4px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-well); color: var(--text-soft); font-size: 11.5px; font-weight: 750; line-height: 1; }
 .preset-chip.is-selected { background: linear-gradient(125deg, var(--mint), #4FE0B4); border-color: var(--mint); color: #132524; }
+.preset-chip.is-selected.is-arriving { background: transparent; border-color: transparent; }
+.preset-chips,
+.budget-chips { position: relative; }
+.preset-chips > .haptic-wrap,
+.budget-chips > .haptic-wrap { z-index: 1; }
+.preset-glide { position: absolute; z-index: 0; border-radius: 10px; background: linear-gradient(125deg, var(--mint), #4FE0B4); pointer-events: none; }
 .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 2px; padding: 11px 12px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-well); }
 .toggle-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .toggle-copy label { font-size: 12px; font-weight: 750; color: var(--text); cursor: pointer; }

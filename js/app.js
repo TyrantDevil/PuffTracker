@@ -11,7 +11,7 @@ import { saveSettingsFromForm, showDialog, closeDialog } from './settings.js';
 import {
   $, toast, renderApp, fillPodCost, openEditEntry, openEditGroup, openEditExpense, openEditPodPurchase,
   openEditPodDialog, openEditLegacyPodDialog, resetExpenseFormForAdd,
-  syncLimitPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
+  syncLimitPresets, syncBudgetPresets, syncSettingsInputs, updateSyncStatusLabel, triggerRingPulse, popRingEmoji, popUndoRingEmoji,
   announceSr, flashActionFeedback,
   setTrendMode, showDay, getShownDay, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
@@ -285,6 +285,7 @@ function maybePromptMonthlyBudget() {
     $('budgetPromptTitle').textContent = 'Set your monthly budget';
     $('budgetPromptCopy').textContent = 'Pick a target for this month so your Money jar fills accurately and alerts you at 50%, 80%, and 100%.';
     $('budgetPromptInput').value = '';
+    syncBudgetPresets('');
     $('budgetPromptKeepBtn').hidden = true;
     $('budgetPromptSkipBtn').hidden = false;
     showDialog($('budgetPromptDialog'));
@@ -298,6 +299,7 @@ function maybePromptMonthlyBudget() {
     $('budgetPromptTitle').textContent = 'New month! Keep your budget?';
     $('budgetPromptCopy').textContent = `Your current monthly budget is ${formatted}. Keep it for this month or choose a new amount.`;
     $('budgetPromptInput').value = String(Math.round(currentBudget / 100));
+    syncBudgetPresets($('budgetPromptInput').value);
     $('budgetPromptKeepBtn').textContent = `Keep ${formatted}`;
     $('budgetPromptKeepBtn').hidden = false;
     $('budgetPromptSkipBtn').hidden = true;
@@ -643,6 +645,7 @@ function bindEvents() {
     $('budgetPromptTitle').textContent = current ? 'Change monthly budget' : 'Set your monthly budget';
     $('budgetPromptCopy').textContent = 'Choose a target for this month so your Money jar fills accurately and alerts you at 50%, 80%, and 100%.';
     $('budgetPromptInput').value = current ? String(Math.round(current / 100)) : '';
+    syncBudgetPresets($('budgetPromptInput').value);
     $('budgetPromptKeepBtn').hidden = true;
     $('budgetPromptSkipBtn').hidden = false;
     showDialog($('budgetPromptDialog'));
@@ -660,11 +663,10 @@ function bindEvents() {
   document.querySelectorAll('[data-budget-preset]').forEach(chip => {
     chip.addEventListener('click', () => {
       $('budgetPromptInput').value = chip.dataset.budgetPreset;
-      document.querySelectorAll('[data-budget-preset]').forEach(el => {
-        el.classList.toggle('is-selected', el === chip);
-      });
+      syncBudgetPresets(chip.dataset.budgetPreset);
     });
   });
+  $('budgetPromptInput').addEventListener('input', event => syncBudgetPresets(event.target.value.trim()));
   $('budgetPromptKeepBtn').addEventListener('click', () => enqueue(async () => {
     currentState = await confirmMonthlyBudgetMonth();
     closeDialog($('budgetPromptDialog'));
