@@ -24,7 +24,7 @@ import { getEffectiveDailyLimit, getSosStepState } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
   animateScreenEnter, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
-  showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection, startSwipe, drawTick
+  showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection, startSwipe, drawTick, changeStatus
 } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
 
@@ -260,18 +260,25 @@ function bindStatusBarFrost() {
 
 function updateConnectionStatus() {
   const status = $('connectionStatus');
+  const words = status.querySelector('.status-words');
   const offline = !navigator.onLine;
   const testDatabase = DB_NAME.startsWith('puff-tracker-test-');
-  status.classList.toggle('is-offline', offline);
-  status.classList.toggle('is-test', testDatabase);
   const fullLabel = testDatabase
     ? (offline ? 'Offline · isolated test data' : 'Isolated test data')
     : (offline ? 'Offline · local data' : 'Local only');
-  status.setAttribute('aria-label', fullLabel);
-  status.title = fullLabel;
-  status.lastChild.textContent = testDatabase
+  const label = testDatabase
     ? (offline ? 'Offline · test' : 'Test data')
     : (offline ? 'Offline' : 'Local only');
+  const draw = () => {
+    status.classList.toggle('is-offline', offline);
+    status.classList.toggle('is-test', testDatabase);
+    status.setAttribute('aria-label', fullLabel);
+    status.title = fullLabel;
+    words.textContent = label;
+  };
+  // Not as the app opens, when nothing has changed yet.
+  if (currentState && words.textContent !== label) changeStatus(status, draw);
+  else draw();
 }
 
 function maybePromptMonthlyBudget() {
@@ -1418,5 +1425,5 @@ boot().catch(error => {
   console.error(error);
   leaveLaunchScreen();
   toast(error.message || 'Puff Tracker could not open its local database.', true);
-  $('connectionStatus').textContent = 'Storage issue';
+  $('connectionStatus').querySelector('.status-words').textContent = 'Storage issue';
 });

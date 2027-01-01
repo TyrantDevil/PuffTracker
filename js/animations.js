@@ -1467,3 +1467,22 @@ export function drawTick(icon) {
     if (canAnimate(icon)) icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
   }, 2300);
 }
+
+// The status pill changes its width, colours and words together. `draw` makes the change itself.
+export function changeStatus(pill, draw) {
+  if (!canAnimate(pill)) {
+    draw();
+    return;
+  }
+  const look = () => {
+    const { color, backgroundColor, borderColor } = getComputedStyle(pill);
+    return { width: `${pill.offsetWidth}px`, color, backgroundColor, borderColor };
+  };
+  const from = look();
+  draw();
+  pill.animate([from, look()], { duration: 380, easing: SETTLE });
+  pill.lastElementChild.animate([{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 1, transform: 'translateY(0px)' }], { duration: 300, delay: 90, easing: SETTLE, fill: 'backwards' });
+  pill.querySelector('.status-dot').animate([
+    { transform: 'scale(1)' }, { transform: 'scale(2)', offset: 0.35 }, { transform: 'scale(0.8)', offset: 0.7 }, { transform: 'scale(1)' }
+  ], { duration: 620, easing: 'ease-out' });
+}

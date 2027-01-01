@@ -1360,4 +1360,7 @@ assert.equal((appJs.match(/syncBudgetPresets\(/g) ?? []).length, 5, '[5] on ever
 assert.match(appJs, /await exportJSON\(\);[\s\S]{0,160}drawTick\(\$\('exportJsonButton'\)/);
 assert.match(appJs, /await exportCSV\(\);\s*drawTick\(\$\('exportCsvButton'\)/);
 
+// v1.9.15 [7] The status pill eases between online and offline, but not as the app opens.
+assert.match(appJs, /if \(currentState && words\.textContent !== label\) changeStatus\(status, draw\);\s*else draw\(\);/);
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
