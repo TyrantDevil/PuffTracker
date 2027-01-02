@@ -8,7 +8,7 @@ import {
 } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
 import { trackSwipe, bindScreenSwipes } from './swipes.js';
-import { saveSettingsFromForm, showDialog, closeDialog, closeOnOutsideTap } from './settings.js';
+import { saveSettingsFromForm, showDialog, closeDialog, closeOnOutsideTap, closeOnPullDown } from './settings.js';
 import {
   $, toast, renderApp, fillPodCost, openEditEntry, openEditGroup, openEditExpense, openEditPodPurchase,
   openEditPodDialog, openEditLegacyPodDialog, resetExpenseFormForAdd,
@@ -1239,7 +1239,9 @@ function bindEvents() {
       event.preventDefault();
       closeDialog(dialog);
     });
-    closeOnOutsideTap(dialog, bringBack => toast('Your changes weren\'t saved.', false, { onUndo: bringBack, undoLabel: 'Keep editing' }));
+    const offerBack = bringBack => toast('Your changes weren\'t saved.', false, { onUndo: bringBack, undoLabel: 'Keep editing' });
+    closeOnOutsideTap(dialog, offerBack);
+    closeOnPullDown(dialog, offerBack);
     // Whatever waited behind the window can play now.
     dialog.addEventListener('close', () => {
       clearFieldErrors(dialog, false);

@@ -371,9 +371,11 @@ export function animateDialogOpen(dialog, source = null) {
 
 // Call before dialog.close(); run the returned function after it. The window itself closes at once, so
 // the app can be used straight away, and only a lifeless copy sinks out of sight, or shrinks back into `source`.
+// A window that was pulled down leaves the way it was going, from where the finger let go.
 export function prepareDialogExit(dialog, source = null) {
   if (typeof document === 'undefined' || !dialog?.open || !canAnimate(dialog)) return null;
-  const target = source ? offsetBetween(dialog.firstElementChild, source) : null;
+  const pull = pulls.get(dialog) ?? null;
+  const target = source && !pull ? offsetBetween(dialog.firstElementChild, source) : null;
   const scrollTops = [...dialog.querySelectorAll(WINDOW_SCROLLERS)].map(node => node.scrollTop);
   const box = dialog.getBoundingClientRect();
   return () => {
@@ -411,6 +413,11 @@ export function prepareDialogExit(dialog, source = null) {
     // screens through each other.
     const options = { duration: fullScreen ? 340 : 400, easing: target ? 'cubic-bezier(0.4, 0, 0.2, 1)' : GLIDE, fill: 'forwards' };
     const rest = 'translate(0px, 0px) scale(1)';
+    if (pull) {
+      removeAfter(ghost.animate([{ transform: rest }, { transform: `translate(0px, ${window.innerHeight - box.top - pull.y}px) scale(1)` }], { duration: 300, easing: 'cubic-bezier(0.3, 0.3, 0.6, 1)', fill: 'forwards' }), nodes, 700);
+      nodes[0].animate([{ opacity: pull.shade }, { opacity: 0 }], { duration: 280, easing: 'ease-out', fill: 'forwards' });
+      return;
+    }
     const exit = ghost.animate(fullScreen ? [{ opacity: 1 }, { opacity: 0 }] : target ? [
       { opacity: 1, transform: rest },
       { opacity: 1, transform: `translate(${target.x * 0.6}px, ${target.y * 0.6}px) scale(0.43)`, offset: 0.6 },
@@ -1620,4 +1627,46 @@ export function prepareScreenSlide(old, direction) {
     moves[0].onfinish = finish;
     const timer = window.setTimeout(finish, SCREEN_SLIDE_MS + 400); // if the page was in the background
   };
+}
+
+// Windows that are being pulled down by their heading: how far they are, and how much of the blur behind is left.
+const pulls = new WeakMap();
+
+export function pullDialog(dialog, y) {
+  if (!canAnimate(dialog)) return;
+  const card = dialog.firstElementChild;
+  const share = Math.max(0, Math.min(1, y / (window.innerHeight - dialog.offsetTop)));
+  const shade = 1 - share * 0.9;
+  pulls.set(dialog, { y, shade });
+  card.style.transform = `translateY(${y}px) scale(${1 - share * 0.06})`;
+  dialog.style.setProperty('--shade', String(shade));
+}
+
+// Puts a pulled window back at rest, at once.
+export function settlePull(dialog) {
+  if (!pulls.has(dialog)) return;
+  window.cancelAnimationFrame(pulls.get(dialog).frame);
+  pulls.delete(dialog);
+  dialog.firstElementChild.style.transform = '';
+  dialog.style.removeProperty('--shade');
+}
+
+// Lets it spring back from where it was let go.
+export function springBack(dialog) {
+  const from = pulls.get(dialog)?.y;
+  if (!from) {
+    settlePull(dialog);
+    return;
+  }
+  const started = performance.now();
+  const step = now => {
+    const left = (1 - Math.min(1, Math.max(0, (now - started) / 320))) ** 3;
+    if (!left || !dialog.open) {
+      settlePull(dialog);
+      return;
+    }
+    pullDialog(dialog, from * left);
+    pulls.get(dialog).frame = requestAnimationFrame(step);
+  };
+  pulls.get(dialog).frame = requestAnimationFrame(step);
 }

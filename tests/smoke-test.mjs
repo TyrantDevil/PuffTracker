@@ -15,7 +15,7 @@ import { getQuitPlanProgress, getEffectiveDailyLimit, getPeriodComparison, build
 import { normalizeSyncUrl, findActivePodIdForTimestamp, buildSyncPayload, applyServerSync } from '../js/sync.js';
 import { groupPuffs } from '../js/grouping.js';
 import * as motion from '../js/animations.js';
-import { showDialog, closeDialog, closeOnOutsideTap } from '../js/settings.js';
+import { showDialog, closeDialog, closeOnOutsideTap, closeOnPullDown } from '../js/settings.js';
 import {
   applyEditReplacedPod, applyEditLegacyPod, applyEditPodPurchase, applyDeletePodPurchase, applyRemovePodReplacement,
   applyUndoLastPuff, applyDeletePuffEvent, applyDeleteGroupPuffEvents, applyEditPuffEvent
@@ -1390,7 +1390,7 @@ assert.doesNotMatch(html + css, /subtle-button|quick-tool-sos|pod-replace-btn/);
 assert.match(css, /\.section-meta, \.jar-pill, \.comparison-badge, \.nicotine-pill, \.history-count, \.event-tag-pill \{/);
 
 // v1.9.17 A tap on the empty space around any window closes it, and typed changes can be brought back.
-assert.match(appJs, /document\.querySelectorAll\('dialog'\)\.forEach\(dialog => \{[\s\S]*?closeOnOutsideTap\(dialog, bringBack => toast\([^\n]*undoLabel: 'Keep editing'/, 'every window closes on a tap outside');
+assert.match(appJs, /document\.querySelectorAll\('dialog'\)\.forEach\(dialog => \{[\s\S]*?const offerBack = bringBack => toast\([^\n]*undoLabel: 'Keep editing'[^\n]*\n\s*closeOnOutsideTap\(dialog, offerBack\);/, 'every window closes on a tap outside');
 {
   const listeners = {};
   const field = { type: 'text', value: '40', dispatchEvent() {} };
@@ -1487,6 +1487,40 @@ assert.deepEqual([...new Set(plainOpens)].sort(), ['budgetPromptDialog', 'sosDia
   closeDialog(dialog);
   globalThis.window = oldWindow;
   assert.deepEqual([asked, dialog.open], [2, false], '[2] it is looked up again on closing, and may be gone by then');
+}
+
+// v1.9.20 [3] A window can be pulled down by its heading, far or fast enough to close it.
+assert.match(appJs, /closeOnPullDown\(dialog, offerBack\);/, '[3] typed changes can be brought back here too');
+assert.match(css, /\.dialog-heading \{[^}]*touch-action: none;/);
+{
+  const listeners = {};
+  let grab = null;
+  const oldWindow = globalThis.window;
+  globalThis.window = {
+    innerHeight: 900, matchMedia: () => ({ matches: true }),
+    addEventListener: (type, listener) => { listeners[type] = listener; },
+    removeEventListener: type => { delete listeners[type]; }
+  };
+  const dialog = {
+    open: false, showModal() { this.open = true; }, close() { this.open = false; }, querySelectorAll: () => [],
+    querySelector: () => ({ addEventListener: (type, listener) => { grab = listener; } })
+  };
+  closeOnPullDown(dialog, () => assert.fail('nothing was typed'));
+  const at = (type, y, timeStamp, onButton = false) => ({ type, pointerId: 1, isPrimary: true, button: 0, clientY: y, timeStamp, target: { closest: () => onButton } });
+  const pull = (points, last = 'pointerup', onButton = false) => {
+    if (!dialog.open) showDialog(dialog);
+    grab(at('pointerdown', ...points[0], onButton));
+    points.slice(1).forEach(point => listeners.pointermove?.(at('pointermove', ...point)));
+    listeners[last]?.(at(last, points.at(-1)[0], points.at(-1)[1] + 5));
+    return dialog.open;
+  };
+  assert.equal(pull([[100, 0], [160, 300], [180, 600]]), true, '[3] a short slow pull springs back');
+  assert.equal(pull([[100, 0], [240, 300], [260, 600]]), false, '[3] a long one closes');
+  assert.equal(pull([[100, 0], [130, 10], [160, 20]]), false, '[3] and so does a flick');
+  assert.equal(pull([[100, 0], [300, 300], [240, 400]]), true, '[3] pushing it back up cancels');
+  assert.equal(pull([[100, 0], [300, 300]], 'pointercancel'), true);
+  assert.equal(pull([[100, 0], [300, 300]], 'pointerup', true), true, '[3] the Close button stays a button');
+  globalThis.window = oldWindow;
 }
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

@@ -1,6 +1,6 @@
 import { updateSettings } from './puff-engine.js';
 import { normalizeSyncUrl } from './sync.js';
-import { animateDialogOpen, prepareDialogExit } from './animations.js';
+import { animateDialogOpen, prepareDialogExit, pullDialog, settlePull, springBack } from './animations.js';
 
 const openedFrom = new WeakMap();
 const openedAt = new WeakMap();
@@ -47,13 +47,68 @@ export function closeDialog(dialog) {
   if (typeof dialog.close === 'function') dialog.close();
   else dialog.removeAttribute('open');
   playExit?.();
+  settlePull(dialog);
+}
+
+// Closes a window without its Close button. `onUnsaved` is called with a function that brings the window back
+// as it was, if something was changed in it.
+function dismissDialog(dialog, onUnsaved) {
+  const savedValues = startValues.get(dialog);
+  const values = readFields(dialog);
+  const source = openedFrom.get(dialog);
+  closeDialog(dialog);
+  if (sameValues(savedValues, values)) return;
+  onUnsaved(() => {
+    showDialog(dialog, source);
+    // The app may have refreshed these fields meanwhile.
+    getFields(dialog).forEach((field, index) => {
+      if (readField(field) === values[index]) return;
+      if (field.type === 'checkbox') field.checked = values[index];
+      else field.value = values[index];
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    startValues.set(dialog, savedValues);
+  });
+}
+
+// A window follows a finger that pulls it down by its heading. Far or fast enough closes it, and otherwise it
+// springs back. Full-screen windows have no such heading.
+export function closeOnPullDown(dialog, onUnsaved) {
+  const heading = dialog.querySelector('.dialog-heading');
+  heading?.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button > 0 || event.target.closest('button, label')) return;
+    settlePull(dialog); // it may still be springing back
+    let last = { y: event.clientY, time: event.timeStamp };
+    let speed = 0;
+    let way = 0;
+    const move = next => {
+      if (next.pointerId !== event.pointerId) return;
+      way = next.clientY - event.clientY;
+      speed = (next.clientY - last.y) / Math.max(1, next.timeStamp - last.time);
+      last = { y: next.clientY, time: next.timeStamp };
+      if (dialog.open) pullDialog(dialog, way < 0 ? way * 0.15 : way);
+    };
+    const end = next => {
+      if (next.pointerId !== event.pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      if (!dialog.open) return;
+      const flicked = speed > 0.5 && next.timeStamp - last.time < 90 && way > 24;
+      const far = way > 120 && speed > -0.2; // pushing it back up cancels
+      if (next.type === 'pointerup' && (far || flicked)) dismissDialog(dialog, onUnsaved);
+      else springBack(dialog);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  });
 }
 
 // A tap on the empty space around a window closes it. Full-screen windows have no such space. It has to be
 // a tap that starts out there, so selecting text past the edge closes nothing, and the second tap of a
 // double tap on the button that opened the window is ignored. Where it ends is compared with its start and
 // not with the window, which moves when the tap puts the keyboard away.
-// `onUnsaved` is called with a function that brings the window back as it was, if something was changed in it.
 export function closeOnOutsideTap(dialog, onUnsaved) {
   const isOutside = event => {
     if (event.target !== dialog) return false;
@@ -68,23 +123,7 @@ export function closeOnOutsideTap(dialog, onUnsaved) {
   dialog.addEventListener('click', event => {
     const isTap = start && event.target === dialog && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 12;
     start = null;
-    if (!isTap) return;
-    const savedValues = startValues.get(dialog);
-    const values = readFields(dialog);
-    const source = openedFrom.get(dialog);
-    closeDialog(dialog);
-    if (sameValues(savedValues, values)) return;
-    onUnsaved(() => {
-      showDialog(dialog, source);
-      // The app may have refreshed these fields meanwhile.
-      getFields(dialog).forEach((field, index) => {
-        if (readField(field) === values[index]) return;
-        if (field.type === 'checkbox') field.checked = values[index];
-        else field.value = values[index];
-        field.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-      startValues.set(dialog, savedValues);
-    });
+    if (isTap) dismissDialog(dialog, onUnsaved);
   });
 }
 

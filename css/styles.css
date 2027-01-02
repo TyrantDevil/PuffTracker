@@ -1232,7 +1232,7 @@ html[data-keyboard-open] .app-dialog {
   top: calc(var(--vv-offset-top, 0px) + max(10px, env(safe-area-inset-top)));
   max-height: calc(var(--vv-height, 100dvh) - max(10px, env(safe-area-inset-top)) - 10px);
 }
-.app-dialog::backdrop { background: rgba(12, 8, 24, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.app-dialog::backdrop { background: rgba(12, 8, 24, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: var(--shade, 1); }
 .app-dialog.is-opening::backdrop { animation: backdrop-in .26s ease-out; }
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 /* Lifeless copy of a window that has already closed, fading out */
@@ -1293,7 +1293,13 @@ html[data-keyboard-open] .app-dialog {
   gap: 10px;
   margin: 0 0 12px;
   padding: 0;
+  position: relative;
+  touch-action: none; /* it is pulled down to close the window */
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
 }
+.dialog-heading::before { content: ''; position: absolute; top: -10px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.26); }
 .dialog-heading > div:first-child { flex: 1 1 auto; min-width: 0; }
 .dialog-heading h2 { font-family: var(--font-rounded); margin: 4px 0 0; font-size: 21px; font-weight: 840; letter-spacing: -0.5px; }
 .haptic-wrap:has(> .dialog-close) { flex: 0 0 34px; width: 34px; height: 34px; }
