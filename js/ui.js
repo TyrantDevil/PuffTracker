@@ -24,7 +24,7 @@ import {
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
   glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
   riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage,
-  moveStorage, fillRing, glidePreset, SCREEN_SLIDE_MS, rollDigits
+  moveStorage, fillRing, glidePreset, SCREEN_SLIDE_MS, rollDigits, emptyJar
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, getDayPeriod, getStoryChoice, daysBetween, monthsSince } from './periods.js';
@@ -853,9 +853,9 @@ const JARS = {
   saved: { svg: 'savedJarSvg', coins: 'savedJarCoins', total: 'savedJarTotal', pill: 'savedJarDays', caption: 'savedJarCaption', variant: 'mint' }
 };
 
-function describeMoneyJar(money) {
+function describeMoneyJar(money, month) {
   // Money jar shows REMAINING budget: ₹10,000 budget - ₹8,000 spent = ₹2,000 (20% full).
-  const jar = { paise: money.hasBudget ? money.remainingPaise : money.totalPaise, coins: money.targetCoinCount };
+  const jar = { paise: money.hasBudget ? money.remainingPaise : money.totalPaise, coins: money.targetCoinCount, month };
   if (!money.hasBudget) {
     return { ...jar, pill: 'No budget', caption: `${money.expenseCount} ${money.expenseCount === 1 ? 'expense' : 'expenses'} · set budget to fill`, over: false };
   }
@@ -900,7 +900,9 @@ function drawJar(name, jar, from = null) {
   animateNumber($(ids.total), from?.paise ?? jar.paise, jar.paise, formatRupees, { duration: 900 });
   flipText($(ids.pill), jar.pill, from !== null);
   $(ids.caption).textContent = jar.caption;
-  if (name === 'money') $('moneyJarCard').classList.toggle('is-overflowing', jar.over);
+  if (name !== 'money') return;
+  $('moneyJarCard').classList.toggle('is-overflowing', jar.over);
+  if (jar.month) flipText($('moneyJarMonthLabel'), jar.month, from !== null);
 }
 
 const jarIsBehind = name => JSON.stringify(seen.jars[name]) !== JSON.stringify(jars[name]);
@@ -909,8 +911,25 @@ function moveJar(name) {
   if (!jarIsBehind(name)) return false;
   const from = seen.jars[name];
   remember({ jars: { ...seen.jars, [name]: jars[name] } });
-  drawJar(name, jars[name], from);
+  if (name === 'money' && from.month && from.month !== jars.money.month) startMonth(from);
+  else drawJar(name, jars[name], from);
   return true;
+}
+
+// The first look at Spend in a new month: last month's coins leave, and the jar fills with the new budget.
+function startMonth(from) {
+  const wait = emptyJar($('moneyJarCoins').children, $('moneyJarTotal'), from.paise, formatRupees);
+  if (!wait) {
+    drawJar('money', jars.money);
+    return;
+  }
+  jarsAwaited = true;
+  window.setTimeout(() => {
+    drawJar('money', jars.money, { ...from, paise: 0, coins: 0 });
+    remember({ jars: { ...seen.jars, money: jars.money } });
+    jarsAwaited = false;
+    window.setTimeout(catchUpJars, 1700);
+  }, wait);
 }
 
 // The jars keep the last amounts you saw. Once they are on screen, they move to the current ones:
@@ -938,12 +957,12 @@ export function catchUpJars({ rain = false } = {}) {
 }
 
 function renderJars(state, monthLabel) {
-  $('moneyJarMonthLabel').textContent = monthLabel;
   const saved = getSavedJarSummary(state, new Date(), cachedDailyTotalsMap);
-  jars = { money: describeMoneyJar(getMoneyJarSummary(state)), saved: describeSavedJar(saved) };
+  jars = { money: describeMoneyJar(getMoneyJarSummary(state), monthLabel), saved: describeSavedJar(saved) };
   if (!seen.jars) remember({ jars });
   if (!jarsDrawn) {
     jarsDrawn = true;
+    $('moneyJarMonthLabel').textContent = monthLabel; // the jar may still show the month before
     drawJar('money', seen.jars.money);
     drawJar('saved', seen.jars.saved);
   }

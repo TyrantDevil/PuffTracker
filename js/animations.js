@@ -1760,3 +1760,17 @@ export function shrinkRing(ring, header, scrolled) {
   header.style.transform = `translateY(${(late - 1) * 100}%)`;
   return share;
 }
+
+// A new month empties the Money jar: its coins rise out one after another while the total counts down. Returns how
+// long that takes, or 0 when nothing moves.
+export function emptyJar(coins, total, paise, format) {
+  if (!canAnimate(total)) return 0;
+  const step = Math.min(42, 700 / Math.max(1, coins.length));
+  [...coins].reverse().forEach((coin, index) => coin.animate([
+    { opacity: 1, transform: 'translateY(0px)' },
+    { opacity: 1, transform: 'translateY(-34px)', offset: 0.5 },
+    { opacity: 0, transform: 'translateY(-96px)' }
+  ], { duration: 460, delay: index * step, easing: 'cubic-bezier(0.5, 0, 0.7, 0.5)', fill: 'forwards' }));
+  animateNumber(total, paise, 0, format, { duration: 900 });
+  return Math.max(900, 460 + coins.length * step);
+}

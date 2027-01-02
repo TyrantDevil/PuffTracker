@@ -553,7 +553,7 @@ assert.equal(formatMonthYear(new Date(2027, 0, 1)), 'January 2027');
 assert.match(uiJs, /const monthLabel = formatMonthYear\(\);/, '[1] the month label must be computed once');
 assert.match(uiJs, /renderBudget\(state, spend, monthLabel\)/);
 assert.match(uiJs, /renderJars\(state, monthLabel\)/);
-assert.match(uiJs, /\$\('moneyJarMonthLabel'\)\.textContent = monthLabel;/);
+assert.match(uiJs, /describeMoneyJar\(getMoneyJarSummary\(state\), monthLabel\)/);
 assert.match(uiJs, /const label = isPast \? period\.label : monthLabel;/);
 
 // v1.9.10 [2] Today's ring is drawn inside the circle, so overflow-x: clip can never cut it.
@@ -1596,5 +1596,13 @@ assert.match(chartsJs, /if \(!svg\.isConnected\) return;/, '[5] a chart that was
 }
 assert.match(html, /id="miniHeader" class="mini-header" aria-hidden="true"/);
 assert.match(uiJs, /!ring\.classList\.contains\('is-shrunk'\)\) nextMoment\(\)/, '[7] no moment plays in a ring you cannot see');
+
+// v1.9.20 [8] A new month empties the Money jar and fills it again, once. The label turns with the jar.
+const moveJarFn = uiJs.match(/function moveJar\([\s\S]*?\n\}/)?.[0] ?? '';
+assert.ok(moveJarFn.indexOf('remember(') < moveJarFn.indexOf('startMonth('), '[8] it is remembered before it plays, so it never plays twice');
+assert.match(moveJarFn, /from\.month && from\.month !== jars\.money\.month\) startMonth\(from\);/, '[8] a jar saved by an older version has no month, and just moves');
+globalThis.window = { matchMedia: () => ({ matches: true }) };
+assert.equal(motion.emptyJar([], { animate() { throw new Error('must not animate'); } }, 5, String), 0);
+delete globalThis.window;
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
