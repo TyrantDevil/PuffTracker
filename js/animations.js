@@ -332,6 +332,7 @@ export function launchConfetti(originEl = null) {
 
 const FULL_SCREEN_WINDOWS = '.sos-fullscreen, .story-fullscreen';
 const WINDOW_SCROLLERS = '.dialog-body, .fullscreen-events-list';
+const GLIDE = 'cubic-bezier(0.32, 0.72, 0, 1)'; // how iOS moves its own screens
 const SETTLE = 'cubic-bezier(0.2, 0.85, 0.28, 1)';
 const POP = 'cubic-bezier(0.25, 0.7, 0.35, 1)';
 // What the tab bar covers doesn't count as visible.
@@ -414,17 +415,18 @@ export function prepareDialogExit(dialog, source = null) {
     (document.querySelector('dialog[open]') ?? document.body).append(...nodes);
     ghost.querySelectorAll(WINDOW_SCROLLERS).forEach((node, index) => { node.scrollTop = scrollTops[index] ?? 0; });
 
-    // The window leaves while the screen behind is still blurred, and only then does the blur clear.
-    // Both at once would show two screens through each other.
-    const options = { duration: fullScreen || target ? 320 : 250, easing: 'cubic-bezier(0.4, 0, 0.3, 1)', fill: 'forwards' };
+    // The window glides away and is gone before the blur behind it clears. Both at once would show two
+    // screens through each other.
+    const options = { duration: fullScreen ? 340 : 400, easing: target ? 'cubic-bezier(0.4, 0, 0.2, 1)' : GLIDE, fill: 'forwards' };
     const rest = 'translate(0px, 0px) scale(1)';
     const exit = ghost.animate(fullScreen ? [{ opacity: 1 }, { opacity: 0 }] : target ? [
       { opacity: 1, transform: rest },
       { opacity: 1, transform: `translate(${target.x * 0.6}px, ${target.y * 0.6}px) scale(0.43)`, offset: 0.6 },
       { opacity: 0, transform: `translate(${target.x}px, ${target.y}px) scale(0.05)` }
-    ] : [{ opacity: 1, transform: rest }, { opacity: 0, transform: 'translate(0px, 36px) scale(0.93)' }], options);
-    const last = fullScreen ? exit : nodes[0].animate([{ opacity: 1 }, { opacity: 0 }], { duration: 290, delay: 120, easing: 'ease-in-out', fill: 'both' });
-    removeAfter(last, nodes, 700);
+    ] : [{ transform: rest }, { transform: 'translate(0px, 56px) scale(0.92)' }], options);
+    if (!fullScreen && !target) ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 230, easing: 'ease-in-out', fill: 'forwards' });
+    const last = fullScreen ? exit : nodes[0].animate([{ opacity: 1 }, { opacity: 0 }], { duration: 370, delay: 150, easing: 'cubic-bezier(0.45, 0, 0.35, 1)', fill: 'both' });
+    removeAfter(last, nodes, 900);
   };
 }
 
@@ -805,6 +807,7 @@ export function glideTo(pill, column) {
   const animated = canAnimate(pill);
   const from = animated ? centreOf(pill).x : 0;
   if (animated) pill.getAnimations().forEach(animation => animation.cancel());
+  pill.style.transform = ''; // it may have followed a swipe
   pill.style.gridColumn = String(column);
   const back = animated ? from - centreOf(pill).x : 0;
   if (!back) return;
@@ -1491,4 +1494,104 @@ export function changeStatus(pill, draw) {
   pill.querySelector('.status-dot').animate([
     { transform: 'scale(1)' }, { transform: 'scale(2)', offset: 0.35 }, { transform: 'scale(0.8)', offset: 0.7 }, { transform: 'scale(1)' }
   ], { duration: 620, easing: 'ease-out' });
+}
+
+/* v1.9.19: swiping between the screens */
+
+let finishScreens = null;
+
+// Ends a slide that is still under way, so another screen can open at once.
+export function settleScreens() {
+  finishScreens?.();
+}
+
+// Lets the open screen follow the finger, with its neighbours on either side and the tab highlight along.
+// `before` and `after` are hidden screens, or null at either end.
+export function startScreenSwipe(before, screen, after, { pill, tabs }) {
+  const follows = canAnimate(screen);
+  const shell = screen.closest('.app-shell');
+  const width = shell.offsetWidth;
+  const span = width + 28; // the margin of the page on both sides
+  const sides = [[before, -1], [after, 1]].filter(([side]) => side);
+  const reset = node => {
+    ['position', 'top', 'left', 'width', 'transform'].forEach(name => node.style.removeProperty(name));
+    node.inert = false;
+  };
+  const place = (node, top) => {
+    Object.assign(node.style, { position: 'absolute', top: `${top}px`, left: '0', width: '100%' });
+    node.inert = true;
+    node.hidden = false;
+  };
+  const finish = () => {
+    finishScreens = null;
+    window.clearTimeout(timer);
+    for (const node of [before, screen, after]) {
+      if (!node) continue;
+      moving.forEach(animation => animation.cancel());
+      reset(node);
+      node.hidden = !node.classList.contains('is-active');
+    }
+    pill.style.transform = '';
+  };
+  const slide = (node, from, to, duration) => moving.push(node.animate([
+    { transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }
+  ], { duration, easing: GLIDE, fill: 'both' }));
+  let moving = [];
+  let timer = 0;
+  let at = 0;
+  if (follows) {
+    // Beside the open screen, at the height where it will be: a screen always opens at its top.
+    const top = screen.offsetTop + window.scrollY;
+    sides.forEach(([side, place1]) => {
+      place(side, top);
+      side.style.transform = `translateX(${place1 * span}px)`;
+    });
+    finishScreens = finish;
+  }
+  const centres = follows ? tabs.map(tab => (tab ? centreOf(tab).x : 0)) : [];
+  return {
+    canInterrupt: true,
+    move(x) {
+      at = (x > 0 && !before) || (x < 0 && !after) ? x * 0.22 : Math.max(-span, Math.min(span, x));
+      if (!follows) return;
+      screen.style.transform = `translateX(${at}px)`;
+      sides.forEach(([side, place1]) => { side.style.transform = `translateX(${at + place1 * span}px)`; });
+      const toward = at > 0 ? before && centres[0] : after && centres[2];
+      pill.style.transform = toward ? `translateX(${(toward - centres[1]) * Math.abs(at) / span}px)` : '';
+    },
+    // Lets go. It opens the next screen if it was pulled or flicked far enough, and springs back if not.
+    // `turn` gets -1 for the screen before and 1 for the one after.
+    release(speed, turn) {
+      const along = speed * Math.sign(at); // flicking back cancels
+      const far = (Math.abs(at) > width * 0.34 && along > -0.2) || (along > 0.4 && Math.abs(at) > 24);
+      const step = far && at > 0 && before ? -1 : far && at < 0 && after ? 1 : 0;
+      if (!follows) {
+        if (step) turn(step);
+        return;
+      }
+      if (!step) {
+        slide(screen, at, 0, 360);
+        sides.forEach(([side, place1]) => slide(side, at + place1 * span, place1 * span, 360));
+        if (pill.style.transform) moving.push(pill.animate([{ transform: pill.style.transform }, { transform: 'translateX(0px)' }], { duration: 360, easing: GLIDE }));
+        pill.style.transform = '';
+        timer = window.setTimeout(finish, 370);
+        return;
+      }
+      const next = step < 0 ? before : after;
+      const other = step < 0 ? after : before;
+      const scrolled = window.scrollY;
+      const top = screen.getBoundingClientRect().top;
+      [next, other].forEach(node => node && reset(node));
+      turn(step); // opens it for real, at the top of the page
+      place(screen, top - shell.getBoundingClientRect().top); // the old one leaves from where it was
+      screen.style.transform = '';
+      const duration = Math.round(Math.max(260, Math.min(420, (span - Math.abs(at)) / Math.max(0.9, Math.abs(speed)))));
+      slide(next, at + step * span, 0, duration);
+      slide(screen, at, -step * span, duration);
+      const header = shell.querySelector('.topbar');
+      if (scrolled > 60) header.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: 'ease-out' });
+      finishScreens = finish;
+      timer = window.setTimeout(finish, duration + 10);
+    }
+  };
 }

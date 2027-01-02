@@ -128,7 +128,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .status-bar-frost.is-scrolled { opacity: 1; }
 
+/* Sideways swipes move between the screens, so the browser only scrolls up and down here */
 .app-shell {
+  touch-action: pan-y;
   position: relative;
   z-index: 1;
   width: min(100% - 28px, 720px);

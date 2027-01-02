@@ -269,7 +269,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v41/, 'the static asset cache version must be bumped to v41 for v1.9.18');
+assert.match(serviceWorker, /puff-tracker-shell-v42/, 'the static asset cache version must be bumped to v42 for v1.9.19');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -292,7 +292,7 @@ assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
 assert.match(html, /<link rel="apple-touch-startup-image" href="\.\/assets\/splash-13-pro-max\.png" media="\(device-width: 428px\) and \(device-height: 926px\) and \(-webkit-device-pixel-ratio: 3\)">/, 'apple-touch-startup-image link must reference the 13 Pro Max splash PNG');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-assert.equal(pkg.version, '1.9.18', 'package.json version must be 1.9.18');
+assert.equal(pkg.version, '1.9.19', 'package.json version must be 1.9.19');
 assert.match(html, new RegExp(`id="appVersion">Puff Tracker ${pkg.version.replaceAll('.', '\\.')}<`), 'footer version must match package.json');
 assert.doesNotMatch(html, /No account · No analytics/, 'footer must drop No account · No analytics');
 
@@ -1048,7 +1048,7 @@ delete globalThis.window;
 assert.match(uiJs, /const animate = previousGroupCounts !== null && !\$\('screenHistory'\)\.hidden;/, '[7] lists check the hidden attribute');
 const renderAppFn = uiJs.slice(uiJs.indexOf('export function renderApp('), uiJs.indexOf('export function fillPodCost('));
 assert.doesNotMatch(renderAppFn, /offsetParent|getBoundingClientRect|playScreenIntro|playPodChange/, '[7] redraws neither measure layout nor replay effects');
-assert.match(appJs, /if \(changed\) playScreenIntro\(valid\);/, '[7] screen effects play only when the screen changes');
+assert.match(appJs, /if \(changed\) playScreenIntro\(valid, \{ bySwipe \}\);/, '[7] screen effects play only when the screen changes');
 assert.doesNotMatch(css, /\.pod-bottle-(?:liquid|surface)\s*\{[^}]*transition/, '[7] the liquid moves by transform only');
 
 // v1.9.11 [1] A new milestone plays over the Today ring once, and its tile lights up once on Trends.
@@ -1182,7 +1182,7 @@ const animationsJs = readFileSync(new URL('../js/animations.js', import.meta.url
 assert.match(animationsJs, /\(originEl\?\.closest\?\.\('dialog\[open\]'\) \?\? document\.body\)\.append\(layer\)/, '[2] confetti falls inside the window it starts from');
 
 // v1.9.13 [3] The main chart rises each time Trends opens, and never on a refresh.
-assert.match(uiJs, /screenId === 'trends'\) \{\s*riseChart\(\$\('chart7'\)\);/);
+assert.match(uiJs, /screenId === 'trends'\) \{\s*if \(!bySwipe\) \{\s*riseChart\(\$\('chart7'\)\);/);
 assert.equal((uiJs.match(/riseChart\(/g) ?? []).length, 1, '[3] it rises only as the screen opens');
 
 // v1.9.13 [4] The amounts under Monthly Budget count to their new values, while Spend is open.
@@ -1255,7 +1255,7 @@ for (const name of ['budget', 'year']) {
 }
 const renderBudgetFn = uiJs.slice(uiJs.indexOf('function renderBudget('), uiJs.indexOf('export function renderMonthExpensesModal('));
 assert.match(renderBudgetFn, /const used = current\.budgetPercent;/, '[1] alerts are always about this month');
-assert.match(uiJs, /cancelReveals = \(\) => \{\};\s*returnToPresent\(\);/, '[1] a screen always opens on the present');
+assert.match(uiJs, /export function playScreenIntro\([^]*?else returnToPresent\(\);/, '[1] a screen always opens on the present');
 
 // v1.9.14 [2] Trends can look back at earlier ranges, weeks, months and years.
 const trendPast = createDefaultState();
@@ -1438,5 +1438,35 @@ const realBackdrop = css.match(/\.app-dialog::backdrop \{([^}]*)\}/)[1];
 const ghostBackdrop = css.match(/\.dialog-ghost-backdrop \{([^}]*)\}/)[1];
 for (const look of ['background: rgba(12, 8, 24, 0.78);', 'backdrop-filter: blur(8px);']) assert.ok(realBackdrop.includes(look) && ghostBackdrop.includes(look), `the closing copy keeps ${look}`);
 assert.match(ghostBackdrop, /pointer-events: none/, 'and never takes a tap');
+
+// v1.9.19 Screens can be swiped. A chart keeps the swipe only while it has more to show that way.
+assert.ok(shellFiles.includes('js/swipes.js'), 'the swipe module works offline too');
+assert.match(appJs, /bindScreenSwipes\(\{[^}]*order: SCREEN_ORDER/);
+assert.match(css, /\.app-shell \{[^}]*touch-action: pan-y;/, 'the browser leaves sideways swipes to the app');
+{
+  const { trackSwipe } = await import('../js/swipes.js');
+  const listeners = {};
+  const oldWindow = globalThis.window;
+  globalThis.window = {
+    addEventListener: (type, listener) => { listeners[type] = listener; },
+    removeEventListener: (type, listener) => { if (listeners[type] === listener) delete listeners[type]; },
+    setTimeout: run => run()
+  };
+  const finger = (x, y, timeStamp) => ({ pointerId: 1, isPrimary: true, button: 0, type: 'pointermove', clientX: x, clientY: y, timeStamp });
+  const drag = (points, start) => {
+    const seenAt = [];
+    let released = null;
+    trackSwipe(finger(...points[0]), direction => start(direction) && { move: x => seenAt.push(x), release: speed => { released = speed; } }, () => {});
+    points.slice(1).forEach(point => listeners.pointermove?.(finger(...point)));
+    listeners.pointerup?.(finger(...points.at(-1)));
+    return { seenAt, released };
+  };
+  assert.deepEqual(drag([[200, 300, 0], [180, 302, 10], [140, 304, 20]], () => true), { seenAt: [-10, -50], released: -4 }, 'it follows the finger from rest');
+  assert.deepEqual(drag([[200, 300, 0], [203, 330, 10], [120, 340, 20]], () => true), { seenAt: [], released: null }, 'scrolling is left alone');
+  const asked = [];
+  drag([[200, 300, 0], [230, 300, 10]], direction => { asked.push(direction); return false; });
+  assert.deepEqual([asked, listeners.pointermove], [[1], undefined], 'one that is not wanted is dropped at once');
+  globalThis.window = oldWindow;
+}
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

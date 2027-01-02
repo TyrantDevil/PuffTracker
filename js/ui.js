@@ -376,19 +376,23 @@ export function playOpening() {
 }
 
 // Runs once each time a screen opens, never on a refresh.
-export function playScreenIntro(screenId) {
+// A screen that was swiped in has been in view already, so only what is further down still moves.
+export function playScreenIntro(screenId, { bySwipe = false } = {}) {
   cancelReveals();
   cancelReveals = () => {};
-  returnToPresent();
+  if (bySwipe) window.setTimeout(returnToPresent, 400); // the screen that leaves is still in view
+  else returnToPresent();
   if (screenId === 'history') {
-    growFromLeft($('podHistoryList').querySelectorAll('.history-bar-fill'));
+    if (!bySwipe) growFromLeft($('podHistoryList').querySelectorAll('.history-bar-fill'));
     shownStorage = [0, 0, 0];
     cancelReveals = whenOnScreen($('storageCard'), measureStorage, 0.5);
   } else if (screenId === 'spend') {
     cancelReveals = revealOnScroll(new Map([[$('chartYearSpend'), sweepHorizontalBars]]), 0.6);
   } else if (screenId === 'trends') {
-    riseChart($('chart7'));
-    popHeatmap($('heatmapGrid').querySelectorAll('.heatmap-cell'), HEATMAP_WEEKS);
+    if (!bySwipe) {
+      riseChart($('chart7'));
+      popHeatmap($('heatmapGrid').querySelectorAll('.heatmap-cell'), HEATMAP_WEEKS);
+    }
     cancelReveals = revealOnScroll(new Map([
       [$('peakHours'), node => growClockBars(node.querySelectorAll('line'))],
       [$('triggersList'), node => growFromLeft(node.querySelectorAll('.trigger-bar-fill'))]

@@ -7,6 +7,7 @@ import {
   setMonthlyBudgetOnly, confirmMonthlyBudgetMonth, recordBudgetAlert
 } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
+import { trackSwipe, bindScreenSwipes } from './swipes.js';
 import { saveSettingsFromForm, showDialog, closeDialog, closeOnOutsideTap } from './settings.js';
 import {
   $, toast, renderApp, fillPodCost, openEditEntry, openEditGroup, openEditExpense, openEditPodPurchase,
@@ -23,7 +24,7 @@ import { getCounts, formatBytes, formatRupees, formatPodUndoMessage, getPodUndoI
 import { getEffectiveDailyLimit, getSosStepState } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
-  animateScreenEnter, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
+  animateScreenEnter, settleScreens, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
   showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection, startSwipe, drawTick, changeStatus
 } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
@@ -315,7 +316,9 @@ function maybePromptMonthlyBudget() {
   }
 }
 
-function showScreen(id) {
+// With `bySwipe` the screen has already followed the finger into view.
+function showScreen(id, { bySwipe = false } = {}) {
+  if (!bySwipe) settleScreens();
   const valid = SCREEN_ORDER.includes(id) ? id : 'today';
   const changed = valid !== activeScreenId;
   const direction = SCREEN_ORDER.indexOf(valid) >= SCREEN_ORDER.indexOf(activeScreenId) ? 1 : -1;
@@ -324,7 +327,7 @@ function showScreen(id) {
     const active = screen.dataset.screen === valid;
     screen.hidden = !active;
     screen.classList.toggle('is-active', active);
-    if (active && changed) animateScreenEnter(screen, direction);
+    if (active && changed && !bySwipe) animateScreenEnter(screen, direction);
   });
   document.querySelectorAll('[data-nav-target]').forEach(link => {
     const active = link.dataset.navTarget === valid;
@@ -336,11 +339,11 @@ function showScreen(id) {
       hop(link.querySelector('.nav-emoji'), 6);
     }
   });
-  if (changed) playScreenIntro(valid);
-  window.scrollTo({ top: 0, behavior: 'auto' });
+  if (changed) playScreenIntro(valid, { bySwipe });
+  window.scrollTo({ top: 0, behavior: bySwipe ? 'instant' : 'auto' });
   syncRingSmokePause();
   if (valid === 'spend') {
-    window.setTimeout(() => maybePromptMonthlyBudget(), 120);
+    window.setTimeout(() => { if (activeScreenId === 'spend') maybePromptMonthlyBudget(); }, bySwipe ? 420 : 120);
   }
 }
 
@@ -474,61 +477,40 @@ function openQuitPlanEditor() {
 }
 
 // A sideways drag on a chart, on the expenses or on their ‹ › bar turns to the time before or after.
-let swiping = false;
+let chartTurnedAt = 0;
 
 function bindSwipes() {
+  // A chart or list takes a swipe while it has more to show that way. Otherwise the swipe moves to the next
+  // screen, but not right after turning a chart, so flicking back to today doesn't overshoot.
   document.querySelectorAll('[data-swipe]').forEach(page => {
-    const stepper = document.querySelector(`[data-stepper="${page.dataset.swipe}"]`);
-    for (const surface of [page, stepper]) surface.addEventListener('pointerdown', event => followSwipe(event, page, stepper));
+    const name = page.dataset.swipe;
+    const stepper = document.querySelector(`[data-stepper="${name}"]`);
+    const canStep = step => !stepper.querySelector(`[data-step="${step}"]`).disabled;
+    const follow = event => {
+      if (!currentState) return;
+      trackSwipe(event, direction => {
+        if (!canStep(direction) && performance.now() - chartTurnedAt > 800) return null;
+        return startSwipe(page, canStep(1) ? drawBeside(name, 1) : null, canStep(-1) ? drawBeside(name, -1) : null);
+      }, step => {
+        chartTurnedAt = performance.now();
+        stepPast(name, step, { bySwipe: true });
+        syncHapticOverlays(hapticsOn());
+        swipeFeedback();
+      });
+    };
+    for (const surface of [page, stepper]) surface.addEventListener('pointerdown', follow);
+  });
+  bindScreenSwipes({
+    shell: document.querySelector('.app-shell'), order: SCREEN_ORDER, getActive: () => activeScreenId, onStart: endMoment,
+    show: id => {
+      showScreen(id, { bySwipe: true });
+      swipeFeedback();
+    }
   });
 }
 
-function followSwipe(event, page, stepper) {
-  if (swiping || !event.isPrimary || event.button > 0 || !currentState) return;
-  const name = page.dataset.swipe;
-  const canStep = step => !stepper.querySelector(`[data-step="${step}"]`).disabled;
-  const begin = { x: event.clientX, y: event.clientY };
-  let last = { x: begin.x, time: event.timeStamp };
-  let speed = 0;
-  let swipe = null;
-  const move = next => {
-    if (next.pointerId !== event.pointerId) return;
-    const dx = next.clientX - begin.x;
-    const dy = next.clientY - begin.y;
-    if (!swipe) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) stop(); // scrolling
-      if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
-      swiping = true;
-      begin.x += Math.sign(dx) * 10; // starts from rest, without a jump
-      swipe = startSwipe(page, canStep(1) ? drawBeside(name, 1) : null, canStep(-1) ? drawBeside(name, -1) : null);
-    }
-    speed = (next.clientX - last.x) / Math.max(1, next.timeStamp - last.time);
-    last = { x: next.clientX, time: next.timeStamp };
-    swipe.move(next.clientX - begin.x);
-  };
-  const stop = () => {
-    window.removeEventListener('pointermove', move);
-    window.removeEventListener('pointerup', end);
-    window.removeEventListener('pointercancel', end);
-  };
-  const end = next => {
-    if (next.pointerId !== event.pointerId) return;
-    stop();
-    if (!swipe) return;
-    // Letting go must not also tap what is under the finger.
-    const block = click => { click.preventDefault(); click.stopPropagation(); };
-    window.addEventListener('click', block, true);
-    window.setTimeout(() => { window.removeEventListener('click', block, true); swiping = false; }, 360);
-    const rested = next.timeStamp - last.time > 90;
-    swipe.release(rested || next.type === 'pointercancel' ? 0 : speed, step => {
-      stepPast(name, step, { bySwipe: true });
-      syncHapticOverlays(hapticsOn());
-      triggerHaptic('tap', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn() });
-    });
-  };
-  window.addEventListener('pointermove', move);
-  window.addEventListener('pointerup', end);
-  window.addEventListener('pointercancel', end);
+function swipeFeedback() {
+  triggerHaptic('tap', hapticsOn(), { soundEnabled: soundOn(), playOnSilent: playOnSilentOn() });
 }
 
 function bindEvents() {
