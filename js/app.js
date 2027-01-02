@@ -17,7 +17,7 @@ import {
   setTrendMode, showDay, getShownDay, playDayDetailIntro, renderMonthExpensesModal, renderAllEventsModal, clearAllEventsModal,
   renderStorySlide, highlightButton, playPodChange, playPodUndoCardIntro, playScreenIntro,
   playMoments, holdMoments, releaseMoments, endMoment, catchUpJars, showCard,
-  stepPast, showBudgetMonth, setStoryKind, getShownStory, measureStorage, playOpening, drawBeside
+  stepPast, showBudgetMonth, setStoryKind, getShownStory, measureStorage, playOpening, drawBeside, returnToPresent
 } from './ui.js';
 import { groupPuffs } from './grouping.js';
 import { getCounts, formatBytes, formatRupees, formatPodUndoMessage, getPodUndoInfo, localInputToISO } from './statistics.js';
@@ -337,6 +337,7 @@ function maybePromptMonthlyBudget() {
 // With `bySwipe` the screen has already followed the finger into view.
 function showScreen(id, { bySwipe = false } = {}) {
   if (!bySwipe) settleScreens();
+  returnToPresent();
   const valid = SCREEN_ORDER.includes(id) ? id : 'today';
   const changed = valid !== activeScreenId;
   const direction = SCREEN_ORDER.indexOf(valid) >= SCREEN_ORDER.indexOf(activeScreenId) ? 1 : -1;

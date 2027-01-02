@@ -349,7 +349,16 @@ export function stepPast(name, step, { bySwipe = false } = {}) {
 }
 
 // A screen always opens on the present, so an old month is never mistaken for this one.
-function returnToPresent(turned) {
+let presentTimer = 0;
+let turnedParts = [];
+
+// Also called before the next screen opens, so what you turn there is never turned back.
+export function returnToPresent() {
+  window.clearTimeout(presentTimer);
+  const turned = turnedParts;
+  turnedParts = [];
+  if (!presentTimer) return;
+  presentTimer = 0;
   for (const name of turned) {
     past[name] = 0;
     TURNS[name]();
@@ -393,8 +402,8 @@ export function playOpening() {
 export function playScreenIntro(screenId, { bySwipe = false } = {}) {
   cancelReveals();
   cancelReveals = () => {};
-  const turned = Object.keys(TURNS).filter(name => past[name] && !['entries', 'day', 'story'].includes(name)); // windows start afresh as they open
-  window.setTimeout(() => returnToPresent(turned), SCREEN_SLIDE_MS); // the screen that leaves is still in view
+  turnedParts = Object.keys(TURNS).filter(name => past[name] && !['entries', 'day', 'story'].includes(name)); // windows start afresh as they open
+  presentTimer = window.setTimeout(returnToPresent, SCREEN_SLIDE_MS); // the screen that leaves is still in view
   if (screenId === 'history') {
     if (!bySwipe) growFromLeft($('podHistoryList').querySelectorAll('.history-bar-fill'));
     shownStorage = [0, 0, 0];

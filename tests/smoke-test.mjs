@@ -269,7 +269,7 @@ assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_puffs: -1 }), /w
 assert.throws(() => parseLegacyJSON({ date: '2026-12-26', daily_history: [] }), /must be an object/);
 
 const serviceWorker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(serviceWorker, /puff-tracker-shell-v43/, 'the static asset cache version must be bumped to v43 for v1.9.20');
+assert.match(serviceWorker, /puff-tracker-shell-v44/, 'the static asset cache version must be bumped to v44 for v1.9.21');
 const shellMatch = serviceWorker.match(/const APP_SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, 'service worker must declare its app shell');
 const shellFiles = [...shellMatch[1].matchAll(/['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
@@ -292,7 +292,7 @@ assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i, 
 assert.doesNotMatch(html, /\sstyle=/i, 'app shell must not contain inline style attributes');
 assert.match(html, /<link rel="apple-touch-startup-image" href="\.\/assets\/splash-13-pro-max\.png" media="\(device-width: 428px\) and \(device-height: 926px\) and \(-webkit-device-pixel-ratio: 3\)">/, 'apple-touch-startup-image link must reference the 13 Pro Max splash PNG');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-assert.equal(pkg.version, '1.9.20', 'package.json version must be 1.9.20');
+assert.equal(pkg.version, '1.9.21', 'package.json version must be 1.9.21');
 assert.match(html, new RegExp(`id="appVersion">Puff Tracker ${pkg.version.replaceAll('.', '\\.')}<`), 'footer version must match package.json');
 assert.doesNotMatch(html, /No account · No analytics/, 'footer must drop No account · No analytics');
 
@@ -1255,7 +1255,7 @@ for (const name of ['budget', 'year']) {
 }
 const renderBudgetFn = uiJs.slice(uiJs.indexOf('function renderBudget('), uiJs.indexOf('export function renderMonthExpensesModal('));
 assert.match(renderBudgetFn, /const used = current\.budgetPercent;/, '[1] alerts are always about this month');
-assert.match(uiJs, /export function playScreenIntro\([^]*?returnToPresent\(turned\), SCREEN_SLIDE_MS\);/, '[1] a screen always opens on the present');
+assert.match(uiJs, /export function playScreenIntro\([^]*?turnedParts = [^\n]*\n\s*presentTimer = window\.setTimeout\(returnToPresent, SCREEN_SLIDE_MS\);/, '[1] a screen always opens on the present');
 
 // v1.9.14 [2] Trends can look back at earlier ranges, weeks, months and years.
 const trendPast = createDefaultState();
@@ -1609,5 +1609,8 @@ delete globalThis.window;
 assert.equal((uiJs.match(/'empty-state'/g) ?? []).length, 1, '[9] it is made in one place');
 assert.equal((uiJs.match(/(?:noExpenses|emptyState)\(/g) ?? []).length, 9);
 assert.doesNotMatch(html, /empty-state/, '[9] and never shows before the data is there');
+
+// v1.9.21 What you turn right after opening a screen stays. The one before it returns to the present first.
+assert.ok(showScreenFn.indexOf('returnToPresent();') > 0 && showScreenFn.indexOf('returnToPresent();') < showScreenFn.indexOf('playScreenIntro('));
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
