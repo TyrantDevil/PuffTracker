@@ -369,15 +369,22 @@ function openFilePicker() {
   $('importFileInput').click();
 }
 
+// What a window grows out of and goes back into: one button, or the row that shows the same thing by then.
+const button = id => () => $(id);
+const sameRow = (list, row, key) => {
+  const value = row.dataset[key];
+  return () => [...list.querySelectorAll('button')].find(item => item.dataset[key] === value);
+};
+
 const RESTORE = ['♻️ ', 'Restore backup', 'Replace local data?'];
 
-function askToConfirm([icon, kicker, title], message, action) {
+function askToConfirm([icon, kicker, title], message, action, findSource = null) {
   $('confirmIcon').textContent = icon;
   $('confirmKicker').textContent = kicker;
   $('confirmTitle').textContent = title;
   $('confirmMessage').textContent = message;
   $('confirmActionButton').textContent = action;
-  showDialog($('confirmDialog'));
+  showDialog($('confirmDialog'), findSource);
   enhanceHapticControls($('confirmDialog'));
 }
 
@@ -399,14 +406,14 @@ function syncSettingsForm() {
   syncSettingsInputs(currentState);
 }
 
-function openSettings({ focusLimit = false, focusUsual = false, openSync = false } = {}) {
+function openSettings({ from = 'settingsButton', focusLimit = false, focusUsual = false, openSync = false } = {}) {
   syncSettingsForm();
   document.querySelectorAll('.settings-section').forEach(settleSection);
   $('settingsSectionDaily').open = focusLimit || (!focusUsual && !openSync);
   $('settingsSectionPodBudget').open = focusUsual;
   $('settingsSectionNicotine').open = false;
   $('settingsSectionSync').open = openSync;
-  showDialog($('settingsDialog'));
+  showDialog($('settingsDialog'), button(from));
   enhanceHapticControls($('settingsDialog'));
   if (focusLimit) {
     const input = $('dailyLimitInput');
@@ -417,8 +424,8 @@ function openSettings({ focusLimit = false, focusUsual = false, openSync = false
   }
 }
 
-function openLimitSettings() {
-  openSettings({ focusLimit: true });
+function openLimitSettings(event) {
+  openSettings({ from: event.currentTarget.id, focusLimit: true });
 }
 
 function updateSosUI() {
@@ -464,7 +471,7 @@ function startSosTimer() {
   }, 1000);
 }
 
-function openQuitPlanEditor() {
+function openQuitPlanEditor(event) {
   const existing = currentState?.settings?.quitPlan;
   const today = localDateKey();
   const in30 = new Date();
@@ -473,7 +480,7 @@ function openQuitPlanEditor() {
   $('planStartDateInput').value = existing?.startDate ?? today;
   $('planQuitDateInput').value = existing?.quitDate ?? localDateKey(in30);
   $('disableQuitPlanButton').hidden = !existing?.enabled;
-  showDialog($('quitPlanDialog'));
+  showDialog($('quitPlanDialog'), button(event.currentTarget.id));
   enhanceHapticControls($('quitPlanDialog'));
 }
 
@@ -600,7 +607,7 @@ function bindEvents() {
 
   $('changePodButton').addEventListener('click', () => {
     fillPodCost(currentState);
-    showDialog($('podDialog'));
+    showDialog($('podDialog'), button('changePodButton'));
     enhanceHapticControls($('podDialog'));
   });
 
@@ -638,12 +645,12 @@ function bindEvents() {
     syncBudgetPresets($('budgetPromptInput').value);
     $('budgetPromptKeepBtn').hidden = true;
     $('budgetPromptSkipBtn').hidden = false;
-    showDialog($('budgetPromptDialog'));
+    showDialog($('budgetPromptDialog'), button('budgetSettingsButton'));
     enhanceHapticControls($('budgetPromptDialog'));
   });
-  $('configureSavedJarButton').addEventListener('click', () => openSettings({ focusUsual: true }));
+  $('configureSavedJarButton').addEventListener('click', () => openSettings({ from: 'configureSavedJarButton', focusUsual: true }));
   $('maximizeEventsButton').addEventListener('click', () => {
-    showDialog($('allEventsDialog'));
+    showDialog($('allEventsDialog'), button('maximizeEventsButton'));
     renderAllEventsModal(currentState, { resetDays: true, preserveScroll: false });
     enhanceHapticControls($('allEventsDialog'));
   });
@@ -712,7 +719,7 @@ function bindEvents() {
 
   $('addExpenseButton').addEventListener('click', () => {
     resetExpenseFormForAdd();
-    showDialog($('expenseDialog'));
+    showDialog($('expenseDialog'), button('addExpenseButton'));
     enhanceHapticControls($('expenseDialog'));
   });
 
@@ -766,7 +773,7 @@ function bindEvents() {
         if (!exp) return;
         openEditExpense(exp);
       }
-      showDialog($('expenseDialog'));
+      showDialog($('expenseDialog'), sameRow(event.currentTarget, editBtn, 'editExpense'));
       enhanceHapticControls($('expenseDialog'));
       return;
     }
@@ -820,7 +827,7 @@ function bindEvents() {
       if (!pod) return;
       const purchase = currentState?.podPurchases.find(item => item.podId === pod.id) ?? null;
       openEditPodDialog(currentState, pod, purchase);
-      showDialog($('editPodDialog'));
+      showDialog($('editPodDialog'), sameRow(event.currentTarget, editPodBtn, 'podRow'));
       playPodUndoCardIntro();
       enhanceHapticControls($('editPodDialog'));
       return;
@@ -831,7 +838,7 @@ function bindEvents() {
       const record = currentState?.legacy?.podHistory?.[index];
       if (!record) return;
       openEditLegacyPodDialog(index, record);
-      showDialog($('editPodDialog'));
+      showDialog($('editPodDialog'), sameRow(event.currentTarget, editLegacyBtn, 'podRow'));
       enhanceHapticControls($('editPodDialog'));
     }
   });
@@ -908,7 +915,7 @@ function bindEvents() {
     if (!row || !currentState) return;
     activeMonthModalKey = row.dataset.spendMonth;
     renderMonthExpensesModal(currentState, activeMonthModalKey);
-    showDialog($('monthExpensesDialog'));
+    showDialog($('monthExpensesDialog'), sameRow(event.currentTarget, row, 'spendMonth'));
   });
 
   $('settingsForm').addEventListener('submit', event => {
@@ -943,7 +950,7 @@ function bindEvents() {
     const target = currentState?.events.find(item => item.id === lastRecordedEventId);
     if (!target) return;
     openEditEntry(target);
-    showDialog($('editDialog'));
+    showDialog($('editDialog'), button('tagLastPuffButton'));
     enhanceHapticControls($('editDialog'));
   });
 
@@ -1136,7 +1143,7 @@ function bindEvents() {
       const group = groupPuffs(selected, currentState.pods)[0];
       if (!group) return;
       openEditGroup(group);
-      showDialog($('editDialog'));
+      showDialog($('editDialog'), sameRow(event.currentTarget, editGroupBtn, 'eventId'));
       enhanceHapticControls($('editDialog'));
       return;
     }
@@ -1158,7 +1165,7 @@ function bindEvents() {
       const puffEvent = currentState.events.find(item => item.id === editBtn.dataset.editEvent);
       if (!puffEvent) return;
       openEditEntry(puffEvent);
-      showDialog($('editDialog'));
+      showDialog($('editDialog'), sameRow(event.currentTarget, editBtn, 'eventId'));
       enhanceHapticControls($('editDialog'));
       return;
     }
@@ -1294,7 +1301,7 @@ function bindEvents() {
       if (!old) return;
       pendingRestoreKind = 'clean';
       pendingRestore = null;
-      askToConfirm(['🧹 ', 'Storage', `Remove ${old} old ${old === 1 ? 'copy' : 'copies'}?`], `The newest ${KEPT_COPIES} stay, so you can still recover. Your puffs, pods and spending are not touched.`, 'Remove');
+      askToConfirm(['🧹 ', 'Storage', `Remove ${old} old ${old === 1 ? 'copy' : 'copies'}?`], `The newest ${KEPT_COPIES} stay, so you can still recover. Your puffs, pods and spending are not touched.`, 'Remove', button('cleanStorageButton'));
     } catch (error) {
       toast(error.message, true);
     }
@@ -1309,7 +1316,7 @@ function bindEvents() {
       }
       pendingRestoreKind = 'local';
       pendingRestore = null;
-      askToConfirm(RESTORE, `Restore the most recent valid local recovery snapshot (${new Date(snapshots[0].createdAt).toLocaleString()})?`, 'Recover snapshot');
+      askToConfirm(RESTORE, `Restore the most recent valid local recovery snapshot (${new Date(snapshots[0].createdAt).toLocaleString()})?`, 'Recover snapshot', button('repairButton'));
     } catch (error) {
       toast(error.message, true);
     }

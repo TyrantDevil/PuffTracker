@@ -12,6 +12,13 @@ const readField = field => (field.type === 'checkbox' ? field.checked : field.va
 const readFields = dialog => getFields(dialog).map(readField);
 const sameValues = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
 
+// The element a window belongs to, if it is in view. A window without one rises and sinks in its place.
+function sourceInView(findSource) {
+  const source = findSource?.();
+  const box = source?.getBoundingClientRect();
+  return box?.width && box.bottom > 0 && box.top < window.innerHeight ? source : null;
+}
+
 // `findSource` returns the element the window grows out of, and shrinks back into when it closes. It is
 // looked up each time, because the screen behind an open window may be redrawn.
 export function showDialog(dialog, findSource = null) {
@@ -31,12 +38,12 @@ export function showDialog(dialog, findSource = null) {
   openedFrom.set(dialog, findSource);
   openedAt.set(dialog, performance.now());
   startValues.set(dialog, readFields(dialog));
-  animateDialogOpen(dialog, findSource?.());
+  animateDialogOpen(dialog, sourceInView(findSource));
 }
 
 // Closes immediately, because callers check .open straight away. Only a copy fades out.
 export function closeDialog(dialog) {
-  const playExit = prepareDialogExit(dialog, openedFrom.get(dialog)?.());
+  const playExit = prepareDialogExit(dialog, sourceInView(openedFrom.get(dialog)));
   if (typeof dialog.close === 'function') dialog.close();
   else dialog.removeAttribute('open');
   playExit?.();

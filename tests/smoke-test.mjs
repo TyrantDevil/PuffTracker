@@ -1475,4 +1475,18 @@ assert.match(showScreenFn, /if \(!bySwipe\) settleScreens\(\);/, '[1] a second t
 assert.match(showScreenFn, /const slideTo = changed && !bySwipe \? prepareScreenSlide\(/, '[1] a swiped screen has moved already');
 assert.ok(showScreenFn.indexOf('window.scrollTo(') < showScreenFn.indexOf('slideTo?.('), '[1] the new screen is at its top before it slides');
 
+// v1.9.20 [2] Every window you open yourself grows out of what you tapped, and goes back into it.
+const plainOpens = [...appJs.matchAll(/showDialog\(\$\('(\w+)'\)\);/g)].map(match => match[1]);
+assert.deepEqual([...new Set(plainOpens)].sort(), ['budgetPromptDialog', 'sosDialog', 'storyDialog'], '[2] only a window that opens by itself or fills the screen has no source');
+{
+  const dialog = { open: false, showModal() { this.open = true; }, close() { this.open = false; }, querySelectorAll: () => [] };
+  let asked = 0;
+  const oldWindow = globalThis.window;
+  globalThis.window = { innerHeight: 900, matchMedia: () => ({ matches: true }) };
+  showDialog(dialog, () => { asked += 1; return null; });
+  closeDialog(dialog);
+  globalThis.window = oldWindow;
+  assert.deepEqual([asked, dialog.open], [2, false], '[2] it is looked up again on closing, and may be gone by then');
+}
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');
