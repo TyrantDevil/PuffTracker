@@ -1605,4 +1605,9 @@ globalThis.window = { matchMedia: () => ({ matches: true }) };
 assert.equal(motion.emptyJar([], { animate() { throw new Error('must not animate'); } }, 5, String), 0);
 delete globalThis.window;
 
+// v1.9.20 [9] Every empty list shows the same calm screen.
+assert.equal((uiJs.match(/'empty-state'/g) ?? []).length, 1, '[9] it is made in one place');
+assert.equal((uiJs.match(/(?:noExpenses|emptyState)\(/g) ?? []).length, 9);
+assert.doesNotMatch(html, /empty-state/, '[9] and never shows before the data is there');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

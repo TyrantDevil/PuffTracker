@@ -1132,7 +1132,15 @@ h1 {
 }
 .event-action { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; min-width: 44px; border-radius: 10px; border: 1px solid var(--border-strong); color: var(--text-soft); background: var(--surface-raised); font-size: 11px; font-weight: 700; line-height: 1; padding: 6px 10px; }
 .event-action-danger { color: var(--coral); border-color: rgba(255, 122, 122, 0.34); background: rgba(84, 34, 48, 0.55); }
-.empty-state { padding: 18px 2px; }
+.empty-state { display: grid; justify-items: center; gap: 6px; padding: 22px 10px 24px; text-align: center; }
+.empty-state strong { font-family: var(--font-rounded); font-size: 16px; font-weight: 820; }
+.empty-state > span:last-child { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.empty-puff { position: relative; width: 132px; height: 84px; margin-bottom: 4px; }
+.empty-puff i { position: absolute; border-radius: 50%; background: radial-gradient(circle closest-side, rgba(216, 255, 240, 0.6), rgba(124, 245, 200, 0.24) 60%, rgba(124, 245, 200, 0)); animation: empty-drift 7s ease-in-out infinite alternate; }
+.empty-puff i:nth-child(1) { left: 14px; top: 20px; width: 60px; height: 60px; }
+.empty-puff i:nth-child(2) { left: 34px; top: 0; width: 72px; height: 72px; animation-duration: 9s; animation-delay: -4s; }
+.empty-puff i:nth-child(3) { left: 67px; top: 25px; width: 54px; height: 54px; animation-duration: 6s; animation-delay: -2s; }
+@keyframes empty-drift { from { transform: translate(-9px, 5px) scale(0.94); } to { transform: translate(11px, -7px) scale(1.07); } }
 .legacy-note { color: var(--muted-2); font-size: 11px; line-height: 1.5; margin: 9px 4px 0; }
 
 .history-panel { position: relative; padding: 2px 18px; }

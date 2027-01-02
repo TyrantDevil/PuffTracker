@@ -106,6 +106,18 @@ function element(tag, className = '', text = null) {
   return node;
 }
 
+// What a list shows while there is nothing in it: a soft puff that drifts, and what will come here.
+function emptyState(title, text) {
+  const node = element('div', 'empty-state');
+  const puff = element('span', 'empty-puff');
+  puff.setAttribute('aria-hidden', 'true');
+  puff.append(element('i'), element('i'), element('i'));
+  node.append(puff, element('strong', '', title), element('span', '', text));
+  return node;
+}
+
+const noExpenses = when => emptyState(`Nothing spent ${when}`, 'Expenses and pod costs will show up here.');
+
 const TOAST_MS = 2800;
 export const UNDO_TOAST_MS = 8000;
 let undoToastOpen = false;
@@ -280,7 +292,7 @@ export function drawBeside(name, step) {
     const period = getBudgetPeriod(state, back);
     const rows = getMonthExpenses(state, localDateKey(period.end).slice(0, 7));
     if (rows.length) page.append(...rows.map(buildExpenseRow));
-    else page.append(element('p', 'muted-copy empty-state', `🫙 No expenses recorded in ${period.label}.`));
+    else page.append(noExpenses(`in ${period.label}`));
   } else if (name === 'year') {
     renderMonthlySpendChart(page, getYearlySpendSummary(state, getYearPeriod(state, back).end, today).monthlyTotals);
   } else if (name === 'heat') {
@@ -665,7 +677,7 @@ export function renderAllEventsModal(state, { resetDays = false, preserveScroll 
   const prevScroll = preserveScroll && !resetDays ? allContainer.scrollTop : 0;
   redrawRows(allContainer, preserveScroll && !resetDays, puffRowTest(state), () => {
     if (!groups.length) {
-      allContainer.append(element('p', 'muted-copy empty-state', period.back ? `💨 No puff entries in ${period.label}.` : '💨 No timestamped puff entries yet.'));
+      allContainer.append(period.back ? emptyState(`No puffs in ${period.label}`, 'Only puffs with a time are listed here.') : emptyState('Nothing here yet', 'Your puffs will show up here as you record them.'));
       return;
     }
     const sliced = sliceGroupsByRecentDays(groups, allEventsDayLimit);
@@ -710,7 +722,7 @@ function renderEvents(state) {
   $('entryCountLabel').textContent = `${groups.length.toLocaleString()} ${groups.length === 1 ? 'entry' : 'entries'}`;
   redrawRows(container, animate && !newIds.size, puffRowTest(state), () => {
     if (latestThree.length) appendGroupedByDay(container, latestThree, dailyMap);
-    else container.append(element('p', 'muted-copy empty-state', '💨 Timestamped entries will appear here. Imported totals remain in aggregate form.'));
+    else container.append(emptyState('Nothing here yet', 'Your puffs will show up here as you record them.'));
   });
   if (newIds.size) animateRowInsert(container, 'data-event-id', newIds, previousTops);
   if (animate) {
@@ -769,7 +781,7 @@ function fillPodHistory(container, state, rows) {
       : 'No pods yet';
   }
   if (!rows.length) {
-    container.append(element('p', 'muted-copy empty-state', '📦 No pod replacements recorded yet.'));
+    container.append(emptyState('No finished pods yet', 'Each pod you replace will be listed here.'));
     return;
   }
   const visible = showAllPods ? rows : rows.slice(0, 5);
@@ -1082,7 +1094,7 @@ function renderBudget(state, current, monthLabel) {
   $('expenseCountLabel').textContent = `${rows.length} ${rows.length === 1 ? 'record' : 'records'}`;
   redrawRows(container, previousExpenseIds !== null && !$('screenSpend').hidden, row => rowIds.has(row.dataset.expenseId), () => {
     if (rows.length) container.append(...rows.map(buildExpenseRow));
-    else container.append(element('p', 'muted-copy empty-state', isPast ? `🫙 No expenses recorded in ${label}.` : '🫙 No expenses recorded this month yet.'));
+    else container.append(noExpenses(isPast ? `in ${label}` : 'yet this month'));
   });
   animateNewRows(container, previousExpenseIds, 'data-expense-id');
   previousExpenseIds = rowIds;
@@ -1100,7 +1112,7 @@ export function renderMonthExpensesModal(state, monthKey) {
   const container = $('monthExpensesList');
   redrawRows(container, $('monthExpensesDialog').open, row => rowIds.has(row.dataset.expenseId), () => {
     if (rows.length) container.append(...rows.map(buildExpenseRow));
-    else container.append(element('p', 'muted-copy empty-state', `🫙 No expenses recorded in ${monthName}.`));
+    else container.append(noExpenses(`in ${monthName}`));
   });
   enhanceHapticControls(container);
 }
