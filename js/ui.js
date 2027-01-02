@@ -24,7 +24,7 @@ import {
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
   glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
   riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage,
-  moveStorage, fillRing, glidePreset
+  moveStorage, fillRing, glidePreset, SCREEN_SLIDE_MS
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, getDayPeriod, getStoryChoice, daysBetween, monthsSince } from './periods.js';
@@ -335,9 +335,8 @@ export function stepPast(name, step, { bySwipe = false } = {}) {
 }
 
 // A screen always opens on the present, so an old month is never mistaken for this one.
-function returnToPresent() {
-  for (const name of Object.keys(TURNS)) {
-    if (!past[name] || ['entries', 'day', 'story'].includes(name)) continue; // windows start afresh as they open
+function returnToPresent(turned) {
+  for (const name of turned) {
     past[name] = 0;
     TURNS[name]();
   }
@@ -380,8 +379,8 @@ export function playOpening() {
 export function playScreenIntro(screenId, { bySwipe = false } = {}) {
   cancelReveals();
   cancelReveals = () => {};
-  if (bySwipe) window.setTimeout(returnToPresent, 400); // the screen that leaves is still in view
-  else returnToPresent();
+  const turned = Object.keys(TURNS).filter(name => past[name] && !['entries', 'day', 'story'].includes(name)); // windows start afresh as they open
+  window.setTimeout(() => returnToPresent(turned), SCREEN_SLIDE_MS); // the screen that leaves is still in view
   if (screenId === 'history') {
     if (!bySwipe) growFromLeft($('podHistoryList').querySelectorAll('.history-bar-fill'));
     shownStorage = [0, 0, 0];

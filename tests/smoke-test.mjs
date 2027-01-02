@@ -1255,7 +1255,7 @@ for (const name of ['budget', 'year']) {
 }
 const renderBudgetFn = uiJs.slice(uiJs.indexOf('function renderBudget('), uiJs.indexOf('export function renderMonthExpensesModal('));
 assert.match(renderBudgetFn, /const used = current\.budgetPercent;/, '[1] alerts are always about this month');
-assert.match(uiJs, /export function playScreenIntro\([^]*?else returnToPresent\(\);/, '[1] a screen always opens on the present');
+assert.match(uiJs, /export function playScreenIntro\([^]*?returnToPresent\(turned\), SCREEN_SLIDE_MS\);/, '[1] a screen always opens on the present');
 
 // v1.9.14 [2] Trends can look back at earlier ranges, weeks, months and years.
 const trendPast = createDefaultState();
@@ -1468,5 +1468,11 @@ assert.match(css, /\.app-shell \{[^}]*touch-action: pan-y;/, 'the browser leaves
   assert.deepEqual([asked, listeners.pointermove], [[1], undefined], 'one that is not wanted is dropped at once');
   globalThis.window = oldWindow;
 }
+
+// v1.9.20 [1] A tapped tab slides its screen in at its top, and a tap meanwhile is never held up.
+const showScreenFn = appJs.match(/function showScreen\([\s\S]*?\n\}/)?.[0] ?? '';
+assert.match(showScreenFn, /if \(!bySwipe\) settleScreens\(\);/, '[1] a second tap ends the slide that is under way');
+assert.match(showScreenFn, /const slideTo = changed && !bySwipe \? prepareScreenSlide\(/, '[1] a swiped screen has moved already');
+assert.ok(showScreenFn.indexOf('window.scrollTo(') < showScreenFn.indexOf('slideTo?.('), '[1] the new screen is at its top before it slides');
 
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

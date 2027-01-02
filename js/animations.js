@@ -258,15 +258,6 @@ export function animateNewRows(container, previousIds, attrName) {
   });
 }
 
-export function animateScreenEnter(screenEl, direction = 1) {
-  if (!screenEl || prefersReducedMotion() || typeof screenEl.animate !== 'function') return;
-  const startX = direction >= 0 ? 22 : -22;
-  screenEl.animate([
-    { opacity: 0.15, transform: `translateX(${startX}px) translateY(6px)` },
-    { opacity: 1, transform: 'translateX(0px) translateY(0px)' }
-  ], { duration: 290, easing: 'cubic-bezier(0.22, 0.88, 0.32, 1)' });
-}
-
 export function squishButton(buttonEl) {
   if (!buttonEl || prefersReducedMotion() || typeof buttonEl.animate !== 'function') return;
   buttonEl.animate([
@@ -333,6 +324,7 @@ export function launchConfetti(originEl = null) {
 const FULL_SCREEN_WINDOWS = '.sos-fullscreen, .story-fullscreen';
 const WINDOW_SCROLLERS = '.dialog-body, .fullscreen-events-list';
 const GLIDE = 'cubic-bezier(0.32, 0.72, 0, 1)'; // how iOS moves its own screens
+export const SCREEN_SLIDE_MS = 420;
 const SETTLE = 'cubic-bezier(0.2, 0.85, 0.28, 1)';
 const POP = 'cubic-bezier(0.25, 0.7, 0.35, 1)';
 // What the tab bar covers doesn't count as visible.
@@ -1593,5 +1585,39 @@ export function startScreenSwipe(before, screen, after, { pill, tabs }) {
       finishScreens = finish;
       timer = window.setTimeout(finish, duration + 10);
     }
+  };
+}
+
+/* v1.9.20 effects */
+
+// A tapped tab slides its screen in, the way a swipe does. Call before the screens change, with the one that is
+// open; run the returned function with the new one once it is open at the top of the page. `direction` is 1 for
+// a tab further right.
+export function prepareScreenSlide(old, direction) {
+  if (!canAnimate(old)) return () => {};
+  const top = old.getBoundingClientRect().top;
+  const scrolled = window.scrollY;
+  return next => {
+    const shell = old.closest('.app-shell');
+    const span = (shell.offsetWidth + 28) * direction;
+    Object.assign(old.style, { position: 'absolute', top: `${top - shell.getBoundingClientRect().top}px`, left: '0', width: '100%' });
+    old.inert = true;
+    old.hidden = false;
+    const slide = (node, from, to) => node.animate([
+      { transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }
+    ], { duration: SCREEN_SLIDE_MS, easing: GLIDE, fill: 'both' });
+    const moves = [slide(next, span, 0), slide(old, 0, -span)];
+    if (scrolled > 60) shell.querySelector('.topbar').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+    const finish = () => {
+      finishScreens = null;
+      window.clearTimeout(timer);
+      moves.forEach(move => move.cancel());
+      ['position', 'top', 'left', 'width'].forEach(name => old.style.removeProperty(name));
+      old.inert = false;
+      old.hidden = !old.classList.contains('is-active');
+    };
+    finishScreens = finish;
+    moves[0].onfinish = finish;
+    const timer = window.setTimeout(finish, SCREEN_SLIDE_MS + 400); // if the page was in the background
   };
 }

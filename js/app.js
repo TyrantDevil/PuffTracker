@@ -24,7 +24,7 @@ import { getCounts, formatBytes, formatRupees, formatPodUndoMessage, getPodUndoI
 import { getEffectiveDailyLimit, getSosStepState } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
-  animateScreenEnter, settleScreens, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
+  prepareScreenSlide, SCREEN_SLIDE_MS, settleScreens, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
   showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection, startSwipe, drawTick, changeStatus
 } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
@@ -322,12 +322,12 @@ function showScreen(id, { bySwipe = false } = {}) {
   const valid = SCREEN_ORDER.includes(id) ? id : 'today';
   const changed = valid !== activeScreenId;
   const direction = SCREEN_ORDER.indexOf(valid) >= SCREEN_ORDER.indexOf(activeScreenId) ? 1 : -1;
+  const slideTo = changed && !bySwipe ? prepareScreenSlide(document.querySelector('.app-screen.is-active'), direction) : null;
   activeScreenId = valid;
   document.querySelectorAll('[data-screen]').forEach(screen => {
     const active = screen.dataset.screen === valid;
     screen.hidden = !active;
     screen.classList.toggle('is-active', active);
-    if (active && changed && !bySwipe) animateScreenEnter(screen, direction);
   });
   document.querySelectorAll('[data-nav-target]').forEach(link => {
     const active = link.dataset.navTarget === valid;
@@ -340,10 +340,11 @@ function showScreen(id, { bySwipe = false } = {}) {
     }
   });
   if (changed) playScreenIntro(valid, { bySwipe });
-  window.scrollTo({ top: 0, behavior: bySwipe ? 'instant' : 'auto' });
+  window.scrollTo({ top: 0, behavior: changed ? 'instant' : 'auto' }); // the tab that is already open glides to its top
+  slideTo?.(document.querySelector('.app-screen.is-active'));
   syncRingSmokePause();
   if (valid === 'spend') {
-    window.setTimeout(() => { if (activeScreenId === 'spend') maybePromptMonthlyBudget(); }, bySwipe ? 420 : 120);
+    window.setTimeout(() => { if (activeScreenId === 'spend') maybePromptMonthlyBudget(); }, SCREEN_SLIDE_MS + 20);
   }
 }
 
