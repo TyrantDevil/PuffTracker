@@ -1725,8 +1725,7 @@ export function rollDigits(node, before, text, grows) {
   const way = grows ? 1 : -1;
   const turns = [];
   node.replaceChildren(...[...text].map((digit, index) => {
-    const old = before.at(index - text.length) ?? '';
-    const last = index - text.length + before.length < 0 ? '' : old; // a number that gets longer has no digit there yet
+    const last = before.at(index - text.length) ?? ''; // a number that gets longer has no digit there yet
     if (last === digit || !/\d/.test(digit)) return document.createTextNode(digit);
     const column = build('span', 'digit-roll');
     const from = build('i', '', /\d/.test(last) ? last : '');

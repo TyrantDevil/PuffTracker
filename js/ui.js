@@ -1551,7 +1551,7 @@ function renderDailyRing(state, todayCount) {
   $('ringPercent').textContent = badgeText;
   $('limitChipText').textContent = source === 'plan' ? `Plan: ${limit.toLocaleString()}` : `Limit: ${limit.toLocaleString()}`;
   const left = over > 0 ? `+${over.toLocaleString()}` : remaining.toLocaleString();
-  rollDigits($('heroRemainingValue'), previousLeft?.text ?? left, left, limit - todayCount > (previousLeft?.value ?? 0) || over > 0);
+  rollDigits($('heroRemainingValue'), previousLeft?.text ?? left, left, Math.abs(limit - todayCount) > Math.abs(previousLeft?.value ?? 0));
   previousLeft = { text: left, value: limit - todayCount };
   $('heroLimitValue').textContent = limit.toLocaleString();
   $('heroPercentValue').textContent = `${percent}%`;
