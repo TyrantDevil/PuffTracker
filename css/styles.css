@@ -495,6 +495,10 @@ h1 {
 .hero-ring-stage.is-reached .today-count,
 .hero-ring-stage.is-over .today-count { color: var(--coral); }
 
+.digit-roll { display: inline-block; position: relative; overflow: clip; margin: 0 -0.08em; padding: 0 0.08em; }
+.digit-roll > b { font-weight: inherit; opacity: 0; }
+.digit-roll > i { position: absolute; left: 0.08em; top: 0; font-style: normal; }
+
 .ring-sublabel { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 1px; }
 .ring-status-badge {
   pointer-events: auto;

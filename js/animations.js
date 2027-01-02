@@ -1703,3 +1703,46 @@ export function hideReading(chart) {
   bubble.classList.add('is-leaving');
   removeAfter(bubble.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }), [bubble], 300);
 }
+
+const rollTargets = new WeakMap();
+
+// Turns the digits that change, like a counter. `before` is what the number was and `text` what it becomes;
+// it rolls upwards when it grows. Calling it again with the same text lets a roll or a count run on.
+export function rollDigits(node, before, text, grows) {
+  if (rollTargets.get(node) === text) return;
+  const counting = numberFrames.get(node);
+  if (before === text && counting) return;
+  if (counting) {
+    cancelAnimationFrame(counting.frame);
+    numberFrames.delete(node);
+  }
+  rollTargets.delete(node);
+  if (before === text || !canAnimate(node) || !node.getClientRects().length) {
+    if (node.textContent !== text) node.textContent = text;
+    return;
+  }
+  rollTargets.set(node, text);
+  const way = grows ? 1 : -1;
+  const turns = [];
+  node.replaceChildren(...[...text].map((digit, index) => {
+    const old = before.at(index - text.length) ?? '';
+    const last = index - text.length + before.length < 0 ? '' : old; // a number that gets longer has no digit there yet
+    if (last === digit || !/\d/.test(digit)) return document.createTextNode(digit);
+    const column = build('span', 'digit-roll');
+    const from = build('i', '', /\d/.test(last) ? last : '');
+    const to = build('i', '', digit);
+    [from, to].forEach(part => part.setAttribute('aria-hidden', 'true'));
+    column.append(build('b', '', digit), from, to); // the first one keeps the space, and is what is read out
+    const timing = { duration: 440, delay: (text.length - 1 - index) * 45, easing: 'cubic-bezier(0.3, 1.25, 0.5, 1)', fill: 'both' };
+    turns.push([from, [{ transform: 'translateY(0%)' }, { transform: `translateY(${-way * 105}%)` }], timing]);
+    turns.push([to, [{ transform: `translateY(${way * 105}%)` }, { transform: 'translateY(0%)' }], timing]);
+    return column;
+  }));
+  const settle = () => {
+    if (rollTargets.get(node) !== text) return;
+    rollTargets.delete(node);
+    if (!numberFrames.has(node)) node.textContent = text;
+  };
+  turns.forEach(([part, frames, timing]) => part.animate(frames, timing));
+  window.setTimeout(settle, 460 + text.length * 45);
+}

@@ -1553,4 +1553,31 @@ assert.match(setTrendModeFn, /past\.trend \|\| mode === trendMode \|\| mode === 
 assert.match(uiJs, /const changed = !swiped && !reshaping && /, '[5] the bars never move twice');
 assert.match(chartsJs, /if \(!svg\.isConnected\) return;/, '[5] a chart that was redrawn is left alone');
 
+// v1.9.20 [6] The digits that change roll like a counter. A refresh meanwhile never cuts a roll or a count short.
+{
+  const oldWindow = globalThis.window;
+  const later = [];
+  globalThis.window = { matchMedia: () => ({ matches: false }), setTimeout: run => later.push(run) };
+  const oldDocument = globalThis.document;
+  const part = () => ({ children: [], setAttribute() {}, animate() {}, append(...nodes) { this.children.push(...nodes); } });
+  globalThis.document = { createElement: part, createTextNode: text => text };
+  let drawn = [];
+  const count = { textContent: '1,098', animate() {}, getClientRects: () => [1], replaceChildren(...nodes) { drawn = nodes; } };
+  motion.rollDigits(count, '1,098', '1,099', true);
+  assert.deepEqual(drawn.map(node => typeof node), ['string', 'string', 'string', 'string', 'object'], '[6] only the last digit turns');
+  assert.deepEqual(drawn[4].children.map(node => node.textContent), ['9', '8', '9']);
+  drawn = [];
+  motion.rollDigits(count, '1,099', '1,099', false);
+  assert.equal(drawn.length, 0, '[6] a refresh lets it finish');
+  motion.rollDigits(count, '1,099', '999', false);
+  later.shift()();
+  assert.equal(count.textContent, '1,098', '[6] the end of an earlier roll changes nothing');
+  later.shift()();
+  assert.equal(count.textContent, '999');
+  motion.rollDigits(count, '9', '10', true);
+  assert.deepEqual(drawn.map(node => node.children?.[1].textContent), ['', '9'], '[6] a new digit comes from nowhere');
+  globalThis.window = oldWindow;
+  globalThis.document = oldDocument;
+}
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

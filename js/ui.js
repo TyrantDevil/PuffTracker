@@ -24,7 +24,7 @@ import {
   slideRowOut, popBadge, whenOnScreen, showMilestone, showStreak, flyTo, floatLabel, hop, lightTile,
   glideTo, captureRows, animateRowRemoval, raiseBars, slideStory,
   riseChart, riseRows, unfoldList, cardArrives, cardLeaves, turnLabel, turnPage,
-  moveStorage, fillRing, glidePreset, SCREEN_SLIDE_MS
+  moveStorage, fillRing, glidePreset, SCREEN_SLIDE_MS, rollDigits
 } from './animations.js';
 import { groupPuffs } from './grouping.js';
 import { getBudgetPeriod, getYearPeriod, getTrendPeriod, getHeatmapPeriod, getEntriesPeriod, getDayPeriod, getStoryChoice, daysBetween, monthsSince } from './periods.js';
@@ -60,6 +60,7 @@ let previousTrendTotal = null;
 let previousYearSignature = null;
 let previousNumbers = null;
 let previousRingOffset = null;
+let previousLeft = null;
 let previousGroupCounts = null;
 let previousTopEventIds = new Set();
 let previousPodRowIds = null;
@@ -1490,7 +1491,8 @@ function renderDailyRing(state, todayCount) {
     $('ringSubLabel').textContent = todayCount === 1 ? 'puff recorded' : 'puffs recorded';
     $('ringPercent').textContent = 'Set daily limit';
     $('limitChipText').textContent = 'Set limit';
-    $('heroRemainingValue').textContent = '—';
+    rollDigits($('heroRemainingValue'), '—', '—', false);
+    previousLeft = null;
     $('heroLimitValue').textContent = 'Off';
     $('heroPercentValue').textContent = '—';
     svg.setAttribute('aria-label', `${todayCount} ${todayCount === 1 ? 'puff' : 'puffs'} recorded today. No daily limit set.`);
@@ -1539,7 +1541,9 @@ function renderDailyRing(state, todayCount) {
   $('ringSubLabel').textContent = `of ${limit.toLocaleString()} puffs`;
   $('ringPercent').textContent = badgeText;
   $('limitChipText').textContent = source === 'plan' ? `Plan: ${limit.toLocaleString()}` : `Limit: ${limit.toLocaleString()}`;
-  $('heroRemainingValue').textContent = over > 0 ? `+${over.toLocaleString()}` : remaining.toLocaleString();
+  const left = over > 0 ? `+${over.toLocaleString()}` : remaining.toLocaleString();
+  rollDigits($('heroRemainingValue'), previousLeft?.text ?? left, left, limit - todayCount > (previousLeft?.value ?? 0) || over > 0);
+  previousLeft = { text: left, value: limit - todayCount };
   $('heroLimitValue').textContent = limit.toLocaleString();
   $('heroPercentValue').textContent = `${percent}%`;
   $('limitCaption').textContent = caption;
@@ -1592,6 +1596,8 @@ export function updateSyncStatusLabel(state, overrideText = null) {
   label.textContent = last ? `Last synced ${new Date(last).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Ready · tap Sync now';
 }
 
+const rollCount = (node, from, to) => rollDigits(node, from.toLocaleString(), to.toLocaleString(), to > from);
+
 export function renderApp(state) {
   renderedState = state;
   cachedDailyTotalsMap = buildDailyTotalsMap(state);
@@ -1604,14 +1610,14 @@ export function renderApp(state) {
   const prevToday = previousNumbers?.today ?? counts.today;
   const prevLifetime = previousNumbers?.lifetime ?? counts.lifetime;
   const prevPod = previousNumbers?.currentPod ?? counts.currentPod;
-  animateNumber(todayNode, prevToday, counts.today, v => Math.round(v).toLocaleString(), { duration: 360 });
+  rollCount(todayNode, prevToday, counts.today);
   if (countChanged) {
     todayNode.classList.remove('is-updated');
     void todayNode.offsetWidth;
     todayNode.classList.add('is-updated');
   }
-  animateNumber($('lifetimeCount'), prevLifetime, counts.lifetime, v => Math.round(v).toLocaleString(), { duration: 420 });
-  animateNumber($('currentPodCount'), prevPod, counts.currentPod, v => Math.round(v).toLocaleString(), { duration: 400 });
+  rollCount($('lifetimeCount'), prevLifetime, counts.lifetime);
+  rollCount($('currentPodCount'), prevPod, counts.currentPod);
   $('podsUsedCount').textContent = counts.podsUsed.toLocaleString();
   $('sinceLastPuff').textContent = lastEvent ? formatElapsed(lastEvent.timestamp) : '—';
   if ($('lastPuffInline')) $('lastPuffInline').textContent = lastEvent ? formatLastPuffLabel(lastEvent.timestamp) : '';
