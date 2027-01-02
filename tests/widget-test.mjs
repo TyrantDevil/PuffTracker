@@ -236,7 +236,7 @@ const baseKeychain = {
   puff_tracker_token: 'super-secret-token-123456'
 };
 
-// 1. Live Small widget renders ring, Concept 4 mark, +1 button, mint on-track state.
+// 1. Live Small widget renders ring, pod bottle mark, +1 button, mint on-track state.
 {
   const run = await createScriptableHarness({
     keychain: baseKeychain,

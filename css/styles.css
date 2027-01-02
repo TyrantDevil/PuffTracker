@@ -92,8 +92,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 11px;
-  padding-bottom: 13px;
+  gap: 10px;
+  padding-bottom: 42px; /* where the launch picture has them */
   background: radial-gradient(circle 150px at 50% 50%, #2A2147 0%, #1B1530 100%);
   color: var(--text);
   font-family: var(--font-rounded);
@@ -103,7 +103,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   pointer-events: none;
   animation: launch-timeout .3s ease-out 4s forwards;
 }
-.launch-screen svg { width: 104px; height: 104px; fill: none; stroke-width: 6.5; stroke-linecap: round; }
+.launch-screen svg { width: 140px; height: 140px; stroke-linejoin: round; }
 .launch-screen.is-leaving { animation: launch-leave .6s ease-in-out forwards; }
 @keyframes launch-timeout { to { opacity: 0; } }
 @keyframes launch-leave { 0%, 35% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.06); } }

@@ -6,7 +6,7 @@
 // - Responsive Small (2x2) Ring widget with 3 live states:
 //   Mint (on track), Gold (near limit >= 75%), Coral (at/over limit + soft edge glow)
 // - Also adapts cleanly to Medium (4x2) Split Dashboard via config.widgetFamily
-// - Concept 4 Coin & Breath mini emblem + sync-status dot drawn locally via DrawContext
+// - Pod bottle mini emblem + sync-status dot drawn locally via DrawContext
 // - Fast offline-resilient queue: +1 taps update immediately, retry automatically,
 //   and deduplicate by unique event ID (retries never double count)
 // - Secrets live strictly in Scriptable Keychain — NEVER hardcode them here.
@@ -43,7 +43,8 @@ const HEX = {
   text: '#F7F4FF',
   muted: '#B0A5D2',
   muted2: '#9388B8',
-  darkInk: '#132524'
+  darkInk: '#132524',
+  glass: '#E1D5F2'
 };
 
 const COLORS = {
@@ -455,46 +456,47 @@ function drawBrandMarkImage(size) {
   ctx.respectScreenScale = true;
 
   const s = size / 128;
+  const box = (x, y, w, h, r) => {
+    const path = new Path();
+    path.addRoundedRect(new Rect(x * s, y * s, w * s, h * s), r * s, r * s);
+    ctx.addPath(path);
+  };
 
-  // Soft mint halo behind ring
-  ctx.setFillColor(new Color(HEX.mint, 0.2));
-  ctx.fillEllipse(new Rect(34 * s, 24 * s, 60 * s, 60 * s));
+  // Pod bottle: neck, glass and its outline
+  ctx.setFillColor(new Color(HEX.glass));
+  box(51, 29, 26, 16, 5);
+  ctx.fillPath();
+  box(37, 41, 54, 82, 27);
+  ctx.setFillColor(new Color(HEX.surface));
+  ctx.fillPath();
+  box(37, 41, 54, 82, 27);
+  ctx.setStrokeColor(new Color(HEX.glass));
+  ctx.setLineWidth(Math.max(1.4, 8 * s));
+  ctx.strokePath();
 
-  // Concept 4 gold crescent bowl (smooth polygon trace)
-  const outer = [];
-  const inner = [];
-  const steps = 22;
+  // Mint liquid with a wavy surface, in the round floor of the bottle
+  const liquid = new Path();
+  const steps = 16;
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;
-    const angle = Math.PI * (0.04 + t * 0.92);
-    outer.push({ x: 64 + Math.cos(angle) * 40, y: 60 + Math.sin(angle) * 46 });
+    const point = new Point((46 + t * 36) * s, (82 - Math.sin(t * Math.PI * 2) * 3 + t * 2) * s);
+    if (i === 0) liquid.move(point);
+    else liquid.addLine(point);
   }
-  for (let i = steps; i >= 0; i -= 1) {
-    const t = i / steps;
-    const angle = Math.PI * (0.04 + t * 0.92);
-    inner.push({ x: 64 + Math.cos(angle) * 30, y: 60 + Math.sin(angle) * 29 });
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = Math.PI * (i / steps);
+    liquid.addLine(new Point((64 + Math.cos(angle) * 18) * s, (96 + Math.sin(angle) * 18) * s));
   }
-  const bowl = new Path();
-  bowl.move(new Point(outer[0].x * s, outer[0].y * s));
-  for (let i = 1; i < outer.length; i += 1) bowl.addLine(new Point(outer[i].x * s, outer[i].y * s));
-  for (let i = 0; i < inner.length; i += 1) bowl.addLine(new Point(inner[i].x * s, inner[i].y * s));
-  bowl.closeSubpath();
-  ctx.addPath(bowl);
-  ctx.setFillColor(new Color(HEX.gold));
+  liquid.closeSubpath();
+  ctx.addPath(liquid);
+  ctx.setFillColor(new Color(HEX.mint));
   ctx.fillPath();
 
-  // Mint breath ring
-  const ringR = 20 * s;
-  const ringStroke = Math.max(1.8, 10 * s);
-  ctx.setStrokeColor(new Color(HEX.mint));
-  ctx.setLineWidth(ringStroke);
-  ctx.strokeEllipse(new Rect(64 * s - ringR, 52 * s - ringR, ringR * 2, ringR * 2));
-
-  // Coral four-point accent spark
-  const sx = 98 * s;
-  const sy = 27 * s;
-  const o = 14 * s;
-  const k = 3.8 * s;
+  // Gold four-point spark
+  const sx = 64 * s;
+  const sy = 13 * s;
+  const o = 13 * s;
+  const k = 3.6 * s;
   const spark = new Path();
   spark.move(new Point(sx, sy - o));
   spark.addLine(new Point(sx + k, sy - k));
@@ -506,7 +508,7 @@ function drawBrandMarkImage(size) {
   spark.addLine(new Point(sx - k, sy - k));
   spark.closeSubpath();
   ctx.addPath(spark);
-  ctx.setFillColor(new Color(HEX.coral));
+  ctx.setFillColor(new Color(HEX.gold));
   ctx.fillPath();
 
   return ctx.getImage();

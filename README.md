@@ -1,4 +1,4 @@
-# Puff Tracker PWA (v1.9.21)
+# Puff Tracker PWA (v1.9.22)
 
 Puff Tracker is a private, offline-first iPhone PWA. By default, puff events, pod history, expenses, budgets, and settings stay strictly in IndexedDB on your device. GitHub Pages serves static app files with zero external scripts, fonts, CDNs, analytics, ads, or runtime dependencies.
 
@@ -47,7 +47,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 - JSON backup and restore, CSV export, local recovery snapshots (saved automatically before edits/restores), and a 7-day backup reminder.
 
 ### Branding, readability & iPhone Pro Max feel
-- **Coin & Breath logo & launch screen:** Vector header/favicon emblem (`assets/icon.svg`), opaque RGB PNG icons (`icon-180.png`, `icon-192.png`, `icon-512.png`), and a `1284×2778` `apple-touch-startup-image` launch screen (`assets/splash-13-pro-max.png`) for iPhone 13 Pro Max (`428×926 @3x`).
+- **Pod bottle logo & launch screen:** Vector header/favicon emblem (`assets/icon.svg`), opaque RGB PNG icons (`icon-180.png`, `icon-192.png`, `icon-512.png`), and a `1284×2778` `apple-touch-startup-image` launch screen (`assets/splash-13-pro-max.png`) for iPhone 13 Pro Max (`428×926 @3x`).
 - **Readable dark plum UI:** Minimum `11px` text (including SVG charts), `--muted-2: #9388B8`, 3-tier corner radii (`10px`, `16px`, `22px`, plus pills `99px` and circles `50%`), clean single-status header with optically centered title, frosted safe-area status-bar strip behind the clock and battery, and unified friendly dates (`Today`, `Yesterday`, `21 Dec`, lowercase `am/pm`).
 - **One box per thing:** a card is the only box, and what is inside it is separated by space or a thin line. Cards share one outline, corner and padding, and labels, pills and buttons each have one style.
 - **No accidental zoom:** All inputs and selects are at least `16px`, viewport blocks pinch/double-tap zoom (`maximum-scale=1,user-scalable=no`, `touch-action: pan-x pan-y`), and `gesturestart` is cancelled.
@@ -75,7 +75,7 @@ An **optional** self-hosted sync API (Cloudflare Worker + D1) and Scriptable 1.8
 3. Copy [widget/puff-tracker-widget.js](./widget/puff-tracker-widget.js) into **Scriptable (1.8+, iOS 17+)** on your iPhone, run it once inside Scriptable to save your URL and token into **Keychain**, then add a Small (or Medium) Scriptable widget to your Home Screen and set **When Interacting → Run Script**.
 4. Widget highlights:
    - Responsive **Small (2×2) 3-state progress ring** (mint on track, gold near limit ≥75%, coral at/over limit with soft edge glow, calm `0/0` Quit day, and unset-limit states) plus automatic **Medium (4×2) Split Dashboard** via `config.widgetFamily`.
-   - Adapts cleanly across SE/mini (`141pt`), 6.1" (`155pt`), and Pro Max (`170pt`) plus 3- and 4-digit counts, with the local Concept 4 mini emblem and sync-status dot (**mint** live, **gold** offline/queued, **coral** auth error).
+   - Adapts cleanly across SE/mini (`141pt`), 6.1" (`155pt`), and Pro Max (`170pt`) plus 3- and 4-digit counts, with the local pod bottle mini emblem and sync-status dot (**mint** live, **gold** offline/queued, **coral** auth error).
    - Fast `4.5s` timeout, Keychain offline pending queue (`+N QUEUED`, `2m` retry refresh), duplicate intent-ID guard, clean day rollover, and single-fill smooth arc ribbon (no glow overlaps).
    - Uses Scriptable's native uniform `+1 Puff` button (runs without opening any app); no Cloudflare changes are required to update from earlier widget versions.
 5. *(Optional CSP hardening)* Replace `https://*.workers.dev` in `index.html` with your exact Worker origin once deployed.
@@ -88,14 +88,14 @@ No packages need to be installed. With Node.js 20 or later, run the full check s
 npm test
 ```
 
-- `tests/smoke-test.mjs` validates legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, heat map, 24h peak clock & triggers, draining pod bottle, ring smoke pause, full-screen SOS, Your year/month story, 1-minute puff grouping, instant Undo, pod & pod-cost edits, newest-first Pod History sorting, replaced-pod delta adjustments (incl. `applyServerSync`), viewport/zoom/CSP rules, `16px` input sizing, launch-screen metadata, and the `APP_SHELL` (`puff-tracker-shell-v44`) cache list.
+- `tests/smoke-test.mjs` validates legacy migration, counts, dates, budget/jar arithmetic, step-down plans, streaks, trend ranges, heat map, 24h peak clock & triggers, draining pod bottle, ring smoke pause, full-screen SOS, Your year/month story, 1-minute puff grouping, instant Undo, pod & pod-cost edits, newest-first Pod History sorting, replaced-pod delta adjustments (incl. `applyServerSync`), viewport/zoom/CSP rules, `16px` input sizing, launch-screen metadata, and the `APP_SHELL` (`puff-tracker-shell-v45`) cache list.
 - `tests/widget-test.mjs` validates Scriptable header/invariants, 3-state ring logic, responsive iPhone sizing, offline queue retries, duplicate replay guards, day rollover, `400`/`401` handling, single-fill arc ribbons, uniform native button layout, Medium fallback, and `<1.8` URL fallback.
 
 To run the browser suite against real IndexedDB (in an isolated `puff-tracker-test-*` database that never touches your real data), open `tests/browser-test.html` over HTTPS or `localhost`.
 
 ## Update GitHub Pages
 
-Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v44`).
+Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.github.io/PuffTracker/` (service-worker cache: `puff-tracker-shell-v45`).
 
 1. Export a JSON backup from your installed iPhone app first.
 2. Commit and push only app source files (never personal backups, `JUULTracker.json`, CSVs, recovery codes, or personal `wrangler.toml`).
@@ -112,7 +112,7 @@ Repository: `TyrantDevil/PuffTracker` — deployed at `https://tyrantdevil.githu
 
 ## iPhone Pro Max checklist
 
-- [ ] Confirm footer shows **`🔒 Private by design · Puff Tracker 1.9.21`**.
+- [ ] Confirm footer shows **`🔒 Private by design · Puff Tracker 1.9.22`**.
 - [ ] Pinch and double-tap → screen does not zoom.
 - [ ] Open **Settings**, **Pod replacement**, **Edit Pod**, and **Add / Edit expense** → tapping any input never zooms, dialog top stays below the notch, and **Cancel / Save** stay visible above the keyboard.
 - [ ] Tap **Record puff** (dashboard & bottom dock) → adds **+1** only with ripple, deep press, quick shake, and loud click sound; **Undo** removes 1 puff instantly with a motivating ring emoji (no confirm dialog, no smoke burst).
