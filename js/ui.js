@@ -7,7 +7,7 @@ import {
   getPodHistoryRows, getPodHistorySummary, getPodLevelSummary, getPodUndoInfo, formatPodHeadline,
   buildDailyTotalsMap, sliceGroupsByRecentDays, formatBytes
 } from './statistics.js';
-import { renderBarChart, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart, renderPeakHoursClock } from './charts.js';
+import { renderBarChart, readBars, reshapeBars, renderMonthlySpendChart, renderHorizontalSeriesChart, renderHourlyChart, renderHeatmapChart, renderPeakHoursClock } from './charts.js';
 import { KEPT_COPIES, getStorageUse, localDateKey, readSeen, saveSeen } from './database.js';
 import {
   getQuitPlanProgress, getEffectiveDailyLimit,
@@ -75,6 +75,7 @@ const past = { budget: 0, year: 0, trend: 0, heat: 0, patterns: 0, entries: 0, d
 let storyKind = null;
 let shownStory = null;
 let turning = 0;
+let reshaping = false; // the bars move to their new range by themselves
 let allEventsDayLimit = 7;
 let cachedDailyTotalsMap = null;
 let renderedState = null;
@@ -1205,6 +1206,7 @@ function drawStoryCard(body, card, reduced) {
 }
 
 export function setTrendMode(mode, state) {
+  const before = past.trend || mode === trendMode || mode === '1y' ? null : readBars($('chart7'));
   trendMode = ['7d', '30d', '60d', '90d', '1y'].includes(mode) ? mode : '7d';
   past.trend = 0;
   document.querySelectorAll('[data-compare-mode]').forEach(btn => {
@@ -1213,7 +1215,10 @@ export function setTrendMode(mode, state) {
     if (active) highlightButton($('rangeGlide'), btn);
   });
   if (state) {
+    reshaping = Boolean(before);
     renderTrends(state, true);
+    reshaping = false;
+    if (before) reshapeBars($('chart7'), before);
     enhanceHapticControls($('screenTrends'));
   }
 }
@@ -1232,7 +1237,8 @@ function drawTrendChart(container, { comparison, back }, limit) {
     interactive: isDaily,
     limit: chartLimit,
     weekdayLabels: comparison.mode === '7d',
-    endsToday: back === 0
+    endsToday: back === 0,
+    daysPerBar: isDaily ? 1 : 7
   });
   return chartLimit;
 }
@@ -1267,7 +1273,7 @@ function renderTrends(state, forceAnimate = false) {
   animateNumber($('sevenDayTotal'), totalFrom, comp.currentTotal, v => Math.round(v).toLocaleString(), { duration: 520 });
   previousTrendTotal = comp.currentTotal;
   const sig = JSON.stringify([comp.mode, comp.currentSeries, limit]);
-  const changed = !swiped && (forceAnimate || (previousTrendSignature !== null && previousTrendSignature !== sig));
+  const changed = !swiped && !reshaping && (forceAnimate || (previousTrendSignature !== null && previousTrendSignature !== sig));
   previousTrendSignature = sig;
   const chartContainer = $('chart7');
   const hasNoData = comp.currentSeries.some(item => item.hasData === false);

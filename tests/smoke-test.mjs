@@ -1547,4 +1547,10 @@ assert.match(appJs, /bindChartReader\(\$\('chart7'\)\);/);
   globalThis.window = oldWindow;
 }
 
+// v1.9.20 [5] Another range on Trends reshapes the bars. 1Y has lying bars, so it still sweeps in.
+const setTrendModeFn = uiJs.match(/export function setTrendMode\([\s\S]*?\n\}/)?.[0] ?? '';
+assert.match(setTrendModeFn, /past\.trend \|\| mode === trendMode \|\| mode === '1y' \? null : readBars\(/, '[5] both charts have to end today');
+assert.match(uiJs, /const changed = !swiped && !reshaping && /, '[5] the bars never move twice');
+assert.match(chartsJs, /if \(!svg\.isConnected\) return;/, '[5] a chart that was redrawn is left alone');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

@@ -1,4 +1,4 @@
-import { unfoldMonths } from './animations.js';
+import { unfoldMonths, prefersReducedMotion } from './animations.js';
 import { formatShortDate } from './statistics.js';
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -24,7 +24,7 @@ function readingOf(item, total) {
   return { 'data-read': total === null ? 'No data' : `${total.toLocaleString()} ${total === 1 ? 'puff' : 'puffs'}`, 'data-read-when': when, 'data-read-date': item.date };
 }
 
-export function renderBarChart(container, series, { compact = false, showEvery = false, animate = false, interactive = true, limit = null, weekdayLabels = false, endsToday = true } = {}) {
+export function renderBarChart(container, series, { compact = false, showEvery = false, animate = false, interactive = true, limit = null, weekdayLabels = false, endsToday = true, daysPerBar = 1 } = {}) {
   container.replaceChildren();
   if (!Array.isArray(series) || series.length === 0) {
     container.setAttribute('aria-label', 'No usage data is available for this period.');
@@ -50,6 +50,7 @@ export function renderBarChart(container, series, { compact = false, showEvery =
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
     focusable: 'false',
+    'data-days': daysPerBar,
     'aria-label': `Usage totals. Highest: ${maxTotal} puffs.${hasLimit ? ` Daily limit: ${limit}.` : ''}`
   });
 
@@ -159,6 +160,74 @@ export function renderBarChart(container, series, { compact = false, showEvery =
   }
 
   container.append(svg);
+}
+
+const RESHAPE_MS = 560;
+const numberIn = (node, name) => Number(node.getAttribute(name));
+
+// Where every bar of a chart is, read before another range is drawn. Null for a chart without upright bars.
+export function readBars(container) {
+  const svg = container.querySelector('svg[data-days]');
+  const marks = svg ? [...svg.querySelectorAll('[data-read]')] : [];
+  if (marks.length < 2 || prefersReducedMotion()) return null;
+  const middles = marks.map(mark => (mark.tagName === 'rect' ? numberIn(mark, 'x') + numberIn(mark, 'width') / 2 : (numberIn(mark, 'x1') + numberIn(mark, 'x2')) / 2));
+  const slot = (middles.at(-1) - middles[0]) / (marks.length - 1);
+  const days = numberIn(svg, 'data-days');
+  return {
+    svg, days, slot, right: middles.at(-1) + slot / 2, floor: numberIn(svg.querySelector('.chart-zero-line'), 'y1'),
+    bars: marks.map((node, index) => ({
+      node, middle: middles[index], width: numberIn(node, 'width'), height: numberIn(node, 'height'), date: node.dataset.readDate, fromRight: marks.length - 1 - index
+    })).filter(bar => bar.node.tagName === 'rect')
+  };
+}
+
+// Changes the range without a break: days squeeze together to make room for more, or spread out. Every bar
+// moves between its places on the two time scales, and only bars of another length of time fade into each other.
+export function reshapeBars(container, before) {
+  const after = readBars(container);
+  if (!after) return;
+  const { svg } = after;
+  const sameDays = before.days === after.days;
+  const on = (bar, own, chart) => { // the place of a bar on the time scale of the other chart
+    const span = own.days * (chart.slot / chart.days);
+    return { middle: chart.right - (bar.fromRight + 0.5) * span, width: bar.width * (span / own.slot), height: bar.height };
+  };
+  const oldBars = new Map(before.bars.map(bar => [bar.date, bar]));
+  const newDates = new Set(after.bars.map(bar => bar.date));
+  const moves = after.bars.map(bar => ({ node: bar.node, from: (sameDays && oldBars.get(bar.date)) || on(bar, after, before), to: bar, fade: sameDays ? 0 : 1 }));
+  const leaving = before.bars.filter(bar => !sameDays || !newDates.has(bar.date)).map(bar => {
+    const node = svgNode('rect', { class: bar.node.getAttribute('class').replace('chart-bar-interactive', ''), 'aria-hidden': 'true', 'pointer-events': 'none' });
+    return { node, from: bar, to: on(bar, before, after), fade: sameDays ? 0 : -1 };
+  });
+  const clip = svgNode('clipPath', { id: 'chartPlot' });
+  clip.append(svgNode('rect', { x: 34, y: -20, width: after.right - 34, height: after.floor + 20 }));
+  svg.prepend(clip, ...leaving.map(move => move.node));
+  const all = [...moves, ...leaving];
+  all.forEach(({ node }) => node.setAttribute('clip-path', 'url(#chartPlot)'));
+  const place = ({ node, from, to, fade }, share) => {
+    const [middle, width, height] = ['middle', 'width', 'height'].map(name => from[name] + (to[name] - from[name]) * share);
+    for (const [name, value] of Object.entries({ x: middle - width / 2, y: after.floor - height, width, height, rx: Math.min(4, width / 2) })) node.setAttribute(name, String(value));
+    if (fade) node.style.opacity = share === 1 ? '' : String(fade > 0 ? share : 1 - share);
+  };
+  svg.querySelectorAll('.chart-value, .chart-label, .chart-label-active, .chart-nodata-label, .chart-nodata-axis, .chart-nodata-stub').forEach(text => {
+    text.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: RESHAPE_MS });
+  });
+  const started = performance.now();
+  const step = now => {
+    if (!svg.isConnected) return; // another range was chosen meanwhile, and starts from here
+    const time = Math.min(1, Math.max(0, (now - started) / RESHAPE_MS));
+    const share = time < 0.5 ? 4 * time ** 3 : 1 - ((2 - 2 * time) ** 3) / 2;
+    all.forEach(move => place(move, share));
+    if (time < 1) {
+      requestAnimationFrame(step);
+      return;
+    }
+    leaving.forEach(({ node }) => node.remove());
+    clip.remove();
+    moves.forEach(({ node }) => node.removeAttribute('clip-path'));
+  };
+  all.forEach(move => place(move, 0));
+  requestAnimationFrame(step);
 }
 
 export function renderMonthlySpendChart(container, monthlyTotals, { animate = false } = {}) {
