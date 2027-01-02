@@ -1670,3 +1670,36 @@ export function springBack(dialog) {
   };
   pulls.get(dialog).frame = requestAnimationFrame(step);
 }
+
+// Lights up one bar of a chart, with a bubble over it that says what it stands for.
+export function showReading(chart, mark) {
+  let bubble = document.querySelector('.chart-reading:not(.is-leaving)');
+  if (!bubble) {
+    bubble = build('div', 'chart-reading rounded-num');
+    bubble.setAttribute('aria-hidden', 'true'); // each bar has a label of its own
+    bubble.append(build('strong', ''), build('span', ''));
+    document.body.append(bubble);
+    if (canAnimate(bubble)) bubble.animate([{ opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1 }], { duration: 160, easing: 'ease-out' });
+  }
+  chart.classList.add('is-read');
+  chart.querySelectorAll('.is-read-now').forEach(other => { if (other !== mark) other.classList.remove('is-read-now'); });
+  mark.classList.add('is-read-now');
+  bubble.firstElementChild.textContent = mark.dataset.read;
+  bubble.lastElementChild.textContent = mark.dataset.readWhen;
+  const box = mark.getBoundingClientRect();
+  const x = Math.max(8, Math.min(window.innerWidth - bubble.offsetWidth - 8, box.left + box.width / 2 - bubble.offsetWidth / 2));
+  bubble.style.transform = `translate(${x}px, ${Math.max(8, box.top - bubble.offsetHeight - 24)}px)`;
+}
+
+export function hideReading(chart) {
+  chart.classList.remove('is-read');
+  chart.querySelectorAll('.is-read-now').forEach(mark => mark.classList.remove('is-read-now'));
+  const bubble = document.querySelector('.chart-reading:not(.is-leaving)');
+  if (!bubble) return;
+  if (!canAnimate(bubble)) {
+    bubble.remove();
+    return;
+  }
+  bubble.classList.add('is-leaving');
+  removeAfter(bubble.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }), [bubble], 300);
+}

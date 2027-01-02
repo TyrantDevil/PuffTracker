@@ -1,4 +1,5 @@
 import { unfoldMonths } from './animations.js';
+import { formatShortDate } from './statistics.js';
 const NS = 'http://www.w3.org/2000/svg';
 
 function svgNode(tag, attrs = {}, text = null) {
@@ -14,6 +15,13 @@ function chartMaximum(value) {
   const normalized = value / magnitude;
   const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
   return step * magnitude;
+}
+
+// What a finger that slides over the chart reads from a bar: how much, and when.
+function readingOf(item, total) {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? new Date(`${item.date}T12:00`) : null;
+  const when = item.rangeLabel ?? (day ? `${day.toLocaleDateString('en-GB', { weekday: 'short' })} ${formatShortDate(day)}` : item.label);
+  return { 'data-read': total === null ? 'No data' : `${total.toLocaleString()} ${total === 1 ? 'puff' : 'puffs'}`, 'data-read-when': when, 'data-read-date': item.date };
 }
 
 export function renderBarChart(container, series, { compact = false, showEvery = false, animate = false, interactive = true, limit = null, weekdayLabels = false, endsToday = true } = {}) {
@@ -69,7 +77,8 @@ export function renderBarChart(container, series, { compact = false, showEvery =
         y1: padding.top + innerHeight - 3,
         x2: center + Math.min(6, barWidth / 2),
         y2: padding.top + innerHeight - 3,
-        class: 'chart-nodata-stub'
+        class: 'chart-nodata-stub',
+        ...readingOf(item, null)
       });
       stub.append(svgNode('title', {}, `${item.rangeLabel ?? item.date}: no data`));
       svg.append(stub);
@@ -96,7 +105,8 @@ export function renderBarChart(container, series, { compact = false, showEvery =
         width: barWidth,
         height: barHeight,
         rx: Math.min(4, barWidth / 2),
-        class: `${barTone}${animate ? ' chart-bar-animate' : ''}${interactive ? ' chart-bar-interactive' : ''}`
+        class: `${barTone}${animate ? ' chart-bar-animate' : ''}${interactive ? ' chart-bar-interactive' : ''}`,
+        ...readingOf(item, total)
       };
       if (interactive) {
         attrs['data-day-date'] = item.date;

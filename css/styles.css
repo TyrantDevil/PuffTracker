@@ -803,6 +803,13 @@ h1 {
 .chart-bar-partial { fill: rgba(184, 156, 255, 0.26); stroke: rgba(196, 174, 255, 0.56); stroke-width: 1.2; stroke-dasharray: 3 2; }
 .spend-bar-current { fill: var(--gold); }
 .spend-bar-muted { fill: #63528F; }
+.chart-container { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.chart-container [data-read] { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .16s ease-out, opacity .16s ease-out; }
+.chart-container.is-read [data-read] { opacity: 0.35; }
+.chart-container.is-read [data-read].is-read-now { opacity: 1; transform: translateY(-3px) scale(1.14, 1.04); }
+.chart-container.is-read :is(.chart-value, .chart-limit-label) { opacity: 0.25; }
+.chart-reading { position: fixed; z-index: 40; left: 0; top: 0; display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--mint); color: #132524; font-size: 14px; line-height: 1.15; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 20px rgba(6, 2, 18, 0.5); }
+.chart-reading span { font-size: 11px; font-weight: 700; opacity: 0.8; }
 .chart-gridline { stroke: rgba(190, 176, 240, 0.16); stroke-dasharray: 3 5; }
 .chart-zero-line { stroke: rgba(200, 188, 245, 0.36); stroke-width: 1; }
 .chart-bar-animate { transform-box: fill-box; transform-origin: center bottom; animation: bar-arrive .42s cubic-bezier(.2, .75, .25, 1) both; }

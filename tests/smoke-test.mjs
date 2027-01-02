@@ -1523,4 +1523,28 @@ assert.match(css, /\.dialog-heading \{[^}]*touch-action: none;/);
   globalThis.window = oldWindow;
 }
 
+// v1.9.20 [4] Hold and slide along the main chart to read each bar. Taps and swipes stay as they are.
+assert.match(appJs, /bindChartReader\(\$\('chart7'\)\);/);
+{
+  const { bindChartReader } = await import('../js/swipes.js');
+  const listeners = {};
+  let hold = null;
+  let press = null;
+  const oldWindow = globalThis.window;
+  globalThis.window = {
+    addEventListener: (type, listener) => { listeners[type] = listener; },
+    removeEventListener: type => { delete listeners[type]; },
+    setTimeout: run => { hold = run; return 1; }, clearTimeout: () => { hold = null; }
+  };
+  bindChartReader({ addEventListener: (type, listener) => { press = listener; }, querySelector: () => ({}) });
+  const at = (x, y) => ({ pointerId: 1, isPrimary: true, button: 0, clientX: x, clientY: y });
+  press(at(100, 100));
+  assert.ok(hold && listeners.pointermove, '[4] it waits for a hold');
+  listeners.pointermove(at(103, 102));
+  assert.ok(hold, '[4] a finger is never quite still');
+  listeners.pointermove(at(112, 100));
+  assert.deepEqual([hold, listeners], [null, {}], '[4] moving first is a swipe or a scroll');
+  globalThis.window = oldWindow;
+}
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

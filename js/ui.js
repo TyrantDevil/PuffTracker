@@ -1245,8 +1245,8 @@ function renderTrends(state, forceAnimate = false) {
   setStepper('trend', period);
   const { limit } = getEffectiveDailyLimit(state);
   const titles = {
-    '7d': ['puffs in the last 7 days', 'Daily', 'Tap any bar for hourly breakdown'],
-    '30d': ['puffs in the last 30 days', 'Daily', 'Tap any bar for hourly breakdown'],
+    '7d': ['puffs in the last 7 days', 'Daily', 'Tap a bar for its hours. Hold and slide to read each day.'],
+    '30d': ['puffs in the last 30 days', 'Daily', 'Tap a bar for its hours. Hold and slide to read each day.'],
     '60d': ['puffs in the last 60 days', 'Weekly', 'Each bar is 7 days, labelled by its first day'],
     '90d': ['puffs in the last 90 days', 'Weekly', 'Each bar is 7 days, labelled by its first day'],
     '1y': ['puffs in the last 12 months', 'Monthly', 'Full calendar months']

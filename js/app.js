@@ -7,7 +7,7 @@ import {
   setMonthlyBudgetOnly, confirmMonthlyBudgetMonth, recordBudgetAlert
 } from './puff-engine.js';
 import { exportJSON, exportCSV, importSelectedJSON, restoreConfirmedBackup, recoverLocalBackup } from './backup.js';
-import { trackSwipe, bindScreenSwipes } from './swipes.js';
+import { trackSwipe, bindScreenSwipes, bindChartReader } from './swipes.js';
 import { saveSettingsFromForm, showDialog, closeDialog, closeOnOutsideTap, closeOnPullDown } from './settings.js';
 import {
   $, toast, renderApp, fillPodCost, openEditEntry, openEditGroup, openEditExpense, openEditPodPurchase,
@@ -508,6 +508,7 @@ function bindSwipes() {
     };
     for (const surface of [page, stepper]) surface.addEventListener('pointerdown', follow);
   });
+  bindChartReader($('chart7'));
   bindScreenSwipes({
     shell: document.querySelector('.app-shell'), order: SCREEN_ORDER, getActive: () => activeScreenId, onStart: endMoment,
     show: id => {
