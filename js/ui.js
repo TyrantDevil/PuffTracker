@@ -494,7 +494,7 @@ export function playMoments() {
       momentTimer = 0;
       whenOnScreen(ring, () => {
         momentAwaited = false;
-        if (momentsReady && !document.querySelector('dialog[open]')) nextMoment()?.();
+        if (momentsReady && !document.querySelector('dialog[open]') && !ring.classList.contains('is-shrunk')) nextMoment()?.();
       });
     }, 800);
   });
@@ -1473,9 +1473,15 @@ function renderDailyRing(state, todayCount) {
   wrap.classList.remove(...RING_STATES);
   chip.classList.remove(...RING_STATES);
   updateRingSmoke(todayCount, limit);
+  $('miniCount').textContent = todayCount.toLocaleString();
+  $('miniOf').textContent = limit === null ? (todayCount === 1 ? 'puff today' : 'puffs today') : `of ${limit.toLocaleString()} puffs`;
+  const mini = $('miniHeader');
+  mini.classList.remove(...RING_STATES);
 
   if (limit === null) {
     wrap.classList.add('is-unset');
+    $('miniRing').setAttribute('stroke-dashoffset', '100');
+    $('miniLeft').textContent = '';
     chip.classList.add('is-unset');
     chip.hidden = true;
     $('limitCaption').hidden = true;
@@ -1529,6 +1535,9 @@ function renderDailyRing(state, todayCount) {
 
   wrap.classList.add(stateClass);
   chip.classList.add(stateClass);
+  mini.classList.add(stateClass);
+  $('miniRing').setAttribute('stroke-dashoffset', String(100 * (1 - ratio)));
+  $('miniLeft').textContent = badgeText;
   const nextOffset = RING_CIRCUMFERENCE * (1 - ratio);
   if (previousRingOffset !== null && previousRingOffset !== nextOffset) {
     sweepRingArc(progress, previousRingOffset, nextOffset);

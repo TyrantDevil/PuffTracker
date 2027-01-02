@@ -1746,3 +1746,18 @@ export function rollDigits(node, before, text, grows) {
   turns.forEach(([part, frames, timing]) => part.animate(frames, timing));
   window.setTimeout(settle, 460 + text.length * 45);
 }
+
+// Today's ring shrinks into the small header as you scroll, and grows again on the way up. It follows the scroll,
+// so nothing plays by itself. Returns how small it is, from 0 to 1.
+export function shrinkRing(ring, header, scrolled) {
+  const share = prefersReducedMotion() ? 0 : Math.min(1, Math.max(0, (scrolled - 70) / 170));
+  const late = Math.max(0, (share - 0.45) / 0.55);
+  // Not `transform`, which belongs to the shake when a puff is recorded.
+  ring.style.translate = share ? `0 ${share * 46}px` : '';
+  ring.style.scale = share ? String(1 - share * 0.55) : '';
+  ring.style.opacity = share ? String(1 - late) : '';
+  ring.classList.toggle('is-shrunk', share > 0.5);
+  header.style.opacity = String(late);
+  header.style.transform = `translateY(${(late - 1) * 100}%)`;
+  return share;
+}

@@ -1580,4 +1580,21 @@ assert.match(chartsJs, /if \(!svg\.isConnected\) return;/, '[5] a chart that was
   globalThis.document = oldDocument;
 }
 
+// v1.9.20 [7] The ring shrinks into a small header as Today scrolls, and only there.
+{
+  const oldWindow = globalThis.window;
+  globalThis.window = { matchMedia: () => ({ matches: false }) };
+  const node = () => ({ style: {}, classList: { on: false, toggle(name, on) { this.on = on; } } });
+  const [ring, header] = [node(), node()];
+  assert.equal(motion.shrinkRing(ring, header, 0), 0);
+  assert.deepEqual([ring.style.scale, ring.style.opacity, header.style.opacity], ['', '', '0'], '[7] at the top the ring is untouched');
+  assert.equal(motion.shrinkRing(ring, header, 900), 1);
+  assert.deepEqual([ring.style.opacity, header.style.opacity, ring.classList.on], ['0', '1', true], '[7] further down only the header is left, and the hidden ring takes no taps');
+  globalThis.window = { matchMedia: () => ({ matches: true }) };
+  assert.equal(motion.shrinkRing(ring, header, 900), 0, '[7] with Reduce Motion the ring simply scrolls away');
+  globalThis.window = oldWindow;
+}
+assert.match(html, /id="miniHeader" class="mini-header" aria-hidden="true"/);
+assert.match(uiJs, /!ring\.classList\.contains\('is-shrunk'\)\) nextMoment\(\)/, '[7] no moment plays in a ring you cannot see');
+
 console.log('Puff Tracker smoke tests passed: migration shape, aggregate history, counts, dates, budget arithmetic, zoom/CSP, sync merge, pod history/cost edits, frozen-pod deltas, and app-shell integrity.');

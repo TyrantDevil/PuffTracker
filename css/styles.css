@@ -128,6 +128,32 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .status-bar-frost.is-scrolled { opacity: 1; }
 
+/* Today's ring in small, once the real one has scrolled away */
+.mini-header {
+  position: fixed;
+  z-index: 26;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 9px) max(18px, calc(50% - 360px)) 9px;
+  background: rgba(33, 25, 59, 0.96);
+  border-bottom: 1px solid var(--card-line);
+  color: var(--mint);
+  opacity: 0;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+.mini-header svg { width: 32px; height: 32px; margin-right: 3px; transform: rotate(-90deg); fill: none; stroke: rgba(255, 255, 255, 0.12); stroke-width: 5; stroke-linecap: round; }
+#miniRing { stroke: currentColor; }
+.mini-header strong { color: var(--text); font-size: 18px; font-weight: 800; }
+.mini-header span { color: var(--muted); font-size: 13px; font-weight: 600; }
+.mini-header .mini-left { margin-left: auto; color: inherit; font-size: 12px; font-weight: 700; }
+.mini-header.is-near { color: var(--gold); }
+.mini-header.is-reached, .mini-header.is-over { color: var(--coral); }
+
 /* Sideways swipes move between the screens, so the browser only scrolls up and down here */
 .app-shell {
   touch-action: pan-y;
@@ -366,6 +392,8 @@ h1 {
   display: grid;
   place-items: center;
 }
+.hero-ring-stage { transform-origin: 50% 0; }
+.hero-ring-stage.is-shrunk, .hero-ring-stage.is-shrunk * { pointer-events: none; }
 .hero-ring-svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; position: relative; z-index: 2; }
 .ring-smoke-layer {
   position: absolute;

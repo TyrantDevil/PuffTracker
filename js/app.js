@@ -24,7 +24,7 @@ import { getCounts, formatBytes, formatRupees, formatPodUndoMessage, getPodUndoI
 import { getEffectiveDailyLimit, getSosStepState } from './features.js';
 import { initHaptics, isHapticsSupported, enhanceHapticControls, syncHapticOverlays, setPlayOnSilent, triggerHaptic } from './haptics.js';
 import {
-  prepareScreenSlide, SCREEN_SLIDE_MS, settleScreens, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
+  prepareScreenSlide, SCREEN_SLIDE_MS, settleScreens, shrinkRing, squishButton, quickShake, prefersReducedMotion, hop, fadeWords, breatheOut, pulseLimit,
   showFieldError, clearFieldErrors, finishBreathing, toggleSection, settleSection, startSwipe, drawTick, changeStatus
 } from './animations.js';
 import { isSyncConfigured, runSync } from './sync.js';
@@ -259,6 +259,24 @@ function bindStatusBarFrost() {
   window.addEventListener('scroll', update, { passive: true });
 }
 
+let ringShare = 0;
+
+// The small header belongs to Today. When Today closes, the header goes at once, and the ring returns to its
+// size once the screen has slid out of view.
+function syncMiniHeader() {
+  const scrolled = activeScreenId === 'today' ? window.scrollY : 0;
+  if (!scrolled && !ringShare) return;
+  const wasShrunk = ringShare > 0;
+  ringShare = shrinkRing($('dailyRingWrap'), $('miniHeader'), scrolled);
+  if (wasShrunk && !ringShare) playMoments(); // one may have waited for the ring
+}
+
+function bindMiniHeader() {
+  window.addEventListener('scroll', () => {
+    if (activeScreenId === 'today') syncMiniHeader();
+  }, { passive: true });
+}
+
 function updateConnectionStatus() {
   const status = $('connectionStatus');
   const words = status.querySelector('.status-words');
@@ -342,6 +360,11 @@ function showScreen(id, { bySwipe = false } = {}) {
   if (changed) playScreenIntro(valid, { bySwipe });
   window.scrollTo({ top: 0, behavior: changed ? 'instant' : 'auto' }); // the tab that is already open glides to its top
   slideTo?.(document.querySelector('.app-screen.is-active'));
+  if (valid === 'today') syncMiniHeader();
+  else if (ringShare) {
+    $('miniHeader').style.opacity = '0';
+    window.setTimeout(syncMiniHeader, SCREEN_SLIDE_MS);
+  }
   syncRingSmokePause();
   if (valid === 'spend') {
     window.setTimeout(() => { if (activeScreenId === 'spend') maybePromptMonthlyBudget(); }, SCREEN_SLIDE_MS + 20);
@@ -1369,6 +1392,7 @@ function leaveLaunchScreen() {
 async function boot() {
   bindViewportAndZoomGuards();
   bindStatusBarFrost();
+  bindMiniHeader();
   bindEvents();
   bindFormErrors();
   bindSwipes();
